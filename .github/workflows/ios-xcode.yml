@@ -13,7 +13,7 @@ concurrency:
 jobs:
   ios-simulator-build:
     name: iOS Simulator Release Compilation Check
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     outputs:
       has_apple_signing: ${{ steps.apple-gate.outputs.enabled }}
 
@@ -106,7 +106,7 @@ jobs:
     name: Archive & Upload Signed IPA to TestFlight
     needs: ios-simulator-build
     if: ${{ needs.ios-simulator-build.outputs.has_apple_signing == 'true' }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout repository
