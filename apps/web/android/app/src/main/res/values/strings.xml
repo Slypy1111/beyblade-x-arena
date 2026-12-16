@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Beyblade X Arena</string>
+    <string name="title_activity_main">Beyblade X Arena</string>
+    <string name="package_name">arena.beybladex.app</string>
+    <string name="custom_url_scheme">arena.beybladex.app</string>
+</resources>

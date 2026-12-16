@@ -1,0 +1,834 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  BookmarkSimple,
+  Fingerprint,
+  PencilSimple,
+  Plus,
+  QrCode,
+  SealCheck,
+  ShareNetwork,
+  SignOut,
+  Trash,
+  Trophy,
+  UserCircle,
+  X,
+} from '@phosphor-icons/react';
+import { api } from '../lib/api.ts';
+import { useAuth } from '../lib/auth.tsx';
+import { useI18n } from '../lib/i18n.tsx';
+import { generateWhiteBackedQrDataUrl } from '../lib/posterGenerator.ts';
+import {
+  BEY_TYPE_LABELS,
+  LINE_LABELS,
+  PART_BY_ID,
+  formatComboDisplay,
+} from '../lib/partsHelpers.ts';
+import type {
+  FinishRadar,
+  GlickoHistoryPoint,
+  PublicBladerProfile,
+  SavedLoadout,
+} from '../lib/types.ts';
+import { TextDeckEditorModal } from '../components/TextDeckEditorModal.tsx';
+import { PersonalCardSheet } from '../components/PersonalCardSheet.tsx';
+
+const WEBAUTHN_PASSKEY_ENABLED = import.meta.env.VITE_ENABLE_WEBAUTHN === 'true';
+
+interface ProfileViewProps {
+  mode: 'me' | 'public';
+  handle?: string;
+  onNavigate: (path: string) => void;
+}
+
+function GlickoSparkline({
+  points,
+  emptyLabel,
+}: {
+  points: GlickoHistoryPoint[];
+  emptyLabel: string;
+}) {
+  if (points.length === 0) {
+    return (
+      <div className="flex h-28 items-center justify-center rounded-2xl border border-white/8 bg-[#05070B] text-xs text-[#6E7E94]">
+        {emptyLabel}
+      </div>
+    );
+  }
+  const w = 320;
+  const h = 104;
+  const pad = 14;
+  const ratings = points.map((p) => p.rating);
+  const minR = Math.min(...ratings) - 25;
+  const maxR = Math.max(...ratings) + 25;
+  const span = Math.max(1, maxR - minR);
+
+  const coords = points.map((p, idx) => {
+    const x =
+      points.length === 1
+        ? w / 2
+        : pad + (idx / (points.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.rating - minR) / span) * (h - pad * 2);
+    return { x, y, p };
+  });
+
+  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
+  return (
+    <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
+      <svg viewBox={`0 0 ${w} ${h}`} className="h-28 w-full overflow-visible">
+        <defs>
+          <linearGradient id="glickoLine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#00D4FF" />
+            <stop offset="100%" stopColor="#10B981" />
+          </linearGradient>
+        </defs>
+        <polyline
+          fill="none"
+          stroke="url(#glickoLine)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={polyline}
+        />
+        {coords.map((c, idx) => (
+          <g key={idx}>
+            <circle cx={c.x} cy={c.y} r="4" fill="#05070B" stroke="#00D4FF" strokeWidth="2" />
+            <text
+              x={c.x}
+              y={c.y - 8}
+              textAnchor="middle"
+              fill="#A6B4C8"
+              fontSize="9"
+              className="font-mono-num"
+            >
+              {Math.round(c.p.rating)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function FinishRadarChart({ radar }: { radar: FinishRadar }) {
+  const cx = 100;
+  const cy = 96;
+  const maxR = 62;
+  const maxVal = Math.max(1, radar.spin, radar.over, radar.burst, radar.xtreme);
+
+  const axes = [
+    { label: `Xtreme (${radar.xtreme})`, val: radar.xtreme, dx: 0, dy: -1, color: '#FFB020' },
+    { label: `Over (${radar.over})`, val: radar.over, dx: 1, dy: 0, color: '#00D4FF' },
+    { label: `Spin (${radar.spin})`, val: radar.spin, dx: 0, dy: 1, color: '#10B981' },
+    { label: `Burst (${radar.burst})`, val: radar.burst, dx: -1, dy: 0, color: '#FF3B5C' },
+  ];
+
+  const polyPoints = axes
+    .map((a) => {
+      const r = 10 + (a.val / maxVal) * (maxR - 10);
+      return `${(cx + a.dx * r).toFixed(1)},${(cy + a.dy * r).toFixed(1)}`;
+    })
+    .join(' ');
+
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#05070B] p-3">
+      <svg viewBox="0 0 200 192" className="h-44 w-full max-w-[220px]">
+        {[0.33, 0.66, 1].map((ring) => {
+          const r = maxR * ring;
+          return (
+            <polygon
+              key={ring}
+              points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+              fill="none"
+              stroke="rgba(255,255,255,0.1)"
+              strokeWidth="1"
+            />
+          );
+        })}
+        <line x1={cx} y1={cy - maxR} x2={cx} y2={cy + maxR} stroke="rgba(255,255,255,0.08)" />
+        <line x1={cx - maxR} y1={cy} x2={cx + maxR} y2={cy} stroke="rgba(255,255,255,0.08)" />
+
+        <polygon
+          points={polyPoints}
+          fill="rgba(0, 212, 255, 0.22)"
+          stroke="#00D4FF"
+          strokeWidth="2"
+        />
+
+        <text x={cx} y={18} textAnchor="middle" fill="#FFB020" fontSize="10" fontWeight="700">
+          {axes[0]!.label}
+        </text>
+        <text x={192} y={cy + 3} textAnchor="end" fill="#00D4FF" fontSize="10" fontWeight="700">
+          {axes[1]!.label}
+        </text>
+        <text x={cx} y={182} textAnchor="middle" fill="#10B981" fontSize="10" fontWeight="700">
+          {axes[2]!.label}
+        </text>
+        <text x={8} y={cy + 3} textAnchor="start" fill="#FF3B5C" fontSize="10" fontWeight="700">
+          {axes[3]!.label}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
+  const { user, loading: authLoading, openAuthModal, refreshUser, logout } = useAuth();
+  const { locale, t, formatNumber } = useI18n();
+  const [profile, setProfile] = useState<PublicBladerProfile | null>(null);
+  const [garage, setGarage] = useState<SavedLoadout[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [personalCardOpen, setPersonalCardOpen] = useState(false);
+
+  // Profile Edit State (self-only)
+  const [editing, setEditing] = useState(false);
+  const [editForm, setEditForm] = useState({
+    displayName: '',
+    handle: '',
+    homeDistrict: '',
+    bio: '',
+  });
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Inline Pure-Text 3on3 Loadout Editor Modal
+  const [deckModalOpen, setDeckModalOpen] = useState(false);
+  const [editingLoadout, setEditingLoadout] = useState<SavedLoadout | null>(null);
+
+  // Passkey & Ticket QR Modal
+  const [passkeyStatus, setPasskeyStatus] = useState<string | null>(null);
+  const [qrTicketModal, setQrTicketModal] = useState<{
+    title: string;
+    code: string;
+    qrDataUrl: string;
+  } | null>(null);
+
+  const isSelf =
+    mode === 'me' || (Boolean(user) && user?.handle.toLowerCase() === handle?.toLowerCase());
+  const targetHandle = mode === 'me' ? user?.handle : handle;
+
+  const loadProfileData = useCallback(async () => {
+    if (!targetHandle) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const pub = await api.getPublicProfile(targetHandle);
+      setProfile(pub);
+      if (isSelf && user) {
+        setEditForm({
+          displayName: user.displayName,
+          handle: user.handle,
+          homeDistrict: user.homeDistrict,
+          bio: user.bio,
+        });
+        const gRes = await api.listGarage();
+        setGarage(gRes.loadouts);
+      } else {
+        setGarage(pub.publicLoadouts);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '找不到此陀螺手檔案');
+    } finally {
+      setLoading(false);
+    }
+  }, [targetHandle, isSelf, user]);
+
+  useEffect(() => {
+    void loadProfileData();
+  }, [loadProfileData]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveBusy(true);
+    setStatusMsg(null);
+    try {
+      await api.updateAuthProfile(editForm);
+      await refreshUser();
+      setEditing(false);
+      setStatusMsg('個人資料與 @handle 已更新！');
+      await loadProfileData();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : '更新失敗');
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  const handleDeleteLoadout = async (loadoutId: string) => {
+    try {
+      await api.deleteGarageLoadout(loadoutId);
+      setGarage((prev) => prev.filter((l) => l.loadoutId !== loadoutId));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePasskeyUpgrade = async () => {
+    setPasskeyStatus(null);
+    try {
+      const challenge = await api.createPasskeyChallenge();
+      setPasskeyStatus(
+        `已成功向伺服器簽發 WebAuthn Passkey 挑戰 (RP: ${challenge.rp?.id ?? challenge.rpId ?? 'localhost'} · Challenge ${challenge.challenge.slice(0, 12)}...)，支援 Face ID / Touch ID 綁定。`,
+      );
+    } catch (err) {
+      setPasskeyStatus(err instanceof Error ? err.message : 'Passkey 挑戰建立失敗');
+    }
+  };
+
+  const openTicketQr = async (title: string, code: string) => {
+    const qrDataUrl = await generateWhiteBackedQrDataUrl(code, 300);
+    setQrTicketModal({ title, code, qrDataUrl });
+  };
+
+  if (mode === 'me' && !authLoading && !user) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <div className="bezel-outer">
+          <div className="bezel-inner p-8 text-center space-y-4">
+            <UserCircle size={48} className="mx-auto text-[#00D4FF]" />
+            <h1 className="font-display text-2xl font-bold text-[#F4F7FA]">
+              {t('profile.loggedOutTitle')}
+            </h1>
+            <p className="text-sm text-[#A6B4C8]">{t('profile.loggedOutSub')}</p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => openAuthModal({ returnTo: '/me' })}
+                className="rounded-full bg-[#00D4FF] px-6 py-3 text-sm font-bold text-[#05070B] hover:bg-[#3CE0FF]"
+              >
+                {t('profile.emailLoginBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/u/nam_mk')}
+                className="rounded-full border border-white/15 bg-[#05070B] px-5 py-3 text-xs font-bold text-[#F4F7FA]"
+              >
+                {t('profile.sampleProfileBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || authLoading) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-10 space-y-4">
+        <div className="h-44 animate-pulse rounded-3xl bg-white/5" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="h-56 animate-pulse rounded-3xl bg-white/5" />
+          <div className="h-56 animate-pulse rounded-3xl bg-white/5" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !profile) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+        <h1 className="font-display text-2xl font-bold text-[#F4F7FA]">
+          {t('profile.notFoundTitle', { handle: handle ?? '' })}
+        </h1>
+        <p className="text-sm text-[#A6B4C8]">{error}</p>
+        <button
+          type="button"
+          onClick={() => onNavigate('/')}
+          className="rounded-full bg-[#00D4FF] px-5 py-2.5 text-xs font-bold text-[#05070B]"
+        >
+          {t('common.backHome')}
+        </button>
+      </div>
+    );
+  }
+
+  const totalWins = profile.tournamentsJoined.reduce((s, item) => s + item.wins, 0);
+  const totalLosses = profile.tournamentsJoined.reduce((s, item) => s + item.losses, 0);
+  const shareOrigin =
+    typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+  const profileShareUrl = `${shareOrigin}/u/${encodeURIComponent(profile.handle)}?ref=${encodeURIComponent(profile.handle)}`;
+  const profileDeckLines = garage[0]?.slots.map(
+    (s, idx) => `#${idx + 1} ${formatComboDisplay(s.partIds, locale)}`,
+  );
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8 space-y-6">
+      {/* Top Identity Card */}
+      <div className="bezel-outer">
+        <div className="bezel-inner p-6 sm:p-8 space-y-5">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono-num rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-3 py-0.5 text-xs font-bold text-[#00D4FF]">
+                  {profile.bladerId}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/40 bg-[#10B981]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#10B981]">
+                  <SealCheck size={13} weight="fill" />
+                  <span>{t('profile.verifiedBlader')}</span>
+                </span>
+                <span className="rounded-full bg-white/8 px-2.5 py-0.5 font-mono-num text-[11px] text-[#A6B4C8]">
+                  {profile.trustTier}
+                </span>
+              </div>
+
+              <h1 className="font-display text-3xl font-extrabold text-[#F4F7FA]">
+                {profile.displayName}
+                <span className="ml-2.5 font-mono-num text-base font-medium text-[#8B97A8]">
+                  @{profile.handle}
+                </span>
+              </h1>
+              <p className="max-w-2xl text-sm text-[#A6B4C8]">
+                {profile.bio || profile.homeDistrict}
+              </p>
+              <div className="text-xs text-[#6E7E94]">
+                {t('profile.homeDistrict', { district: profile.homeDistrict })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="share-profile-card-btn"
+                onClick={() => setPersonalCardOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB020] px-4 py-2 text-xs font-extrabold text-[#05070B] shadow-[0_8px_24px_rgba(255,176,32,0.28)] transition hover:bg-[#FFC24D] active:scale-[0.98]"
+              >
+                <ShareNetwork size={14} weight="bold" />
+                <span>{t('profile.shareCard')}</span>
+              </button>
+
+              {isSelf && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEditing((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-[#05070B] px-4 py-2 text-xs font-bold text-[#F4F7FA] hover:border-[#00D4FF]/50"
+                  >
+                    <PencilSimple size={14} weight="bold" />
+                    <span>{t('profile.editProfile')}</span>
+                  </button>
+                  {WEBAUTHN_PASSKEY_ENABLED && (
+                    <button
+                      type="button"
+                      onClick={() => void handlePasskeyUpgrade()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/12 px-4 py-2 text-xs font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
+                    >
+                      <Fingerprint size={15} weight="bold" />
+                      <span>Passkey</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logout();
+                      onNavigate('/');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#05070B] px-3.5 py-2 text-xs text-[#8B97A8] hover:text-[#FF3B5C]"
+                  >
+                    <SignOut size={14} />
+                    <span>{t('profile.signOut')}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {statusMsg && (
+            <div className="rounded-2xl border border-[#10B981]/40 bg-[#10B981]/12 px-4 py-2.5 text-xs text-[#10B981]">
+              {statusMsg}
+            </div>
+          )}
+
+          {WEBAUTHN_PASSKEY_ENABLED && passkeyStatus && (
+            <div className="rounded-2xl border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-4 py-2.5 text-xs text-[#A6E8FF]">
+              {passkeyStatus}
+            </div>
+          )}
+
+          {editing && isSelf && (
+            <form
+              onSubmit={handleSaveProfile}
+              className="grid grid-cols-1 gap-3 border-t border-white/8 pt-5 sm:grid-cols-2"
+            >
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {t('profile.displayNameLabel')}
+                </label>
+                <input
+                  value={editForm.displayName}
+                  onChange={(e) => setEditForm((f) => ({ ...f, displayName: e.target.value }))}
+                  className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {t('profile.handleLabel')}
+                </label>
+                <input
+                  value={editForm.handle}
+                  onChange={(e) => setEditForm((f) => ({ ...f, handle: e.target.value }))}
+                  className="font-mono-num w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {t('profile.districtLabel')}
+                </label>
+                <input
+                  value={editForm.homeDistrict}
+                  onChange={(e) => setEditForm((f) => ({ ...f, homeDistrict: e.target.value }))}
+                  className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {t('profile.bioLabel')}
+                </label>
+                <input
+                  value={editForm.bio}
+                  onChange={(e) => setEditForm((f) => ({ ...f, bio: e.target.value }))}
+                  className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="sm:col-span-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={saveBusy}
+                  className="rounded-full bg-[#00D4FF] px-5 py-2 text-xs font-bold text-[#05070B]"
+                >
+                  {saveBusy ? t('common.saving') : t('profile.saveChanges')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="rounded-full border border-white/14 px-4 py-2 text-xs text-[#A6B4C8]"
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+
+      {/* Glicko-2 Sparkline + Finish-Type Radar */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="bezel-card rounded-3xl p-6 lg:col-span-7 space-y-4">
+          <div className="flex items-end justify-between">
+            <div>
+              <div className="text-xs font-semibold text-[#8B97A8]">{t('profile.glickoTitle')}</div>
+              <div className="font-mono-num mt-1 text-3xl font-extrabold text-[#00D4FF]">
+                {formatNumber(Math.round(profile.glickoRating.rating))}
+                <span className="ml-2 text-sm font-medium text-[#8B97A8]">
+                  ± {Math.round(profile.glickoRating.rd)} RD
+                </span>
+              </div>
+            </div>
+            <div className="text-right font-mono-num text-xs text-[#A6B4C8]">
+              {t('profile.glickoMatches', { n: formatNumber(profile.glickoRating.matchesPlayed) })}
+            </div>
+          </div>
+          <GlickoSparkline
+            points={profile.glickoRatingHistory}
+            emptyLabel={t('profile.glickoEmpty')}
+          />
+        </div>
+
+        <div className="bezel-card rounded-3xl p-6 lg:col-span-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#F4F7FA]">{t('profile.radarTitle')}</h2>
+            <span className="font-mono-num text-xs text-[#6E7E94]">
+              {t('profile.radarTotal', {
+                n: formatNumber(
+                  profile.finishRadar.spin +
+                    profile.finishRadar.over +
+                    profile.finishRadar.burst +
+                    profile.finishRadar.xtreme,
+                ),
+              })}
+            </span>
+          </div>
+          <FinishRadarChart radar={profile.finishRadar} />
+        </div>
+      </div>
+
+      {/* Saved 3on3 Loadout Garage */}
+      <div className="bezel-card rounded-3xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-base font-bold text-[#F4F7FA]">
+            <BookmarkSimple size={18} weight="bold" className="text-[#00D4FF]" />
+            <span>{isSelf ? t('profile.garageMyTitle') : t('profile.garagePublicTitle')}</span>
+          </div>
+          {isSelf && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingLoadout(null);
+                setDeckModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#00D4FF] px-4 py-1.5 text-xs font-extrabold text-[#05070B] transition hover:bg-[#3CE0FF]"
+            >
+              <Plus size={14} weight="bold" />
+              <span>{t('profile.addLoadout')}</span>
+            </button>
+          )}
+        </div>
+
+        {garage.length > 0 ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {garage.map((item) => (
+              <div
+                key={item.loadoutId}
+                className="rounded-2xl border border-white/10 bg-[#05070B] p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold text-[#F4F7FA]">{item.name}</div>
+                    {item.notes && (
+                      <div className="mt-0.5 text-xs text-[#8B97A8]">{item.notes}</div>
+                    )}
+                  </div>
+                  {isSelf && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingLoadout(item);
+                          setDeckModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/10 px-2.5 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
+                      >
+                        <PencilSimple size={12} weight="bold" />
+                        <span>{t('common.edit')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteLoadout(item.loadoutId)}
+                        className="rounded-full border border-white/10 p-1.5 text-[#8B97A8] hover:text-[#FF3B5C]"
+                        title={t('common.delete')}
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  {item.slots.map((slot, idx) => {
+                    const primaryPart = slot.partIds
+                      .map((id) => PART_BY_ID.get(id))
+                      .find(
+                        (p) =>
+                          p &&
+                          (p.providesSlots.includes('BLADE_BODY') ||
+                            p.category === 'CX_MAIN_BLADE' ||
+                            p.category === 'CX_METAL_BLADE'),
+                      );
+                    const typeInfo = primaryPart ? BEY_TYPE_LABELS[primaryPart.beyType] : null;
+                    const lineInfo = primaryPart ? LINE_LABELS[primaryPart.line] : null;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/6 bg-[#0B0F17] px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
+                            #{idx + 1}
+                          </span>
+                          {typeInfo && (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: typeInfo.color }}
+                            />
+                          )}
+                          <span className="truncate font-medium text-[#F4F7FA]">
+                            {formatComboDisplay(slot.partIds, locale)}
+                          </span>
+                        </div>
+                        {lineInfo && (
+                          <span
+                            className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${lineInfo.badgeClass}`}
+                          >
+                            {lineInfo.short}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-white/6 bg-[#05070B] py-10 text-center text-xs text-[#6E7E94]">
+            {t('profile.garageEmpty')}
+          </div>
+        )}
+      </div>
+
+      {/* Joined & Organized Tournaments + Check-in Tickets */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="bezel-card rounded-3xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#F4F7FA]">
+            <Trophy size={17} className="text-[#FFB020]" />
+            <span>{t('profile.joinedTitle', { n: profile.tournamentsJoined.length })}</span>
+          </div>
+          {profile.tournamentsJoined.length > 0 ? (
+            <div className="space-y-2.5">
+              {profile.tournamentsJoined.map((item) => (
+                <div
+                  key={`${item.tournamentId}-${item.playerId}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#05070B] p-3.5 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-[#F4F7FA]">{item.name}</div>
+                    <div className="mt-0.5 font-mono-num text-[11px] text-[#8B97A8]">
+                      {item.city} · {item.wins}W-{item.losses}L · {item.placement}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => void openTicketQr(item.name, `${item.joinCode}-${item.playerId}`)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-3 py-1 text-[11px] font-bold text-[#10B981]"
+                      >
+                        <QrCode size={13} />
+                        <span>{t('profile.checkInCode')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/tournaments/${item.tournamentId}`)}
+                      className="inline-flex items-center gap-1 rounded-full border border-white/12 px-3 py-1 text-[11px] font-semibold text-[#00D4FF]"
+                    >
+                      <span>{t('profile.liveBtn')}</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#6E7E94]">{t('profile.joinedEmpty')}</p>
+          )}
+        </div>
+
+        <div className="bezel-card rounded-3xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#F4F7FA]">
+            <QrCode size={17} className="text-[#00D4FF]" />
+            <span>{t('profile.organizedTitle', { n: profile.tournamentsOrganized.length })}</span>
+          </div>
+          {profile.tournamentsOrganized.length > 0 ? (
+            <div className="space-y-2.5">
+              {profile.tournamentsOrganized.map((item) => (
+                <div
+                  key={item.tournamentId}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#05070B] p-3.5 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-[#F4F7FA]">{item.name}</div>
+                    <div className="mt-0.5 font-mono-num text-[11px] text-[#8B97A8]">
+                      {item.city} · {item.playerCount}/{item.seatCap} {t('common.playersUnit')} · {item.joinCode}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`/tournaments/${item.tournamentId}`)}
+                    className="rounded-full bg-[#00D4FF]/14 border border-[#00D4FF]/35 px-3 py-1 text-[11px] font-bold text-[#00D4FF]"
+                  >
+                    {t('profile.manageEvent')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#6E7E94]">{t('profile.organizedEmpty')}</p>
+          )}
+        </div>
+      </div>
+
+      {/* Inline Pure-Text 3on3 Loadout Editor Modal */}
+      <TextDeckEditorModal
+        open={deckModalOpen}
+        title={editingLoadout ? `${t('common.edit')}: ${editingLoadout.name}` : t('profile.addLoadout')}
+        subtitle={t('join.modeCustomSub')}
+        showLoadoutMetadata
+        initialSlots={editingLoadout?.slots ?? null}
+        initialLoadoutName={editingLoadout?.name ?? ''}
+        initialLoadoutNotes={editingLoadout?.notes ?? ''}
+        initialIsPublic={editingLoadout?.isPublic ?? true}
+        confirmLabel={t('common.save')}
+        onClose={() => {
+          setDeckModalOpen(false);
+          setEditingLoadout(null);
+        }}
+        onSave={async ({ slots, name, notes, isPublic }) => {
+          await api.saveGarageLoadout({
+            name: name || '3on3 Deck',
+            notes,
+            isPublic,
+            slots,
+          });
+          if (editingLoadout) {
+            await api.deleteGarageLoadout(editingLoadout.loadoutId).catch(() => {});
+          }
+          const gRes = await api.listGarage();
+          setGarage(gRes.loadouts);
+          setStatusMsg(`${name || '3on3 Deck'} — ${t('common.save')}`);
+        }}
+      />
+
+      {/* Personal Blader Profile Share Card */}
+      <PersonalCardSheet
+        open={personalCardOpen}
+        onClose={() => setPersonalCardOpen(false)}
+        mode="PROFILE"
+        bladerName={profile.displayName}
+        bladerHandle={profile.handle}
+        tournamentName={profile.homeDistrict}
+        placementLabel={`Glicko-2 ${Math.round(profile.glickoRating.rating)}`}
+        recordLabel={`${totalWins}W-${totalLosses}L · ${profile.glickoRating.matchesPlayed} ${t('profile.matchesUnit')}`}
+        deckLines={profileDeckLines}
+        shareUrl={profileShareUrl}
+        locale={locale}
+      />
+
+      {/* White-Backed Check-In QR Ticket Modal */}
+      {qrTicketModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setQrTicketModal(null)}
+        >
+          <div className="bezel-outer w-full max-w-xs" onClick={(e) => e.stopPropagation()}>
+            <div className="bezel-inner p-6 text-center space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#F4F7FA]">
+                  {t('profile.ticketModalTitle')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQrTicketModal(null)}
+                  className="rounded-full border border-white/10 p-1 text-[#A6B4C8]"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="text-sm font-bold text-[#00D4FF]">{qrTicketModal.title}</div>
+              <div className="flex flex-col items-center rounded-2xl bg-white p-4">
+                <img src={qrTicketModal.qrDataUrl} alt="QR" className="h-44 w-44" />
+                <div className="mt-2 font-mono-num text-xs font-bold text-[#05070B]">
+                  {qrTicketModal.code}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

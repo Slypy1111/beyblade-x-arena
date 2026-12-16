@@ -1,0 +1,152 @@
+.earth-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #070b14;
+  color: #f8fafc;
+}
+
+.hud-top {
+  padding: 18rpx 24rpx 14rpx;
+  background: #0b1120;
+  border-bottom: 1rpx solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.mode-tabs {
+  display: inline-flex;
+  background: #111827;
+  border-radius: 12rpx;
+  padding: 4rpx;
+  border: 1rpx solid #1f2937;
+}
+
+.tab {
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
+  border-radius: 8rpx;
+  color: #94a3b8;
+}
+
+.tab.active {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.filters {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 6rpx 18rpx;
+  font-size: 22rpx;
+  border-radius: 999rpx;
+  background: #111827;
+  border: 1rpx solid #334155;
+  color: #cbd5e1;
+}
+
+.chip-on {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.stage {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.globe-canvas,
+.native-map {
+  width: 100%;
+  flex: 1;
+}
+
+.hub-strip {
+  white-space: nowrap;
+  padding: 16rpx 20rpx;
+  background: rgba(11, 17, 32, 0.96);
+  border-top: 1rpx solid #1e293b;
+}
+
+.hub-card {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4rpx;
+  padding: 14rpx 22rpx;
+  margin-right: 16rpx;
+  background: #111c33;
+  border: 1rpx solid #1e3a5f;
+  border-radius: 14rpx;
+}
+
+.hub-city {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.hub-meta {
+  font-size: 20rpx;
+  color: #7dd3fc;
+}
+
+.crs-banner {
+  padding: 10rpx 20rpx;
+  font-size: 22rpx;
+  background: #0f172a;
+  color: #38bdf8;
+  border-top: 1rpx solid #1e293b;
+}
+
+.venue-drawer {
+  padding: 20rpx 24rpx 28rpx;
+  background: #0b1120;
+  border-top: 1rpx solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.venue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.venue-title {
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.venue-tier {
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 6rpx;
+  background: rgba(52, 211, 153, 0.16);
+  color: #34d399;
+}
+
+.venue-sub {
+  font-size: 24rpx;
+  color: #cbd5e1;
+}
+
+.venue-meta {
+  font-size: 20rpx;
+  color: #94a3b8;
+}

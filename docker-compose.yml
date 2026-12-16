@@ -1,0 +1,38 @@
+services:
+  arena:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: beyblade-x-arena:latest
+    container_name: beyblade-x-arena
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4000}:4000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      HOST: "0.0.0.0"
+      PORT: "4000"
+      DATA_STORE_ENGINE: ${DATA_STORE_ENGINE:-sqlite}
+      SQLITE_DB_PATH: ${SQLITE_DB_PATH:-/app/data/arena.sqlite}
+      SERVE_STATIC_WEB: ${SERVE_STATIC_WEB:-true}
+    volumes:
+      - bxa_sqlite_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  bxa_sqlite_data:
+    name: bxa_sqlite_data

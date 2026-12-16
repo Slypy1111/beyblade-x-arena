@@ -1,0 +1,247 @@
+<view class="host-page">
+  <view class="page-head">
+    <text class="eyebrow mono">QUICK HOST · TOURNAMENT WIZARD</text>
+    <text class="page-title">快速開賽設定</text>
+    <text class="page-sub">選擇賽制、人數與復活甲規則，一鍵生成即時對陣與邀請碼</text>
+  </view>
+
+  <view wx:if="{{errorText}}" class="surface-card error-card">
+    <text class="error-text">{{errorText}}</text>
+  </view>
+
+  <!-- 1. Format Selector -->
+  <view class="surface-card section-card">
+    <view class="section-head-row">
+      <text class="section-title">1. 選擇賽制格式</text>
+      <text class="pill">{{selectedFormat}}</text>
+    </view>
+
+    <view class="format-list">
+      <view
+        wx:for="{{formatOptions}}"
+        wx:key="key"
+        class="format-item {{selectedFormat === item.key ? 'format-item-active' : ''}}"
+        data-key="{{item.key}}"
+        bindtap="onSelectFormat"
+      >
+        <view class="format-top">
+          <text class="format-name">{{item.title}}</text>
+          <text class="format-tag">{{item.tag}}</text>
+        </view>
+        <text class="format-desc">{{item.desc}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 2. Player Count & Top Cut + Resurrection Armor -->
+  <view class="surface-card section-card">
+    <text class="section-title">2. 人數與淘汰賽規則</text>
+
+    <view class="field-group">
+      <view class="field-label-row">
+        <text class="field-label">參賽人數上限</text>
+        <picker
+          mode="selector"
+          range="{{playerCountOptions}}"
+          value="{{playerCountIndex}}"
+          bindchange="onPlayerCountPickerChange"
+        >
+          <view class="picker-pill mono">{{playerCount}} 人 ▾</view>
+        </picker>
+      </view>
+      <view class="chip-row">
+        <view
+          wx:for="{{playerCountOptions}}"
+          wx:key="*this"
+          class="select-chip mono {{playerCount === item ? 'select-chip-active' : ''}}"
+          data-count="{{item}}"
+          bindtap="onSelectPlayerCountChip"
+        >
+          {{item}}人
+        </view>
+      </view>
+    </view>
+
+    <view class="divider"></view>
+
+    <!-- Top Cut & Resurrection Armor toggles -->
+    <view wx:if="{{selectedFormat === 'SWISS_TOPCUT' || selectedFormat === 'ROUND_ROBIN' || selectedFormat === 'TIMED_RANKED'}}" class="toggle-block">
+      <view class="switch-row">
+        <view class="switch-meta">
+          <text class="switch-title">開啟淘汰賽階段 (Top Cut)</text>
+          <text class="switch-hint">初賽結束後自動依排名晉級決賽樹</text>
+        </view>
+        <switch checked="{{topCutEnabled}}" color="#38BDF8" bindchange="onToggleTopCut" />
+      </view>
+
+      <view wx:if="{{topCutEnabled}}" class="cut-config">
+        <view class="field-label-row">
+          <text class="field-label">晉級名額</text>
+          <view class="chip-row compact">
+            <view
+              class="select-chip mono {{topCutSize === 4 ? 'select-chip-active' : ''}}"
+              data-size="4"
+              bindtap="onSelectTopCutSize"
+            >Top 4</view>
+            <view
+              class="select-chip mono {{topCutSize === 8 ? 'select-chip-active' : ''}}"
+              data-size="8"
+              bindtap="onSelectTopCutSize"
+            >Top 8</view>
+            <view
+              class="select-chip mono {{topCutSize === 16 ? 'select-chip-active' : ''}}"
+              data-size="16"
+              bindtap="onSelectTopCutSize"
+            >Top 16</view>
+          </view>
+        </view>
+
+        <view class="switch-row armor-row">
+          <view class="switch-meta">
+            <text class="switch-title">🛡️ 啟用復活甲（勝敗分組雙敗）</text>
+            <text class="switch-hint">上半區種子持有復活甲，首敗落入敗者組不直接淘汰</text>
+          </view>
+          <switch checked="{{resurrectionArmor}}" color="#10B981" bindchange="onToggleArmor" />
+        </view>
+      </view>
+    </view>
+
+    <view wx:else class="direct-note">
+      <text class="direct-note-text">
+        {{selectedFormat === 'DOUBLE_ELIM' ? '🛡️ 雙敗淘汰賽預設全員啟用勝者組復活甲，敗者組落敗才淘汰。' : '單敗淘汰賽預設含季軍戰（4人以上），節奏最快。'}}
+      </text>
+    </view>
+
+    <view class="divider"></view>
+
+    <!-- Match Format & Stadiums -->
+    <view class="field-label-row">
+      <text class="field-label">對戰積分制</text>
+      <picker
+        mode="selector"
+        range="{{matchFormatOptions}}"
+        range-key="label"
+        value="{{matchFormatIndex}}"
+        bindchange="onMatchFormatChange"
+      >
+        <view class="picker-pill">{{matchFormatOptions[matchFormatIndex].label}} ▾</view>
+      </picker>
+    </view>
+
+    <view class="field-label-row">
+      <text class="field-label">現場對戰盤數</text>
+      <view class="chip-row compact">
+        <view
+          wx:for="{{stadiumOptions}}"
+          wx:key="*this"
+          class="select-chip mono {{stadiumCount === item ? 'select-chip-active' : ''}}"
+          data-count="{{item}}"
+          bindtap="onSelectStadiumCount"
+        >
+          {{item}} 盤
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 3. Title, City & Venue -->
+  <view class="surface-card section-card">
+    <text class="section-title">3. 賽事資訊與啟動模式</text>
+
+    <view class="field-group">
+      <text class="field-label">賽事名稱</text>
+      <input
+        class="text-input"
+        type="text"
+        value="{{title}}"
+        maxlength="120"
+        placeholder="例如：旺角週末 3on3 公開賽（留空自動命名）"
+        placeholder-class="input-placeholder"
+        bindinput="onTitleInput"
+      />
+    </view>
+
+    <view class="field-group">
+      <view class="field-label-row">
+        <text class="field-label">城市 / 地區</text>
+        <view class="chip-row compact">
+          <view
+            wx:for="{{cityPresets}}"
+            wx:key="label"
+            class="city-chip {{city === item.city ? 'city-chip-active' : ''}}"
+            data-idx="{{index}}"
+            bindtap="onSelectCityPreset"
+          >
+            {{item.label}}
+          </view>
+        </view>
+      </view>
+      <input
+        class="text-input"
+        type="text"
+        value="{{city}}"
+        maxlength="60"
+        placeholder="Hong Kong"
+        placeholder-class="input-placeholder"
+        bindinput="onCityInput"
+      />
+    </view>
+
+    <view class="field-group">
+      <text class="field-label">賽場 / 道館地址</text>
+      <input
+        class="text-input"
+        type="text"
+        value="{{venueAddress}}"
+        maxlength="180"
+        placeholder="輸入商場、卡店或道館地址"
+        placeholder-class="input-placeholder"
+        bindinput="onVenueInput"
+      />
+    </view>
+
+    <view class="field-group">
+      <text class="field-label">開賽方式</text>
+      <view class="mode-row">
+        <view
+          class="mode-card {{startMode === 'IMMEDIATE_DEMO' ? 'mode-card-active' : ''}}"
+          data-mode="IMMEDIATE_DEMO"
+          bindtap="onSelectStartMode"
+        >
+          <text class="mode-title">立即開打試跑</text>
+          <text class="mode-desc">自動填入 {{playerCount}} 名選手與 3on3 牌組，馬上體驗記分</text>
+        </view>
+        <view
+          class="mode-card {{startMode === 'REGISTRATION_OPEN' ? 'mode-card-active' : ''}}"
+          data-mode="REGISTRATION_OPEN"
+          bindtap="onSelectStartMode"
+        >
+          <text class="mode-title">正式開放報名</text>
+          <text class="mode-desc">產生邀請碼與空白名單，支援現場掃碼與批次貼上名單</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Summary & Submit CTA -->
+  <view class="surface-card summary-card">
+    <view class="summary-row">
+      <text class="summary-label">已選方案</text>
+      <text class="summary-val">{{formatSummaryText}}</text>
+    </view>
+    <view class="summary-row">
+      <text class="summary-label">主辦帳號</text>
+      <text class="summary-val mono">
+        {{sessionUser ? ('@' + sessionUser.handle) : '送出時自動微信登入'}}
+      </text>
+    </view>
+    <button
+      class="btn-primary submit-cta"
+      loading="{{submitting}}"
+      disabled="{{submitting}}"
+      bindtap="onSubmitHost"
+    >
+      {{submitting ? '正在建立賽事…' : '立即建立並進入賽場'}}
+    </button>
+  </view>
+</view>

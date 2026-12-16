@@ -1,0 +1,588 @@
+import crypto from 'node:crypto';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AuthUserDto, SessionRecord, UserAccount } from './types.js';
+
+export const SESSION_COOKIE_HTTPS = '__Host-bxa_sid';
+export const SESSION_COOKIE_HTTP = 'bxa_sid';
+export const OTP_TTL_SECONDS = 600;
+export const OTP_MAX_ATTEMPTS = 5;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Strict CWE-601 relative-path allowlist for post-auth `returnTo` continuity.
+ * Rejects protocol-relative (`//evil.com`), absolute URLs, backslashes, `..`,
+ * fragments, and unknown route prefixes while permitting safe whitelisted query params.
+ */
+export const SAFE_RETURN_TO_ALLOWLIST =
+  /^\/(join|tournaments|u|me|create|host|stores|meta|leaderboard|tools|events|clubs|referees)(\/[A-Za-z0-9_-]+)*$/;
+
+export const SAFE_RETURN_TO_QUERY_KEYS = new Set<string>([
+  'ref',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'lang',
+  'tab',
+  'mode',
+  'tournament',
+  'player',
+]);
+
+const SAFE_RETURN_TO_QUERY_VALUE = /^[A-Za-z0-9._-]{1,80}$/;
+
+export const HANDLE_PATTERN = /^[a-z0-9_]{3,24}$/;
+
+export interface ReturnToValidationResult {
+  valid: boolean;
+  safeReturnTo: string;
+  reason?: string;
+}
+
+export function validateReturnTo(raw?: string | null): ReturnToValidationResult {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, safeReturnTo: '/' };
+  }
+  if (typeof raw !== 'string') {
+    return { valid: false, safeReturnTo: '/', reason: 'returnTo must be a string.' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed === '/') {
+    return { valid: true, safeReturnTo: '/' };
+  }
+  if (
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('..') ||
+    trimmed.includes('://') ||
+    trimmed.includes('@') ||
+    trimmed.includes('#')
+  ) {
+    return {
+      valid: false,
+      safeReturnTo: '/',
+      reason: 'Unsafe redirect target rejected by CWE-601 allowlist.',
+    };
+  }
+
+  const qIdx = trimmed.indexOf('?');
+  const pathname = qIdx === -1 ? trimmed : trimmed.slice(0, qIdx);
+  const rawQuery = qIdx === -1 ? '' : trimmed.slice(qIdx + 1);
+
+  if (rawQuery.includes('?')) {
+    return {
+      valid: false,
+      safeReturnTo: '/',
+      reason: 'Malformed returnTo query string rejected.',
+    };
+  }
+
+  if (pathname !== '/' && !SAFE_RETURN_TO_ALLOWLIST.test(pathname)) {
+    return {
+      valid: false,
+      safeReturnTo: '/',
+      reason: `Path "${pathname}" is outside the permitted returnTo allowlist.`,
+    };
+  }
+
+  if (!rawQuery) {
+    return { valid: true, safeReturnTo: pathname };
+  }
+
+  const parsedParams = new URLSearchParams(rawQuery);
+  const safeParams = new URLSearchParams();
+  for (const [key, value] of parsedParams.entries()) {
+    if (!SAFE_RETURN_TO_QUERY_KEYS.has(key)) {
+      return {
+        valid: false,
+        safeReturnTo: '/',
+        reason: `Query parameter "${key}" is not permitted in returnTo.`,
+      };
+    }
+    if (!SAFE_RETURN_TO_QUERY_VALUE.test(value)) {
+      return {
+        valid: false,
+        safeReturnTo: '/',
+        reason: `Query parameter "${key}" contains disallowed characters.`,
+      };
+    }
+    safeParams.append(key, value);
+  }
+
+  const serialized = safeParams.toString();
+  return {
+    valid: true,
+    safeReturnTo: serialized ? `${pathname}?${serialized}` : pathname,
+  };
+}
+
+/**
+ * Sanitizes a post-auth `returnTo` target, preserving safe whitelisted query parameters
+ * while rejecting external URLs, protocol-relative paths (`//`), backslashes, and
+ * non-allowlisted paths by returning `'/'`.
+ */
+export function sanitizeReturnTo(raw?: string | null): string {
+  return validateReturnTo(raw).safeReturnTo;
+}
+
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function normalizeHandleInput(raw: string): string {
+  return raw.trim().replace(/^@+/, '').toLowerCase();
+}
+
+export function deriveHandleFromEmail(
+  email: string,
+  existingHandles: ReadonlySet<string>,
+): string {
+  const local = email.split('@')[0] ?? 'blader';
+  const cleaned = local
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 18);
+  const base = cleaned.length >= 3 ? cleaned : `blader_${cleaned || 'x'}`;
+  if (!existingHandles.has(base)) return base;
+  for (let i = 2; i < 9999; i++) {
+    const candidate = `${base.slice(0, 19)}_${i}`;
+    if (!existingHandles.has(candidate)) return candidate;
+  }
+  return `bld_${crypto.randomBytes(4).toString('hex')}`;
+}
+
+export function hashOtpCode(secret: string, normalizedEmail: string, code: string): string {
+  return crypto.createHmac('sha256', secret).update(`${normalizedEmail}:${code}`).digest('hex');
+}
+
+export function timingSafeHexEquals(hexA: string, hexB: string): boolean {
+  if (hexA.length !== hexB.length) return false;
+  const bufA = Buffer.from(hexA, 'hex');
+  const bufB = Buffer.from(hexB, 'hex');
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+export function generateSixDigitOtp(): string {
+  return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+}
+
+export function generateOpaqueSessionToken(): string {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+export function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+export function generateBladerId(): string {
+  return `bld_${crypto.randomBytes(8).toString('hex')}`;
+}
+
+export function isHttpsRequest(req: FastifyRequest): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (req.protocol === 'https') return true;
+  const xfProto = req.headers['x-forwarded-proto'];
+  if (typeof xfProto === 'string' && xfProto.split(',')[0]?.trim().toLowerCase() === 'https') {
+    return true;
+  }
+  return false;
+}
+
+export const NATIVE_OR_MINIPROGRAM_SURFACES: ReadonlySet<string> = new Set([
+  'CAPACITOR_IOS',
+  'CAPACITOR_ANDROID',
+  'WECHAT_MINIPROGRAM',
+]);
+
+export function isNativeOrMiniProgramSurface(req: FastifyRequest): boolean {
+  const raw = req.headers['x-client-surface'];
+  const headerVal = (Array.isArray(raw) ? raw[0] : raw)?.trim().toUpperCase();
+  return Boolean(headerVal && NATIVE_OR_MINIPROGRAM_SURFACES.has(headerVal));
+}
+
+export function readSessionToken(req: FastifyRequest): string | null {
+  const cookies = req.cookies ?? {};
+  const fromCookie = cookies[SESSION_COOKIE_HTTPS] ?? cookies[SESSION_COOKIE_HTTP];
+  if (typeof fromCookie === 'string' && fromCookie.length >= 16) {
+    return fromCookie;
+  }
+
+  const rawAuth = req.headers.authorization;
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+  if (typeof authHeader === 'string') {
+    const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+    if (match?.[1] && match[1].length >= 16) {
+      return match[1];
+    }
+  }
+
+  return null;
+}
+
+export function readSessionCookie(req: FastifyRequest): string | null {
+  return readSessionToken(req);
+}
+
+export function setSessionCookie(req: FastifyRequest, reply: FastifyReply, token: string): void {
+  const secure = isHttpsRequest(req);
+  const name = secure ? SESSION_COOKIE_HTTPS : SESSION_COOKIE_HTTP;
+  reply.setCookie(name, token, {
+    httpOnly: true,
+    secure,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  });
+}
+
+export function clearSessionCookies(req: FastifyRequest, reply: FastifyReply): void {
+  const secure = isHttpsRequest(req);
+  reply.clearCookie(SESSION_COOKIE_HTTP, { path: '/', httpOnly: true, sameSite: 'lax' });
+  reply.clearCookie(SESSION_COOKIE_HTTPS, {
+    path: '/',
+    httpOnly: true,
+    secure,
+    sameSite: 'lax',
+  });
+}
+
+export function resolveContributorBadge(count: number): string | null {
+  if (count >= 25) return 'Master Archivist';
+  if (count >= 10) return 'Studio Contributor';
+  if (count >= 1) return 'Catalog Contributor';
+  return null;
+}
+
+export function toAuthUserDto(user: UserAccount): AuthUserDto {
+  const catalogContributorCount = user.catalogContributorCount ?? 0;
+  return {
+    bladerId: user.bladerId,
+    email: user.email,
+    emailVerified: true,
+    emailVerifiedAt: user.emailVerifiedAt,
+    handle: user.handle,
+    displayName: user.displayName,
+    homeDistrict: user.homeDistrict,
+    bio: user.bio,
+    trustTier: user.trustTier,
+    hasPasskey: user.passkeyCredentials.length > 0,
+    garageCount: user.garage.length,
+    catalogContributorCount,
+    contributorBadge: resolveContributorBadge(catalogContributorCount),
+    primaryClubId: user.primaryClubId ?? null,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
+
+export async function dispatchOtpEmailViaResend(email: string, code: string): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !fromEmail) {
+    return false;
+  }
+
+  const ttlMinutes = Math.max(1, Math.floor(OTP_TTL_SECONDS / 60));
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: fromEmail,
+      to: [email],
+      subject: `Beyblade X Arena Verification Code: ${code}`,
+      text: `Your Beyblade X Arena 6-digit verification code is ${code}. It expires in ${ttlMinutes} minutes.`,
+      html: `<div style="font-family:system-ui,-apple-system,sans-serif;padding:20px;background:#090d16;color:#f8fafc;border-radius:12px;">
+        <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:2px;font-weight:700;">BEYBLADE X ARENA</p>
+        <p style="margin:0 0 16px;font-size:15px;">Your 6-digit verification code:</p>
+        <p style="margin:0 0 16px;font-size:32px;font-weight:800;letter-spacing:6px;color:#ffffff;">${code}</p>
+        <p style="margin:0;font-size:13px;color:#94a3b8;">Expires in ${ttlMinutes} minutes. If you did not request this code, ignore this email.</p>
+      </div>`,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Resend API error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  return true;
+}
+
+export interface OtpChallengeRecord {
+  challengeId: string;
+  email: string;
+  codeHash: string;
+  expiresAtMs: number;
+  attempts: number;
+  maxAttempts: number;
+  consumed: boolean;
+  returnTo: string | null;
+  createdAtMs: number;
+}
+
+export interface PasskeyChallengeRecord {
+  challenge: string;
+  bladerId: string | null;
+  mode: 'register' | 'authenticate';
+  expiresAtMs: number;
+}
+
+export interface OtpRuntimeOptions {
+  otpSecret?: string;
+  perEmailCooldownMs?: number;
+  perEmailHourlyMax?: number;
+  externalMailerConfigured?: boolean;
+}
+
+export class AuthRuntimeStore {
+  private readonly otpSecret: string;
+  private readonly perEmailCooldownMs: number;
+  private readonly perEmailHourlyMax: number;
+  private readonly externalMailerConfigured?: boolean;
+  private readonly challenges = new Map<string, OtpChallengeRecord>();
+  private readonly emailRequestLog = new Map<string, number[]>();
+  private readonly passkeyChallenges = new Map<string, PasskeyChallengeRecord>();
+
+  constructor(options: OtpRuntimeOptions = {}) {
+    this.otpSecret =
+      options.otpSecret ??
+      process.env.AUTH_OTP_SECRET ??
+      crypto.randomBytes(32).toString('hex');
+    const isProd = process.env.NODE_ENV === 'production';
+    this.perEmailCooldownMs =
+      options.perEmailCooldownMs ?? (isProd ? 30_000 : 0);
+    this.perEmailHourlyMax =
+      options.perEmailHourlyMax ?? (isProd ? 10 : 500);
+    this.externalMailerConfigured = options.externalMailerConfigured;
+  }
+
+  hasExternalMailer(): boolean {
+    if (this.externalMailerConfigured !== undefined) {
+      return this.externalMailerConfigured;
+    }
+    const hasKey = Boolean(process.env.RESEND_API_KEY?.trim());
+    const hasSender = Boolean(process.env.RESEND_FROM_EMAIL?.trim());
+    return hasKey && hasSender;
+  }
+
+  /**
+   * Removes expired OTP challenges, passkey challenges, and stale hourly rate-limit buckets
+   * so long-running processes do not leak memory.
+   */
+  pruneExpired(nowMs: number = Date.now()): {
+    removedChallenges: number;
+    removedRateLogs: number;
+    removedPasskeyChallenges: number;
+  } {
+    let removedChallenges = 0;
+    for (const [email, rec] of this.challenges.entries()) {
+      if (rec.consumed || nowMs > rec.expiresAtMs) {
+        this.challenges.delete(email);
+        removedChallenges += 1;
+      }
+    }
+
+    const windowMs = 60 * 60 * 1000;
+    let removedRateLogs = 0;
+    for (const [email, timestamps] of this.emailRequestLog.entries()) {
+      const fresh = timestamps.filter((ts) => nowMs - ts < windowMs);
+      if (fresh.length === 0) {
+        this.emailRequestLog.delete(email);
+        removedRateLogs += 1;
+      } else if (fresh.length !== timestamps.length) {
+        this.emailRequestLog.set(email, fresh);
+      }
+    }
+
+    let removedPasskeyChallenges = 0;
+    for (const [challenge, rec] of this.passkeyChallenges.entries()) {
+      if (nowMs > rec.expiresAtMs) {
+        this.passkeyChallenges.delete(challenge);
+        removedPasskeyChallenges += 1;
+      }
+    }
+
+    return { removedChallenges, removedRateLogs, removedPasskeyChallenges };
+  }
+
+  getRuntimeStats(): {
+    activeChallenges: number;
+    trackedEmailLogs: number;
+    activePasskeyChallenges: number;
+  } {
+    return {
+      activeChallenges: this.challenges.size,
+      trackedEmailLogs: this.emailRequestLog.size,
+      activePasskeyChallenges: this.passkeyChallenges.size,
+    };
+  }
+
+  checkAndRecordEmailRateLimit(
+    email: string,
+    nowMs: number = Date.now(),
+  ): { allowed: true } | { allowed: false; retryAfterSeconds: number; reason: string } {
+    this.pruneExpired(nowMs);
+    const windowMs = 60 * 60 * 1000;
+    const prev = (this.emailRequestLog.get(email) ?? []).filter((ts) => nowMs - ts < windowMs);
+
+    if (this.perEmailCooldownMs > 0 && prev.length > 0) {
+      const last = prev[prev.length - 1]!;
+      const elapsed = nowMs - last;
+      if (elapsed < this.perEmailCooldownMs) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((this.perEmailCooldownMs - elapsed) / 1000));
+        return {
+          allowed: false,
+          retryAfterSeconds,
+          reason: `Please wait ${retryAfterSeconds}s before requesting another verification code.`,
+        };
+      }
+    }
+
+    if (prev.length >= this.perEmailHourlyMax) {
+      const oldest = prev[0]!;
+      const retryAfterSeconds = Math.max(1, Math.ceil((windowMs - (nowMs - oldest)) / 1000));
+      return {
+        allowed: false,
+        retryAfterSeconds,
+        reason: 'Too many OTP requests for this email in the past hour.',
+      };
+    }
+
+    prev.push(nowMs);
+    this.emailRequestLog.set(email, prev);
+    return { allowed: true };
+  }
+
+  issueOtpChallenge(
+    email: string,
+    returnTo: string | null,
+    nowMs: number = Date.now(),
+  ): { record: OtpChallengeRecord; code: string } {
+    this.pruneExpired(nowMs);
+    const code = generateSixDigitOtp();
+    const record: OtpChallengeRecord = {
+      challengeId: `otp_${crypto.randomBytes(8).toString('hex')}`,
+      email,
+      codeHash: hashOtpCode(this.otpSecret, email, code),
+      expiresAtMs: nowMs + OTP_TTL_SECONDS * 1000,
+      attempts: 0,
+      maxAttempts: OTP_MAX_ATTEMPTS,
+      consumed: false,
+      returnTo,
+      createdAtMs: nowMs,
+    };
+    // Single active challenge per normalized email (supersedes older codes)
+    this.challenges.set(email, record);
+    return { record, code };
+  }
+
+  verifyOtpChallenge(
+    email: string,
+    code: string,
+    nowMs: number = Date.now(),
+  ):
+    | { ok: true; storedReturnTo: string | null }
+    | { ok: false; errorCode: string; message: string; remainingAttempts: number } {
+    const record = this.challenges.get(email);
+    if (!record || record.consumed) {
+      this.pruneExpired(nowMs);
+      return {
+        ok: false,
+        errorCode: 'OTP_INVALID_OR_EXPIRED',
+        message: 'Verification code is invalid or expired. Please request a new code.',
+        remainingAttempts: 0,
+      };
+    }
+
+    if (nowMs > record.expiresAtMs) {
+      record.consumed = true;
+      this.challenges.delete(email);
+      return {
+        ok: false,
+        errorCode: 'OTP_EXPIRED',
+        message: 'Verification code has expired. Please request a new 6-digit code.',
+        remainingAttempts: 0,
+      };
+    }
+
+    if (record.attempts >= record.maxAttempts) {
+      record.consumed = true;
+      this.challenges.delete(email);
+      return {
+        ok: false,
+        errorCode: 'OTP_MAX_ATTEMPTS',
+        message: 'Maximum verification attempts reached. Request a fresh code.',
+        remainingAttempts: 0,
+      };
+    }
+
+    const candidateHash = hashOtpCode(this.otpSecret, email, code.trim());
+    const matched = timingSafeHexEquals(candidateHash, record.codeHash);
+
+    if (!matched) {
+      record.attempts += 1;
+      const remainingAttempts = Math.max(0, record.maxAttempts - record.attempts);
+      if (remainingAttempts === 0) {
+        record.consumed = true;
+        this.challenges.delete(email);
+      }
+      return {
+        ok: false,
+        errorCode: remainingAttempts === 0 ? 'OTP_MAX_ATTEMPTS' : 'OTP_INVALID',
+        message:
+          remainingAttempts === 0
+            ? 'Code burned after 5 failed attempts. Please request a new verification code.'
+            : `Incorrect 6-digit code (${remainingAttempts} attempts remaining).`,
+        remainingAttempts,
+      };
+    }
+
+    record.consumed = true;
+    this.challenges.delete(email);
+    return { ok: true, storedReturnTo: record.returnTo };
+  }
+
+  createPasskeyChallenge(
+    bladerId: string | null,
+    mode: 'register' | 'authenticate',
+    nowMs: number = Date.now(),
+  ): PasskeyChallengeRecord {
+    this.pruneExpired(nowMs);
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const record: PasskeyChallengeRecord = {
+      challenge,
+      bladerId,
+      mode,
+      expiresAtMs: nowMs + 5 * 60_000,
+    };
+    this.passkeyChallenges.set(challenge, record);
+    return record;
+  }
+
+  clear(): void {
+    this.challenges.clear();
+    this.emailRequestLog.clear();
+    this.passkeyChallenges.clear();
+  }
+}
+
+export function createSessionRecord(bladerId: string, nowMs: number = Date.now()): {
+  token: string;
+  session: SessionRecord;
+} {
+  const token = generateOpaqueSessionToken();
+  const tokenHash = hashSessionToken(token);
+  const session: SessionRecord = {
+    sessionId: `ses_${crypto.randomBytes(8).toString('hex')}`,
+    tokenHash,
+    bladerId,
+    createdAtMs: nowMs,
+    expiresAtMs: nowMs + SESSION_TTL_MS,
+    lastSeenAtMs: nowMs,
+  };
+  return { token, session };
+}

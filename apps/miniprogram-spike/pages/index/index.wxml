@@ -1,0 +1,106 @@
+<view class="container">
+  <view class="hero">
+    <view class="hero-top-row">
+      <view class="badge">BEYBLADE X ARENA · WECHAT MP</view>
+      <view class="conn-pill" bindtap="checkServerConnection">
+        <view class="conn-dot conn-dot-{{connectionState}}"></view>
+        <text class="conn-host mono">{{apiHostLabel}}</text>
+      </view>
+    </view>
+    <text class="title">BEYBLADE X ARENA</text>
+    <text class="subtitle">極速開賽記分 · 復活甲淘汰樹 · 掃碼報到 · 3D 全球賽場</text>
+  </view>
+
+  <!-- Live Connection & Auth Card -->
+  <view class="surface-card auth-card">
+    <view class="auth-row" wx:if="{{sessionUser}}">
+      <view class="auth-meta">
+        <text class="auth-name">{{sessionUser.displayName || sessionUser.handle}}</text>
+        <text class="auth-handle mono">@{{sessionUser.handle}} · {{connectionLabel}}</text>
+      </view>
+      <view class="logout-chip" bindtap="onLogout">登出</view>
+    </view>
+    <view class="auth-row" wx:else>
+      <view class="auth-meta">
+        <text class="auth-name">尚未登入選手 / 主辦帳號</text>
+        <text class="auth-handle">{{connectionLabel}} · 登入即可開賽與同步記分</text>
+      </view>
+      <view class="auth-actions">
+        <button class="mini-login-btn" loading="{{loggingIn}}" bindtap="onWechatLogin">
+          微信登入
+        </button>
+        <view class="demo-chip" bindtap="onDemoOrganizerLogin">Demo</view>
+      </view>
+    </view>
+    <text wx:if="{{statusError}}" class="error-hint">{{statusError}}</text>
+  </view>
+
+  <!-- 4 Primary Action Tiles -->
+  <view class="tile-grid">
+    <view class="action-tile tile-host" bindtap="openHost">
+      <view class="tile-head">
+        <text class="tile-icon">⚡</text>
+        <text class="pill">極速開賽</text>
+      </view>
+      <text class="tile-title">我要開賽</text>
+      <text class="tile-desc">瑞士輪 / 單雙敗 / 循環 / 排位，支援復活甲淘汰樹</text>
+    </view>
+
+    <view class="action-tile tile-join" bindtap="openJoin">
+      <view class="tile-head">
+        <text class="tile-icon">📷</text>
+        <text class="pill pill-amber">快速取票</text>
+      </view>
+      <text class="tile-title">掃碼報名</text>
+      <text class="tile-desc">掃描 QR Code 或輸入邀請碼取得報到票號</text>
+      <view class="tile-sub-action" catchtap="onQuickScanJoin">開啟相機掃碼 →</view>
+    </view>
+
+    <view class="action-tile tile-events" bindtap="openEvents">
+      <view class="tile-head">
+        <text class="tile-icon">🏆</text>
+        <text class="pill pill-emerald">即時同步</text>
+      </view>
+      <text class="tile-title">我的賽事與廣場</text>
+      <text class="tile-desc">直達我報名、執裁與公開賽場對陣記分大廳</text>
+    </view>
+
+    <view class="action-tile tile-globe" bindtap="openGlobe">
+      <view class="tile-head">
+        <text class="tile-icon">🌐</text>
+        <text class="pill">獨立分包 &lt;2MB</text>
+      </view>
+      <text class="tile-title">3D 全球賽場地圖</text>
+      <text class="tile-desc">WebGL 200+ 全球光點與 GCJ-02 原生導航</text>
+    </view>
+  </view>
+
+  <!-- Live Connection & Sync Telemetry -->
+  <view class="surface-card telemetry-card">
+    <view class="metric-row">
+      <text class="label">即時伺服器連線</text>
+      <view class="endpoint-box">
+        <text class="value mono endpoint">{{apiHostLabel}}</text>
+        <text class="switch-link" bindtap="onToggleEndpoint">
+          {{isLocalEndpoint ? '切正式站' : '切本機'}}
+        </text>
+      </view>
+    </view>
+    <view class="metric-row">
+      <text class="label">連線狀態</text>
+      <text class="value {{connectionState === 'online' ? 'ok' : (connectionState === 'offline' ? 'err' : 'warn')}}">
+        {{connectionLabel}}
+      </text>
+    </view>
+    <view class="metric-row">
+      <text class="label">Sync Cursor (event_seq)</text>
+      <text class="value mono">#{{lastEventSeq}}</text>
+    </view>
+    <view class="metric-row">
+      <text class="label">5s 斷線重連保護</text>
+      <text class="value {{lastCutoffTriggered ? 'warn' : 'ok'}}">
+        {{lastCutoffTriggered ? 'RECOVERED' : 'ARMED'}} ({{lastBackgroundDurationMs}} ms)
+      </text>
+    </view>
+  </view>
+</view>

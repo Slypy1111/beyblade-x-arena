@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "3D Global Tournament Globe",
+  "usingComponents": {
+    "xr-globe": "../../components/xr-globe/index"
+  }
+}

@@ -1,0 +1,29 @@
+# Dependencies & caches
+node_modules
+**/node_modules
+.pnpm-store
+
+# Build outputs (rebuilt cleanly inside builder stage)
+**/dist
+build
+coverage
+*.tsbuildinfo
+
+# Local runtime & database files
+apps/api/data/*.json
+apps/api/data/*.json.*
+apps/api/data/*.sqlite*
+apps/api/data/backups
+
+# VCS, IDE, logs & local secrets
+.git
+.gitignore
+.vscode
+.idea
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example

@@ -1,0 +1,23 @@
+{
+  "name": "beyblade-x-arena",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Beyblade X Arena monorepo — pure TypeScript domain engine, local-first sync protocol, and cross-surface clients",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:domain": "npm run build --workspace=@beyblade-x/domain",
+    "typecheck:domain": "npm run typecheck --workspace=@beyblade-x/domain",
+    "test:domain": "npm run test --workspace=@beyblade-x/domain",
+    "build:all": "npm run build --workspace=@beyblade-x/domain && npm run build --workspace=@beyblade-x-arena/sync-protocol && npm run build --workspace=@beyblade-x-arena/api && npm run build --workspace=@beyblade-x-arena/web",
+    "test:all": "npm run test --workspace=@beyblade-x/domain && npm run test --workspace=@beyblade-x-arena/sync-protocol && npm run test --workspace=@beyblade-x-arena/api",
+    "start:prod": "node apps/api/dist/server.js",
+    "db:backup": "node scripts/backup-sqlite.mjs",
+    "mp:verify": "node apps/miniprogram-spike/scripts/measure-spike.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

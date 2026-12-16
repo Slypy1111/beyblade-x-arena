@@ -1,0 +1,152 @@
+<view class="events-page">
+  <view class="surface-card header-card">
+    <view class="header-row" wx:if="{{sessionUser}}">
+      <view class="user-info">
+        <text class="user-title">{{sessionUser.displayName || sessionUser.handle}}</text>
+        <text class="user-sub mono">@{{sessionUser.handle}} · 賽事中樞已同步</text>
+      </view>
+      <view class="header-actions">
+        <view class="host-shortcut" bindtap="onOpenHostPage">開賽</view>
+        <view class="join-shortcut" bindtap="onOpenJoinPage">掃碼</view>
+      </view>
+    </view>
+    <view class="signin-box" wx:else>
+      <view class="user-info">
+        <text class="user-title">登入以查看「我的賽事」</text>
+        <text class="user-sub">使用微信一鍵登入即可檢視已報名票號與協作裁判場次</text>
+      </view>
+      <button class="btn-primary signin-btn" loading="{{loggingIn}}" bindtap="onWechatSignIn">
+        微信一鍵登入
+      </button>
+    </view>
+  </view>
+
+  <view wx:if="{{errorText}}" class="surface-card error-banner">
+    <text class="error-text">{{errorText}}</text>
+    <view class="retry-btn" bindtap="onRetry">重新載入</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading-row">
+    <text class="loading-text">正在同步即時賽事資料…</text>
+  </view>
+
+  <!-- Section 1: 我報名的比賽 -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">我報名的比賽</text>
+      <text class="section-count mono">{{registeredList.length}}</text>
+    </view>
+
+    <view wx:if="{{!sessionUser}}" class="empty-card">
+      <text class="empty-text">登入微信後將自動顯示你已報名與候補的比賽</text>
+    </view>
+    <view wx:elif="{{registeredList.length === 0}}" class="empty-card">
+      <text class="empty-text">尚未報名任何賽事，可從下方公開賽事廣場點擊報名</text>
+    </view>
+    <view wx:else class="event-list">
+      <view
+        wx:for="{{registeredList}}"
+        wx:key="tournamentId"
+        class="event-card"
+        data-id="{{item.tournamentId}}"
+        data-code="{{item.joinCode}}"
+        bindtap="onTournamentTap"
+      >
+        <view class="event-top">
+          <text class="event-name">{{item.name}}</text>
+          <text class="pill {{item.isWaitlisted ? 'pill-amber' : 'pill-emerald'}}">
+            {{item.isWaitlisted ? ('候補 #' + item.waitlistPosition) : item.statusLabel}}
+          </text>
+        </view>
+        <text class="event-meta">{{item.city}}{{item.venueAddress ? (' · ' + item.venueAddress) : ''}}</text>
+        <view class="event-foot">
+          <text class="code-tag mono">CODE {{item.joinCode}}</text>
+          <text wx:if="{{item.checkInTicketCode}}" class="ticket-tag mono">
+            票號 {{item.checkInTicketCode}}
+          </text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Section 2: 我創建與協作的比賽 -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">我創建與協作的比賽</text>
+      <text class="section-count mono">{{managedList.length}}</text>
+    </view>
+
+    <view wx:if="{{!sessionUser}}" class="empty-card">
+      <text class="empty-text">登入後查看你主辦、擔任主裁判或協作裁判的比賽</text>
+    </view>
+    <view wx:elif="{{managedList.length === 0}}" class="empty-card">
+      <text class="empty-text">目前沒有正在管理或協作的比賽</text>
+    </view>
+    <view wx:else class="event-list">
+      <view
+        wx:for="{{managedList}}"
+        wx:key="tournamentId"
+        class="event-card"
+        data-id="{{item.tournamentId}}"
+        data-code="{{item.joinCode}}"
+        bindtap="onTournamentTap"
+      >
+        <view class="event-top">
+          <text class="event-name">{{item.name}}</text>
+          <text class="pill pill-crimson">{{item.managementRoleLabel}}</text>
+        </view>
+        <text class="event-meta">{{item.city}} · {{item.statusLabel}}</text>
+        <view class="event-foot">
+          <text class="code-tag mono">CODE {{item.joinCode}}</text>
+          <text class="seat-tag mono">
+            {{item.registeredCount}}/{{item.seatCap}} 席 · 已報到 {{item.checkedInCount}}
+          </text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Section 3: 公開賽事廣場 -->
+  <view class="section">
+    <view class="section-head">
+      <text class="section-title">公開賽事廣場</text>
+      <text class="section-count mono">{{squareList.length}}</text>
+    </view>
+
+    <view wx:if="{{squareList.length === 0 && !loading}}" class="empty-card">
+      <text class="empty-text">暫無公開賽事，稍後下拉刷新或使用邀請碼直接加入</text>
+    </view>
+    <view wx:else class="event-list">
+      <view
+        wx:for="{{squareList}}"
+        wx:key="tournamentId"
+        class="event-card"
+        data-id="{{item.tournamentId}}"
+        data-code="{{item.joinCode}}"
+        bindtap="onTournamentTap"
+      >
+        <view class="event-top">
+          <text class="event-name">{{item.name}}</text>
+          <text class="pill">{{item.statusLabel}}</text>
+        </view>
+        <text class="event-meta">{{item.city}}{{item.venueAddress ? (' · ' + item.venueAddress) : ''}}</text>
+        <view class="event-foot">
+          <text class="code-tag mono">CODE {{item.joinCode}}</text>
+          <view class="foot-right">
+            <text class="seat-tag mono">
+              {{item.playerCount}}/{{item.seatCap}} 席 · {{item.seatsRemaining > 0 ? ('尚餘 ' + item.seatsRemaining + ' 席') : '已滿'}}
+            </text>
+            <text
+              wx:if="{{item.status === 'REGISTRATION_OPEN' || item.status === 'CHECK_IN'}}"
+              class="quick-reg-link"
+              data-code="{{item.joinCode}}"
+              catchtap="onOpenJoinWithCode"
+            >
+              報名 →
+            </text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

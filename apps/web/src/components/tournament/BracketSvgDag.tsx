@@ -1,0 +1,1010 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowsOutSimple, Minus, Plus } from '@phosphor-icons/react';
+import type { BracketMatchNode, BracketState, StadiumUnit } from '@beyblade-x/domain';
+import type { MatchProjection } from '@beyblade-x-arena/sync-protocol';
+import type { EnrichedMatchState } from '../../lib/types.ts';
+
+interface BracketSvgDagProps {
+  bracket: BracketState;
+  tournamentId?: string;
+  playerNames: ReadonlyMap<string, string>;
+  stadiumByMatchId: ReadonlyMap<string, StadiumUnit>;
+  matchStates: Record<string, EnrichedMatchState>;
+  projectionsByMatchId: ReadonlyMap<string, MatchProjection>;
+  highlightedMatchIds: ReadonlySet<string>;
+  selectedPlayerId: string | null;
+  onOpenMatch: (node: BracketMatchNode) => void;
+}
+
+const NODE_W = 224;
+const NODE_H = 92;
+const COL_GAP = 68;
+const ROW_GAP = 24;
+const PAD_X = 36;
+const PAD_Y = 56;
+
+interface PositionedNode {
+  node: BracketMatchNode;
+  x: number;
+  y: number;
+  col: number;
+}
+
+function shieldIcon(state: BracketMatchNode['p1ShieldState']): string {
+  if (state === 'ACTIVE') return '🛡️';
+  if (state === 'CONSUMED') return '💔';
+  return '☠️';
+}
+
+function truncateName(name: string, max = 13): string {
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
+
+function formatCompactStadiumBadge(stadium: StadiumUnit): string {
+  const numMatch = stadium.stadiumId.match(/s(\d+)$/i) ?? stadium.name.match(/(\d+)/);
+  if (numMatch?.[1]) {
+    return `對戰中 · 賽道${numMatch[1]}`;
+  }
+  return `對戰中 · ${stadium.name.slice(0, 5)}`;
+}
+
+function localizeBracketRoundLabel(node: BracketMatchNode): string {
+  const id = node.matchId;
+  if (id === 'THIRD_PLACE') return '季軍賽 (3RD/4TH)';
+  if (id === 'GF_RESET') return '總決賽重置戰';
+  if (id === 'GF' || id === 'GF1') {
+    return node.roundLabel.includes('Set 1') ? '總決賽（首局）' : '總決賽';
+  }
+  if (id === 'UF') return '上位決賽';
+  if (id === 'LF') return '下位決賽';
+  if (id === 'LSF') return '下位準決賽';
+  const uqf = id.match(/^UQF(\d+)$/);
+  if (uqf) return `上位八強 ${uqf[1]}`;
+  const us = id.match(/^US(\d+)$/);
+  if (us) return `上位準決賽 ${us[1]}`;
+  const lr = id.match(/^LR(\d+)-(\d+)$/);
+  if (lr) return `下位第 ${lr[1]} 輪-${lr[2]}`;
+  if (id === 'LR1') return '下位首輪';
+  const qf = id.match(/^QF(\d+)$/);
+  if (qf) return `上位資格賽 ${qf[1]}`;
+  const ef = id.match(/^EF(\d+)$/);
+  if (ef) return `下位淘汰賽 ${ef[1]}`;
+  const sf = id.match(/^SF(\d+)$/);
+  if (sf) return `準決賽 ${sf[1]}`;
+  const pf = id.match(/^PF(\d+)$/);
+  if (pf) return `預決賽 ${pf[1]}`;
+  const se = id.match(/^SE-R(\d+)-(\d+)$/);
+  if (se) return `第 ${se[1]} 輪 · 場次 ${se[2]}`;
+  const ur = id.match(/^U-R(\d+)-(\d+)$/);
+  if (ur) return `上位第 ${ur[1]} 輪-${ur[2]}`;
+  const lrFull = id.match(/^L-R(\d+)-(\d+)$/);
+  if (lrFull) return `下位第 ${lrFull[1]} 輪-${lrFull[2]}`;
+  return node.roundLabel;
+}
+
+function formatSeedPlaceholder(
+  source: BracketMatchNode['p1Source'],
+  isBye?: boolean,
+): string {
+  if (isBye) return '輪空';
+  if (source.type === 'SEED') return `種子 #${source.seed}`;
+  if (source.type === 'LOSER_OF') return `敗者 ${source.matchId}`;
+  return `勝者 ${source.matchId}`;
+}
+
+export function BracketSvgDag({
+  bracket,
+  tournamentId,
+  playerNames,
+  stadiumByMatchId,
+  matchStates,
+  projectionsByMatchId,
+  highlightedMatchIds,
+  selectedPlayerId,
+  onOpenMatch,
+}: BracketSvgDagProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [transform, setTransform] = useState({ x: 16, y: 16, scale: 0.72 });
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
+
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    active: boolean;
+    initialDistance: number;
+    worldX: number;
+    worldY: number;
+    origScale: number;
+  }>({
+    active: false,
+    initialDistance: 1,
+    worldX: 0,
+    worldY: 0,
+    origScale: 1,
+  });
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    moved: boolean;
+  }>({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+    moved: false,
+  });
+  const lastAutoFitKeyRef = useRef<string | null>(null);
+
+  const layout = useMemo(() => {
+    const allNodes = bracket.matchOrder
+      .map((id) => bracket.matches[id])
+      .filter((m): m is BracketMatchNode => Boolean(m));
+
+    const upper = allNodes.filter((n) => n.lane === 'UPPER');
+    const lower = allNodes.filter((n) => n.lane === 'LOWER');
+    const finalsMain = allNodes.filter(
+      (n) => n.lane === 'FINALS' && n.matchId !== 'THIRD_PLACE',
+    );
+    const thirdPlaceNode = allNodes.find((n) => n.matchId === 'THIRD_PLACE') ?? null;
+
+    const groupByRound = (list: BracketMatchNode[]) => {
+      const map = new Map<number, BracketMatchNode[]>();
+      for (const n of list) {
+        const arr = map.get(n.round) ?? [];
+        arr.push(n);
+        map.set(n.round, arr);
+      }
+      return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+    };
+
+    const upperRounds = groupByRound(upper);
+    const lowerRounds = groupByRound(lower);
+    const finalsRounds = groupByRound(finalsMain);
+
+    // 1. Topological longest-path depth for clean left-to-right column placement
+    const depthMemo = new Map<string, number>();
+    const visiting = new Set<string>();
+    const getDepth = (matchId: string): number => {
+      const cached = depthMemo.get(matchId);
+      if (cached !== undefined) return cached;
+      if (visiting.has(matchId)) return 0;
+      visiting.add(matchId);
+      const node = bracket.matches[matchId];
+      let d = 0;
+      if (node) {
+        for (const src of [node.p1Source, node.p2Source]) {
+          if (src.type === 'WINNER_OF' || src.type === 'LOSER_OF') {
+            if (bracket.matches[src.matchId]) {
+              d = Math.max(d, getDepth(src.matchId) + 1);
+            }
+          }
+        }
+      }
+      visiting.delete(matchId);
+      depthMemo.set(matchId, d);
+      return d;
+    };
+    for (const n of allNodes) getDepth(n.matchId);
+
+    // 2. Assign column indices per lane
+    const lowerColByRound = new Map<number, number>();
+    const lowerNodeCol = new Map<string, number>();
+    let prevLowerCol = -1;
+    for (const [round, list] of lowerRounds) {
+      const maxD = Math.max(...list.map((n) => getDepth(n.matchId)));
+      const col = Math.max(maxD, prevLowerCol + 1);
+      lowerColByRound.set(round, col);
+      for (const n of list) lowerNodeCol.set(n.matchId, col);
+      prevLowerCol = col;
+    }
+
+    const upperColByRound = new Map<number, number>();
+    let prevUpperCol = -1;
+    for (const [round, list] of upperRounds) {
+      const maxD = Math.max(...list.map((n) => getDepth(n.matchId)));
+      const col = Math.max(maxD, prevUpperCol + 1);
+      upperColByRound.set(round, col);
+      prevUpperCol = col;
+    }
+
+    // Align Upper columns directly before their Lower drop targets (eliminates long backward/crossing drops in 8U+8L & DE!)
+    if (lower.length > 0 && bracket.format !== 'AFL_FINAL_EIGHT') {
+      for (let i = upperRounds.length - 1; i >= 0; i--) {
+        const [round, list] = upperRounds[i]!;
+        const baseCol = upperColByRound.get(round) ?? i;
+        const dropCols = list
+          .map((n) => (n.loserNextMatchId ? lowerNodeCol.get(n.loserNextMatchId) : undefined))
+          .filter((c): c is number => c !== undefined);
+        if (dropCols.length === 0) continue;
+        const minDropTarget = Math.min(...dropCols);
+        const nextRoundCol =
+          i < upperRounds.length - 1
+            ? (upperColByRound.get(upperRounds[i + 1]![0]) ?? Infinity) - 1
+            : Infinity;
+        const desiredCol = Math.min(minDropTarget - 1, nextRoundCol);
+        if (desiredCol > baseCol) {
+          upperColByRound.set(round, desiredCol);
+        }
+      }
+    }
+
+    const positioned = new Map<string, PositionedNode>();
+
+    const placeBand = (
+      rounds: Array<[number, BracketMatchNode[]]>,
+      colLookup: Map<number, number>,
+      bandTop: number,
+      maxRows: number,
+      sameLane: BracketMatchNode['lane'],
+    ): number => {
+      const bandHeight = maxRows * NODE_H + Math.max(0, maxRows - 1) * ROW_GAP;
+      let maxBottom = bandTop + bandHeight;
+
+      for (const [round, list] of rounds) {
+        const col = colLookup.get(round) ?? 0;
+        const x = PAD_X + col * (NODE_W + COL_GAP);
+
+        if (list.length === maxRows) {
+          list.forEach((node, rowIdx) => {
+            const y = bandTop + rowIdx * (NODE_H + ROW_GAP);
+            positioned.set(node.matchId, { node, x, y, col });
+            maxBottom = Math.max(maxBottom, y + NODE_H);
+          });
+          continue;
+        }
+
+        const totalH = list.length * NODE_H + Math.max(0, list.length - 1) * ROW_GAP;
+        const fallbackStartY = bandTop + (bandHeight - totalH) / 2;
+
+        const desiredYs = list.map((node, rowIdx) => {
+          const feederYs: number[] = [];
+          for (const src of [node.p1Source, node.p2Source]) {
+            if (src.type === 'WINNER_OF' || src.type === 'LOSER_OF') {
+              const feeder = positioned.get(src.matchId);
+              if (feeder && feeder.node.lane === sameLane) {
+                feederYs.push(feeder.y);
+              }
+            }
+          }
+          if (feederYs.length > 0) {
+            return feederYs.reduce((a, b) => a + b, 0) / feederYs.length;
+          }
+          return fallbackStartY + rowIdx * (NODE_H + ROW_GAP);
+        });
+
+        // Guarantee strict non-overlapping Y spacing within column
+        for (let idx = 1; idx < desiredYs.length; idx++) {
+          const minAllowed = desiredYs[idx - 1]! + NODE_H + ROW_GAP;
+          if (desiredYs[idx]! < minAllowed) {
+            desiredYs[idx] = minAllowed;
+          }
+        }
+
+        list.forEach((node, rowIdx) => {
+          const y = Math.round(desiredYs[rowIdx]!);
+          positioned.set(node.matchId, { node, x, y, col });
+          maxBottom = Math.max(maxBottom, y + NODE_H);
+        });
+      }
+
+      return maxBottom;
+    };
+
+    const maxUpperRows = Math.max(1, ...upperRounds.map(([, list]) => list.length));
+    const upperBottom = placeBand(upperRounds, upperColByRound, PAD_Y, maxUpperRows, 'UPPER');
+
+    const lowerTop = upperBottom + 76;
+    const maxLowerRows = Math.max(1, ...lowerRounds.map(([, list]) => list.length));
+    const lowerBottom =
+      lower.length > 0
+        ? placeBand(lowerRounds, lowerColByRound, lowerTop, maxLowerRows, 'LOWER')
+        : upperBottom;
+
+    const maxPreFinalsCol = Math.max(
+      -1,
+      ...Array.from(upperColByRound.values()),
+      ...Array.from(lowerColByRound.values()),
+    );
+    const finalsStartCol = maxPreFinalsCol + 1;
+
+    const totalMidY =
+      lower.length > 0
+        ? lowerTop - 38
+        : PAD_Y + (upperBottom - PAD_Y) / 2;
+
+    finalsRounds.forEach(([, list], idx) => {
+      const col = finalsStartCol + idx;
+      const x = PAD_X + col * (NODE_W + COL_GAP);
+      const totalH = list.length * NODE_H + Math.max(0, list.length - 1) * ROW_GAP;
+      const startY = totalMidY - totalH / 2;
+      list.forEach((node, rowIdx) => {
+        positioned.set(node.matchId, {
+          node,
+          x,
+          y: Math.round(startY + rowIdx * (NODE_H + ROW_GAP)),
+          col,
+        });
+      });
+    });
+
+    // Distinct bronze-accented Third Place node cleanly separated below Grand Finals (zero overlap!)
+    let thirdPlacePos: PositionedNode | null = null;
+    if (thirdPlaceNode) {
+      const gfPos = positioned.get('GF') ?? positioned.get('GF1');
+      const col = gfPos?.col ?? finalsStartCol;
+      const x = PAD_X + col * (NODE_W + COL_GAP);
+      const y = gfPos
+        ? Math.round(gfPos.y + NODE_H + 74)
+        : Math.round(totalMidY + NODE_H + 48);
+      thirdPlacePos = { node: thirdPlaceNode, x, y, col };
+      positioned.set(thirdPlaceNode.matchId, thirdPlacePos);
+    }
+
+    const totalCols = Math.max(1, finalsStartCol + Math.max(1, finalsRounds.length));
+    const width = PAD_X * 2 + totalCols * NODE_W + Math.max(0, totalCols - 1) * COL_GAP;
+    let contentMaxY = lower.length > 0 ? lowerBottom : upperBottom;
+    for (const pos of positioned.values()) {
+      contentMaxY = Math.max(contentMaxY, pos.y + NODE_H);
+    }
+    const height = Math.round(contentMaxY + PAD_Y);
+
+    return {
+      positioned,
+      width,
+      height,
+      lowerTop,
+      hasLower: lower.length > 0,
+      maxBandRows: Math.max(maxUpperRows, lower.length > 0 ? maxLowerRows : 0),
+      thirdPlacePos,
+    };
+  }, [bracket]);
+
+  const computeFitTransform = useCallback(() => {
+    const el = viewportRef.current;
+    const cw = el?.clientWidth || 1200;
+    const ch = el?.clientHeight || 560;
+    const scaleX = (cw - 24) / layout.width;
+    const scaleY = (ch - 24) / layout.height;
+    const scale = Number(Math.max(0.24, Math.min(1.0, Math.min(scaleX, scaleY))).toFixed(3));
+    const x = Math.round(Math.max(12, (cw - layout.width * scale) / 2));
+    const y = Math.round(Math.max(12, (ch - layout.height * scale) / 2));
+    const next = { x, y, scale };
+    transformRef.current = next;
+    setTransform(next);
+  }, [layout.width, layout.height]);
+
+  const bracketTournamentId =
+    tournamentId ?? (bracket as BracketState & { tournamentId?: string }).tournamentId ?? '';
+  const autoFitKey = `${bracketTournamentId}:${bracket.format}:${bracket.matchOrder.length}`;
+
+  // Auto-fit ONLY on initial mount or when tournament / node count changes.
+  // Intentionally omits ResizeObserver so mobile browser URL bar resizes do NOT wipe user pan/zoom.
+  useEffect(() => {
+    if (lastAutoFitKeyRef.current === autoFitKey) return;
+    lastAutoFitKeyRef.current = autoFitKey;
+    computeFitTransform();
+  }, [autoFitKey, computeFitTransform]);
+
+  // Non-passive wheel listener zooming smoothly toward the cursor position
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+      const prev = transformRef.current;
+      const zoomFactor = e.deltaY > 0 ? 0.91 : 1.1;
+      const nextScale = Number(
+        Math.max(0.24, Math.min(2.2, prev.scale * zoomFactor)).toFixed(3),
+      );
+      if (nextScale === prev.scale) return;
+
+      const worldX = (cursorX - prev.x) / prev.scale;
+      const worldY = (cursorY - prev.y) / prev.scale;
+      const next = {
+        x: Math.round(cursorX - worldX * nextScale),
+        y: Math.round(cursorY - worldY * nextScale),
+        scale: nextScale,
+      };
+      transformRef.current = next;
+      setTransform(next);
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
+
+  const startPinchFromActivePointers = useCallback(() => {
+    const el = viewportRef.current;
+    const pts = Array.from(pointersRef.current.values());
+    if (!el || pts.length < 2) return;
+    const p1 = pts[0]!;
+    const p2 = pts[1]!;
+    const rect = el.getBoundingClientRect();
+    const midX = (p1.x + p2.x) / 2 - rect.left;
+    const midY = (p1.y + p2.y) / 2 - rect.top;
+    const dist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const cur = transformRef.current;
+    pinchRef.current = {
+      active: true,
+      initialDistance: dist,
+      worldX: (midX - cur.x) / cur.scale,
+      worldY: (midY - cur.y) / cur.scale,
+      origScale: cur.scale,
+    };
+    dragRef.current.active = false;
+    dragRef.current.moved = true;
+  }, []);
+
+  const releasePointer = useCallback(
+    (pointerId: number, target: HTMLDivElement) => {
+      pointersRef.current.delete(pointerId);
+      try {
+        if (target.hasPointerCapture(pointerId)) {
+          target.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore if pointer already released
+      }
+
+      if (pointersRef.current.size < 2) {
+        pinchRef.current.active = false;
+      }
+
+      if (pointersRef.current.size === 1) {
+        const entry = Array.from(pointersRef.current.entries())[0];
+        if (entry) {
+          const [remId, remPt] = entry;
+          const cur = transformRef.current;
+          dragRef.current = {
+            active: true,
+            pointerId: remId,
+            startX: remPt.x,
+            startY: remPt.y,
+            origX: cur.x,
+            origY: cur.y,
+            moved: true,
+          };
+        }
+      } else if (pointersRef.current.size === 0) {
+        dragRef.current.active = false;
+        dragRef.current.pointerId = null;
+      }
+    },
+    [],
+  );
+
+  const edges = useMemo(() => {
+    const out: Array<{
+      id: string;
+      from: PositionedNode;
+      to: PositionedNode;
+      kind: 'WINNER' | 'DROP' | 'THIRD_PLACE';
+      targetSlot: 'p1' | 'p2' | null;
+      highlighted: boolean;
+    }> = [];
+
+    for (const item of layout.positioned.values()) {
+      const { node } = item;
+      if (node.winnerNextMatchId) {
+        const target = layout.positioned.get(node.winnerNextMatchId);
+        if (target) {
+          out.push({
+            id: `w-${node.matchId}-${target.node.matchId}`,
+            from: item,
+            to: target,
+            kind: 'WINNER',
+            targetSlot: node.winnerNextSlot,
+            highlighted:
+              highlightedMatchIds.has(node.matchId) &&
+              highlightedMatchIds.has(target.node.matchId),
+          });
+        }
+      }
+      if (node.loserNextMatchId) {
+        const target = layout.positioned.get(node.loserNextMatchId);
+        if (target) {
+          out.push({
+            id: `d-${node.matchId}-${target.node.matchId}`,
+            from: item,
+            to: target,
+            kind: target.node.matchId === 'THIRD_PLACE' ? 'THIRD_PLACE' : 'DROP',
+            targetSlot: node.loserNextSlot,
+            highlighted:
+              highlightedMatchIds.has(node.matchId) &&
+              highlightedMatchIds.has(target.node.matchId),
+          });
+        }
+      }
+    }
+    return out;
+  }, [layout, highlightedMatchIds]);
+
+  const upperLaneTitle =
+    bracket.format === 'SINGLE_ELIM'
+      ? '單敗淘汰主賽區（落敗即止步）'
+      : bracket.format === 'AFL_FINAL_EIGHT'
+        ? '上位資格賽區（首輪復活甲保護）'
+        : '上位復活甲區（首敗不淘汰，墜落至下位區）';
+
+  const lowerLaneTitle =
+    bracket.format === 'AFL_FINAL_EIGHT'
+      ? '下位淘汰與準決賽區（單敗決戰）'
+      : '下位單敗淘汰區（再敗即止步）';
+
+  return (
+    <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#05070B]">
+      {/* Dedicated non-overlapping Header Bar (Legend + Shield Guide + Zoom/Fit Controls) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#0B0F17] px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[#A6B4C8]">
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 bg-[#00D4FF]" /> 勝者晉級
+          </span>
+          {layout.hasLower && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-4 border-t border-dashed border-[#FFB020]" /> 復活甲墜落路徑
+            </span>
+          )}
+          {layout.thirdPlacePos && (
+            <span className="flex items-center gap-1.5">
+              <span className="h-0.5 w-4 border-t border-dashed border-[#D97706]" /> 季軍賽席位
+            </span>
+          )}
+          {bracket.format !== 'SINGLE_ELIM' && (
+            <span className="hidden md:inline text-[11px] text-[#8B97A8]">
+              🛡️ 復活甲生效 · 💔 甲已消耗 · ☠️ 單敗區
+            </span>
+          )}
+          <span className="hidden xl:inline text-[#6E7E94]">
+            拖曳平移 · 雙指捏合 / 滾輪縮放 · 點擊場次開啟裁判記分
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 rounded-full border border-white/12 bg-[#05070B] p-0.5">
+          <button
+            type="button"
+            onClick={() =>
+              setTransform((t) => {
+                const next = {
+                  ...t,
+                  scale: Math.min(2.2, Number((t.scale + 0.14).toFixed(2))),
+                };
+                transformRef.current = next;
+                return next;
+              })
+            }
+            className="rounded-full p-1.5 text-[#A6B4C8] hover:bg-white/10 hover:text-white"
+            title="放大"
+            aria-label="放大淘汰樹"
+          >
+            <Plus size={14} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setTransform((t) => {
+                const next = {
+                  ...t,
+                  scale: Math.max(0.24, Number((t.scale - 0.14).toFixed(2))),
+                };
+                transformRef.current = next;
+                return next;
+              })
+            }
+            className="rounded-full p-1.5 text-[#A6B4C8] hover:bg-white/10 hover:text-white"
+            title="縮小"
+            aria-label="縮小淘汰樹"
+          >
+            <Minus size={14} weight="bold" />
+          </button>
+          <button
+            type="button"
+            onClick={computeFitTransform}
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-mono-num text-[#00D4FF] hover:bg-[#00D4FF]/15"
+            title="自動縮放以完整顯示淘汰樹"
+          >
+            <ArrowsOutSimple size={13} weight="bold" />
+            <span>自適應 ({Math.round(transform.scale * 100)}%)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SVG Viewport */}
+      <div
+        ref={viewportRef}
+        className={`${
+          layout.hasLower && layout.maxBandRows >= 4
+            ? 'h-[540px] sm:h-[620px]'
+            : 'h-[480px] sm:h-[540px]'
+        } w-full cursor-grab active:cursor-grabbing touch-none select-none`}
+        onPointerDown={(e) => {
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (pointersRef.current.size >= 2) {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore capture failures
+            }
+            startPinchFromActivePointers();
+            return;
+          }
+
+          const cur = transformRef.current;
+          dragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: cur.x,
+            origY: cur.y,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (!pointersRef.current.has(e.pointerId)) return;
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (pointersRef.current.size >= 2) {
+            if (!pinchRef.current.active) {
+              startPinchFromActivePointers();
+            }
+            const el = viewportRef.current;
+            const pts = Array.from(pointersRef.current.values());
+            if (!el || pts.length < 2) return;
+            const p1 = pts[0]!;
+            const p2 = pts[1]!;
+            const rect = el.getBoundingClientRect();
+            const curMidX = (p1.x + p2.x) / 2 - rect.left;
+            const curMidY = (p1.y + p2.y) / 2 - rect.top;
+            const curDist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+            const ratio = curDist / pinchRef.current.initialDistance;
+            const nextScale = Number(
+              Math.max(0.24, Math.min(2.2, pinchRef.current.origScale * ratio)).toFixed(3),
+            );
+            const next = {
+              x: Math.round(curMidX - pinchRef.current.worldX * nextScale),
+              y: Math.round(curMidY - pinchRef.current.worldY * nextScale),
+              scale: nextScale,
+            };
+            transformRef.current = next;
+            setTransform(next);
+            return;
+          }
+
+          if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          if (!dragRef.current.moved && Math.hypot(dx, dy) > 8) {
+            dragRef.current.moved = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore capture failures
+            }
+          }
+          if (!dragRef.current.moved) return;
+          const next = {
+            ...transformRef.current,
+            x: dragRef.current.origX + dx,
+            y: dragRef.current.origY + dy,
+          };
+          transformRef.current = next;
+          setTransform(next);
+        }}
+        onPointerUp={(e) => {
+          releasePointer(e.pointerId, e.currentTarget);
+        }}
+        onPointerCancel={(e) => {
+          releasePointer(e.pointerId, e.currentTarget);
+        }}
+      >
+        <svg className="h-full w-full" role="img" aria-label="淘汰賽全局拓撲樹">
+          <defs>
+            <marker
+              id="arrow-cyan"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#00D4FF" />
+            </marker>
+            <marker
+              id="arrow-amber"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFB020" />
+            </marker>
+            <marker
+              id="arrow-bronze"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706" />
+            </marker>
+          </defs>
+
+          <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
+            {/* Lane Swimlane Headers */}
+            <text
+              x={PAD_X}
+              y={30}
+              fill="#00D4FF"
+              fontSize="13"
+              fontWeight="700"
+              fontFamily="Noto Sans TC, sans-serif"
+            >
+              {upperLaneTitle}
+            </text>
+            {layout.hasLower && (
+              <>
+                <line
+                  x1={PAD_X}
+                  y1={layout.lowerTop - 42}
+                  x2={layout.width - PAD_X}
+                  y2={layout.lowerTop - 42}
+                  stroke="rgba(255,255,255,0.09)"
+                  strokeDasharray="6 6"
+                />
+                <text
+                  x={PAD_X}
+                  y={layout.lowerTop - 18}
+                  fill="#FF6B84"
+                  fontSize="13"
+                  fontWeight="700"
+                  fontFamily="Noto Sans TC, sans-serif"
+                >
+                  {lowerLaneTitle}
+                </text>
+              </>
+            )}
+
+            {/* Bronze accent label directly above THIRD_PLACE node */}
+            {layout.thirdPlacePos && (
+              <>
+                <line
+                  x1={layout.thirdPlacePos.x}
+                  y1={layout.thirdPlacePos.y - 34}
+                  x2={layout.thirdPlacePos.x + NODE_W}
+                  y2={layout.thirdPlacePos.y - 34}
+                  stroke="rgba(217,119,6,0.45)"
+                  strokeDasharray="4 4"
+                />
+                <text
+                  x={layout.thirdPlacePos.x}
+                  y={layout.thirdPlacePos.y - 12}
+                  fill="#F59E0B"
+                  fontSize="12"
+                  fontWeight="700"
+                  fontFamily="Noto Sans TC, sans-serif"
+                >
+                  🥉 季軍賽 · 第 3 / 4 名決賽
+                </text>
+              </>
+            )}
+
+            {/* Edges */}
+            {edges.map((edge) => {
+              const x1 = edge.from.x + NODE_W;
+              const y1 = edge.from.y + NODE_H / 2;
+              const x2 = edge.to.x;
+              const y2Base = edge.to.y + NODE_H / 2;
+              const slotOffset =
+                edge.targetSlot === 'p1' ? -14 : edge.targetSlot === 'p2' ? 14 : 0;
+              const y2 = edge.kind === 'WINNER' ? y2Base : y2Base + slotOffset;
+              const dx = Math.max(24, x2 - x1);
+              const ctrl = Math.min(54, dx * 0.45);
+              const midX = x1 + dx / 2;
+
+              const d =
+                edge.kind === 'WINNER'
+                  ? `M ${x1} ${y1} H ${midX} V ${y2Base} H ${x2}`
+                  : `M ${x1} ${y1 + 14} C ${x1 + ctrl} ${y1 + 14}, ${x2 - ctrl} ${y2}, ${x2} ${y2}`;
+
+              const dimmed =
+                selectedPlayerId !== null && highlightedMatchIds.size > 0 && !edge.highlighted;
+
+              const strokeColor =
+                edge.kind === 'THIRD_PLACE'
+                  ? '#D97706'
+                  : edge.kind === 'DROP'
+                    ? '#FFB020'
+                    : '#00D4FF';
+
+              const markerEnd =
+                edge.kind === 'THIRD_PLACE'
+                  ? 'url(#arrow-bronze)'
+                  : edge.kind === 'DROP'
+                    ? 'url(#arrow-amber)'
+                    : 'url(#arrow-cyan)';
+
+              return (
+                <path
+                  key={edge.id}
+                  d={d}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={edge.highlighted ? 2.6 : edge.kind === 'WINNER' ? 1.7 : 1.45}
+                  strokeDasharray={edge.kind === 'WINNER' ? undefined : '5 4'}
+                  opacity={dimmed ? 0.14 : edge.kind === 'WINNER' ? 0.78 : 0.68}
+                  markerEnd={markerEnd}
+                />
+              );
+            })}
+
+            {/* Match Nodes */}
+            {Array.from(layout.positioned.values()).map(({ node, x, y }) => {
+              const proj = projectionsByMatchId.get(node.matchId);
+              const stadium = stadiumByMatchId.get(node.matchId);
+              const isHighlighted = highlightedMatchIds.has(node.matchId);
+              const dimmed =
+                selectedPlayerId !== null && highlightedMatchIds.size > 0 && !isHighlighted;
+              const isSkipped = node.status === 'SKIPPED';
+              const isThirdPlace = node.matchId === 'THIRD_PLACE';
+
+              const p1Label = node.p1Id
+                ? truncateName(playerNames.get(node.p1Id) ?? node.p1Id)
+                : formatSeedPlaceholder(node.p1Source, node.p1Bye);
+
+              const p2Label = node.p2Id
+                ? truncateName(playerNames.get(node.p2Id) ?? node.p2Id)
+                : formatSeedPlaceholder(node.p2Source, node.p2Bye);
+
+              const p1Win = node.winnerId !== null && node.winnerId === node.p1Id;
+              const p2Win = node.winnerId !== null && node.winnerId === node.p2Id;
+              const serverState = matchStates[node.matchId];
+              const p1Score = proj?.scoreP1 ?? serverState?.p1Score ?? 0;
+              const p2Score = proj?.scoreP2 ?? serverState?.p2Score ?? 0;
+
+              const localizedRound = localizeBracketRoundLabel(node);
+              const shortTag = isThirdPlace ? '3RD' : node.matchId;
+              const headerTitle = `${shortTag} · ${truncateName(localizedRound, stadium ? 8 : 13)}`;
+
+              const borderStroke = isHighlighted
+                ? '#00D4FF'
+                : isThirdPlace
+                  ? '#D97706'
+                  : node.isConditionalReset
+                    ? '#FFB020'
+                    : stadium
+                      ? '#FFB020'
+                      : node.status === 'COMPLETED'
+                        ? 'rgba(16,185,129,0.55)'
+                        : 'rgba(255,255,255,0.14)';
+
+              const cardFill = isThirdPlace ? '#191410' : '#11161F';
+              const headerFill = isThirdPlace
+                ? 'rgba(217,119,6,0.16)'
+                : 'rgba(255,255,255,0.035)';
+
+              return (
+                <g
+                  key={node.matchId}
+                  transform={`translate(${x}, ${y})`}
+                  opacity={dimmed ? 0.3 : isSkipped ? 0.45 : 1}
+                  className="cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!dragRef.current.moved && node.p1Id && node.p2Id && !isSkipped) {
+                      onOpenMatch(node);
+                    }
+                  }}
+                >
+                  <rect
+                    width={NODE_W}
+                    height={NODE_H}
+                    rx="11"
+                    fill={cardFill}
+                    stroke={borderStroke}
+                    strokeWidth={isHighlighted ? 2.2 : isThirdPlace ? 1.6 : 1.2}
+                    strokeDasharray={node.isConditionalReset ? '5 4' : undefined}
+                  />
+                  {/* Header strip */}
+                  <rect width={NODE_W} height="24" rx="11" fill={headerFill} />
+                  <text
+                    x="10"
+                    y="16"
+                    fill={
+                      isThirdPlace
+                        ? '#F59E0B'
+                        : node.isConditionalReset
+                          ? '#FFB020'
+                          : '#A6B4C8'
+                    }
+                    fontSize="10.5"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, Noto Sans TC, sans-serif"
+                  >
+                    {headerTitle}
+                  </text>
+                  {stadium && (
+                    <text
+                      x={NODE_W - 8}
+                      y="16"
+                      textAnchor="end"
+                      fill="#FFB020"
+                      fontSize="9.5"
+                      fontWeight="700"
+                      fontFamily="Noto Sans TC, sans-serif"
+                    >
+                      {formatCompactStadiumBadge(stadium)}
+                    </text>
+                  )}
+
+                  {/* P1 row */}
+                  <line x1="8" y1="26" x2={NODE_W - 8} y2="26" stroke="rgba(255,255,255,0.07)" />
+                  <text
+                    x="10"
+                    y="47"
+                    fill={p1Win ? '#10B981' : node.p1Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
+                    fontSize="12"
+                    fontWeight={p1Win || node.p1Id === selectedPlayerId ? '700' : '500'}
+                  >
+                    {shieldIcon(node.p1ShieldState)} {p1Label}
+                  </text>
+                  <text
+                    x={NODE_W - 10}
+                    y="47"
+                    textAnchor="end"
+                    fill={p1Win ? '#10B981' : '#A6B4C8'}
+                    fontSize="12.5"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, sans-serif"
+                  >
+                    {node.status === 'PENDING' || isSkipped ? '-' : p1Score}
+                  </text>
+
+                  {/* P2 row */}
+                  <line x1="8" y1="58" x2={NODE_W - 8} y2="58" stroke="rgba(255,255,255,0.06)" />
+                  <text
+                    x="10"
+                    y="79"
+                    fill={p2Win ? '#10B981' : node.p2Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
+                    fontSize="12"
+                    fontWeight={p2Win || node.p2Id === selectedPlayerId ? '700' : '500'}
+                  >
+                    {shieldIcon(node.p2ShieldState)} {p2Label}
+                  </text>
+                  <text
+                    x={NODE_W - 10}
+                    y="79"
+                    textAnchor="end"
+                    fill={p2Win ? '#10B981' : '#A6B4C8'}
+                    fontSize="12.5"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, sans-serif"
+                  >
+                    {node.status === 'PENDING' || isSkipped ? '-' : p2Score}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}

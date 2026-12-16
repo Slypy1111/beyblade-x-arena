@@ -1,0 +1,143 @@
+<view class="join-page">
+  <!-- Top Join Code Input + Camera Scan -->
+  <view class="surface-card lookup-card">
+    <text class="section-label">輸入賽事邀請碼或掃描 QR Code</text>
+    <view class="input-row">
+      <input
+        class="code-input mono"
+        type="text"
+        value="{{codeInput}}"
+        placeholder="例如 MK35-X9A2"
+        placeholder-class="input-placeholder"
+        confirm-type="search"
+        bindinput="onCodeInput"
+        bindconfirm="onLookupTap"
+      />
+      <view class="scan-btn" bindtap="onScanCodeTap">掃碼</view>
+    </view>
+    <button class="btn-secondary lookup-btn" loading="{{loadingPreview}}" bindtap="onLookupTap">
+      查詢賽事詳情
+    </button>
+  </view>
+
+  <view wx:if="{{errorText}}" class="surface-card error-box">
+    <text class="error-text">{{errorText}}</text>
+  </view>
+
+  <!-- Live Tournament Preview Card -->
+  <view wx:if="{{preview}}" class="surface-card preview-card">
+    <view class="preview-head">
+      <view class="badge-row">
+        <text class="pill">{{statusLabel}}</text>
+        <text wx:if="{{trustTierLabel}}" class="pill pill-amber">{{trustTierLabel}}</text>
+      </view>
+      <text class="event-title">{{preview.name}}</text>
+      <text class="organizer-line">主辦方：{{preview.organizerName}} · {{preview.city}}</text>
+    </view>
+
+    <view class="meta-grid">
+      <view class="meta-cell">
+        <text class="meta-label">邀請碼</text>
+        <text class="meta-val mono cyan">{{preview.joinCode}}</text>
+      </view>
+      <view class="meta-cell">
+        <text class="meta-label">目前席位</text>
+        <text class="meta-val mono">{{preview.registeredCount}} / {{preview.seatCap}}</text>
+      </view>
+      <view class="meta-cell">
+        <text class="meta-label">剩餘名額</text>
+        <text class="meta-val mono {{preview.seatsRemaining > 0 ? 'emerald' : 'amber'}}">
+          {{preview.seatsRemaining > 0 ? (preview.seatsRemaining + ' 席') : ('候補 ' + preview.waitlistCount)}}
+        </text>
+      </view>
+      <view class="meta-cell">
+        <text class="meta-label">對戰盤 / 賽制</text>
+        <text class="meta-val mono">{{preview.stadiumCount}} 盤 · {{preview.matchFormat}}</text>
+      </view>
+    </view>
+
+    <view class="detail-rows">
+      <view wx:if="{{preview.venueAddress}}" class="detail-row">
+        <text class="detail-k">賽場地址</text>
+        <text class="detail-v">{{preview.venueAddress}}</text>
+      </view>
+      <view wx:if="{{preview.startsAt}}" class="detail-row">
+        <text class="detail-k">開賽時間</text>
+        <text class="detail-v mono">{{preview.startsAt}}</text>
+      </view>
+      <view wx:if="{{preview.onSiteFeeNote}}" class="detail-row">
+        <text class="detail-k">現場說明</text>
+        <text class="detail-v">{{preview.onSiteFeeNote}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Confirmation Ticket Card -->
+  <view wx:if="{{ticketResult}}" class="surface-card ticket-card">
+    <view class="ticket-head">
+      <text class="ticket-badge {{ticketResult.status === 'WAITLIST' ? 'ticket-wait' : 'ticket-ok'}}">
+        {{ticketResult.status === 'WAITLIST' ? '已進入候補名單' : '已確認參賽資格'}}
+      </text>
+      <text class="ticket-sub">{{ticketResult.tournamentName}}</text>
+    </view>
+
+    <view wx:if="{{ticketResult.checkInTicketCode}}" class="ticket-code-box" bindtap="onCopyTicket">
+      <text class="ticket-code-label">現場報到票號（點擊複製）</text>
+      <text class="ticket-code-value mono">{{ticketResult.checkInTicketCode}}</text>
+    </view>
+
+    <view wx:elif="{{ticketResult.waitlistPosition}}" class="ticket-code-box">
+      <text class="ticket-code-label">目前候補順位</text>
+      <text class="ticket-code-value mono">#{{ticketResult.waitlistPosition}}</text>
+    </view>
+
+    <view class="ticket-meta-row">
+      <text class="detail-k">參賽名稱</text>
+      <text class="detail-v">{{ticketResult.displayName || '已綁定微信帳號'}}</text>
+    </view>
+
+    <button class="btn-primary go-tourney-btn" bindtap="onEnterTournament">
+      進入賽事對陣大廳
+    </button>
+
+    <button class="btn-secondary go-events-btn" bindtap="onGoEvents">
+      返回我的賽事與廣場
+    </button>
+  </view>
+
+  <!-- Registration Action Card -->
+  <view wx:elif="{{preview}}" class="surface-card form-card">
+    <view wx:if="{{!preview.canRegister}}" class="closed-notice">
+      <text class="closed-text">此賽事目前為「{{statusLabel}}」，暫停接受新報名。</text>
+      <button class="btn-primary view-live-btn" bindtap="onEnterTournament">
+        查看即時對陣與排名
+      </button>
+    </view>
+
+    <view wx:elif="{{!sessionUser}}" class="signin-prompt">
+      <text class="form-title">先以微信一鍵登入即可立即保留席位</text>
+      <text class="form-hint">系統將自動生成專屬報到票號，3on3 牌組可於現場開賽前補交。</text>
+      <button class="btn-primary" loading="{{loggingIn}}" bindtap="onWechatSignIn">
+        微信一鍵登入以報名
+      </button>
+    </view>
+
+    <view wx:else class="register-form">
+      <text class="form-title">確認選手報名資料</text>
+      <text class="form-label">選手出賽名稱（對戰表顯示）</text>
+      <input
+        class="name-input"
+        type="text"
+        value="{{displayNameInput}}"
+        maxlength="60"
+        placeholder="輸入你的陀螺手名稱"
+        placeholder-class="input-placeholder"
+        bindinput="onDisplayNameInput"
+      />
+      <text class="form-hint">將先為你鎖定參賽名額並產生現場報到票號；3on3 牌組可於開賽前於 Web 或現場補齊。</text>
+      <button class="btn-primary submit-btn" loading="{{submitting}}" bindtap="onSubmitRegister">
+        {{preview.seatsRemaining > 0 ? '確認立即報名' : '加入候補名單'}}
+      </button>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-HK" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0E1525" />
+    <meta
+      name="description"
+      content="Beyblade X Arena: 全球 3D 實時賽事地圖、香港及亞太實體對戰門店、2026 3on3 配裝器與 60 秒智能開賽平台。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Beyblade X Arena" />
+    <meta
+      property="og:title"
+      content="BEYBLADE X ARENA | Global Tournament Globe & 3on3 Competitive Platform"
+    />
+    <meta
+      property="og:description"
+      content="全球 3D 實時賽事地圖、630+ 認證對戰門店、多裁判同步計分、3on3 牌表驗證與 60 秒防踩坑開賽平台。支持繁體中文、简体中文、English、日本語、ภาษาไทย。"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="BX Arena" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+HK:wght@400;500;700;900&family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Sans+Thai:wght@400;500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="preload" as="image" href="/textures/earth-poster.webp" type="image/webp" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>BEYBLADE X ARENA | 全球賽事地球與 3on3 競技平台</title>
+    <script>
+      if (
+        !(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) &&
+        (location.hostname === 'localhost' || location.hostname === '127.0.0.1') &&
+        'serviceWorker' in navigator &&
+        navigator.serviceWorker.controller &&
+        !sessionStorage.getItem('bxa_dev_sw_purged')
+      ) {
+        sessionStorage.setItem('bxa_dev_sw_purged', '1');
+        Promise.all([
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }),
+          'caches' in window
+            ? caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              })
+            : Promise.resolve(),
+        ]).finally(function () {
+          location.reload();
+        });
+      }
+    </script>
+  </head>
+  <body class="bg-[#05070B] text-[#F4F7FA] antialiased selection:bg-[#00D4FF]/30 selection:text-[#F4F7FA]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-15T11:00:38.180Z",
+  "hostingPolicy": "SELF_HOSTED_LOCAL_ONLY_NO_RUNTIME_HOTLINK",
+  "totalBytes": 2557346,
+  "textures": [
+    {
+      "file": "earth-night.jpg",
+      "role": "Black Marble city lights (equirectangular night emissive)",
+      "dimensions": "4096x2048",
+      "bytes": 715000,
+      "sourceUrl": "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg",
+      "upstreamProject": "three-globe (NASA Earth Observatory Black Marble derivative)",
+      "license": "MIT / Public Domain (NASA imagery)",
+      "attribution": "Earth at Night imagery derived from NASA Earth Observatory Black Marble via three-globe (MIT)."
+    },
+    {
+      "file": "earth-day.jpg",
+      "role": "Blue Marble surface albedo (equirectangular day map)",
+      "dimensions": "2048x1024",
+      "bytes": 512606,
+      "sourceUrl": "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg",
+      "upstreamProject": "Three.js Planetary Textures (NASA Blue Marble derivative)",
+      "license": "MIT / Public Domain (NASA imagery)",
+      "attribution": "Earth albedo imagery derived from NASA Blue Marble via Three.js examples (MIT)."
+    },
+    {
+      "file": "earth-normal.jpg",
+      "role": "Terrain relief normal map",
+      "dimensions": "2048x1024",
+      "bytes": 336774,
+      "sourceUrl": "https://threejs.org/examples/textures/planets/earth_normal_2048.jpg",
+      "upstreamProject": "Three.js Planetary Textures",
+      "license": "MIT",
+      "attribution": "Earth normal relief map via Three.js examples (MIT)."
+    },
+    {
+      "file": "earth-specular.jpg",
+      "role": "Ocean specular reflection mask",
+      "dimensions": "2048x1024",
+      "bytes": 223421,
+      "sourceUrl": "https://threejs.org/examples/textures/planets/earth_specular_2048.jpg",
+      "upstreamProject": "Three.js Planetary Textures",
+      "license": "MIT",
+      "attribution": "Earth specular ocean mask via Three.js examples (MIT)."
+    },
+    {
+      "file": "earth-clouds.png",
+      "role": "Volumetric cloud shell alpha map",
+      "dimensions": "1024x512",
+      "bytes": 226113,
+      "sourceUrl": "https://threejs.org/examples/textures/planets/earth_clouds_1024.png",
+      "upstreamProject": "Three.js Planetary Textures",
+      "license": "MIT",
+      "attribution": "Earth cloud cover layer via Three.js examples (MIT)."
+    },
+    {
+      "file": "earth-poster.png",
+      "role": "Static orbital hero LCP poster (PNG fallback)",
+      "dimensions": "1280x720",
+      "bytes": 501430,
+      "sourceUrl": "self-hosted://generated-by/apps/web/scripts/bake-earth-poster.mjs",
+      "upstreamProject": "Beyblade X Arena v2 Orbital Cover Render",
+      "license": "MIT (derived from self-hosted MIT/NASA Earth textures above)",
+      "attribution": "Rendered locally with Three.js WebGL2 from MIT/NASA Earth textures."
+    },
+    {
+      "file": "earth-poster.webp",
+      "role": "Static orbital hero LCP poster (primary compressed WebP)",
+      "dimensions": "1280x720",
+      "bytes": 42002,
+      "sourceUrl": "self-hosted://generated-by/apps/web/scripts/bake-earth-poster.mjs",
+      "upstreamProject": "Beyblade X Arena v2 Orbital Cover Render",
+      "license": "MIT (derived from self-hosted MIT/NASA Earth textures above)",
+      "attribution": "Rendered locally with Three.js WebGL2 from MIT/NASA Earth textures."
+    }
+  ]
+}

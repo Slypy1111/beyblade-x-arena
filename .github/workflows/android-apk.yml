@@ -1,0 +1,140 @@
+name: Build & Release Signed Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-apk:
+    name: Build, Sign & Publish Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install workspace dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build domain & sync-protocol packages
+        run: |
+          npm run build --workspace=@beyblade-x/domain
+          npm run build --workspace=@beyblade-x-arena/sync-protocol
+
+      - name: Build Web PWA bundle for Capacitor (production API)
+        env:
+          VITE_API_BASE_URL: https://beyblade.xtradereverse.com
+        run: npm run build --workspace=@beyblade-x-arena/web
+
+      - name: Sync Capacitor Android project
+        working-directory: apps/web
+        run: npx cap sync android
+
+      - name: Decode Android release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$RELEASE_KEYSTORE_PASSWORD" ] || [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Missing required Android signing secrets (ANDROID_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD)."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/release.jks
+          if [ ! -s /tmp/release.jks ]; then
+            echo "::error::Decoded keystore /tmp/release.jks is empty."
+            exit 1
+          fi
+          keytool -list -keystore /tmp/release.jks -storepass "$RELEASE_KEYSTORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
+          echo "Verified keystore is readable for alias: $RELEASE_KEY_ALIAS"
+
+      - name: Assemble signed Release APK
+        working-directory: apps/web/android
+        env:
+          RELEASE_KEYSTORE_PATH: /tmp/release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify signed APK with apksigner
+        run: |
+          RELEASE_DIR="apps/web/android/app/build/outputs/apk/release"
+          ls -la "$RELEASE_DIR"
+          APK_SRC="$RELEASE_DIR/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Signed release APK not found at $APK_SRC"
+            exit 1
+          fi
+          cp "$APK_SRC" BeybladeXArena-release.apk
+          ls -lh BeybladeXArena-release.apk
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls -1d "$SDK_ROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$APKSIGNER" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" >/dev/null
+            APKSIGNER="$SDK_ROOT/build-tools/35.0.0/apksigner"
+          fi
+          echo "Using apksigner: $APKSIGNER"
+          VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs BeybladeXArena-release.apk)"
+          echo "$VERIFY_OUT"
+          if echo "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::APK was signed with Android Debug certificate instead of release keystore!"
+            exit 1
+          fi
+          sha256sum BeybladeXArena-release.apk | tee BeybladeXArena-release.apk.sha256
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f /tmp/release.jks
+
+      - name: Upload signed APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeybladeXArena-release-apk
+          path: |
+            BeybladeXArena-release.apk
+            BeybladeXArena-release.apk.sha256
+          if-no-files-found: error
+
+      - name: Publish or update GitHub Release (v8-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA256="$(awk '{print $1}' BeybladeXArena-release.apk.sha256)"
+          SIZE_HUMAN="$(ls -lh BeybladeXArena-release.apk | awk '{print $5}')"
+          RELEASE_NOTES=$(printf '## Beyblade X Arena v8 — Signed Android APK\n\n- **Direct Download**: `https://github.com/%s/releases/latest/download/BeybladeXArena-release.apk`\n- **API Endpoint**: `https://beyblade.xtradereverse.com`\n- **Commit**: `%s`\n- **APK Size**: `%s`\n- **SHA-256**: `%s`\n- **Signature**: Verified with Android `apksigner verify --verbose` using release keystore.\n' "${{ github.repository }}" "${{ github.sha }}" "$SIZE_HUMAN" "$SHA256")
+          if gh release view v8-latest >/dev/null 2>&1; then
+            gh release upload v8-latest BeybladeXArena-release.apk BeybladeXArena-release.apk.sha256 --clobber
+            gh release edit v8-latest --latest --title "Beyblade X Arena v8 (Android APK)" --notes "$RELEASE_NOTES"
+          else
+            gh release create v8-latest BeybladeXArena-release.apk BeybladeXArena-release.apk.sha256 \
+              --latest \
+              --title "Beyblade X Arena v8 (Android APK)" \
+              --notes "$RELEASE_NOTES"
+          fi

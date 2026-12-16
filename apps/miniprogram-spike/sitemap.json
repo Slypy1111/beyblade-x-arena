@@ -1,0 +1,9 @@
+{
+  "desc": "WeChat Mini Program indexing sitemap",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

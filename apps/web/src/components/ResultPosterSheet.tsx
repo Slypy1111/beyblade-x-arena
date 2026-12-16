@@ -1,0 +1,636 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ChatCircle,
+  Check,
+  Copy,
+  DeviceMobile,
+  DownloadSimple,
+  Image,
+  Medal,
+  PaperPlaneTilt,
+  QrCode,
+  ShareNetwork,
+  Trophy,
+  X,
+} from '@phosphor-icons/react';
+import { useAuth } from '../lib/auth.tsx';
+import {
+  downloadDataUrlPng,
+  generateTournamentResultPoster,
+  type PosterAspect,
+  type TournamentResultPosterInput,
+} from '../lib/posterGenerator.ts';
+import {
+  LOCALE_SHARE_CONFIG,
+  buildAttributedUrl,
+  buildLineShareUrl,
+  buildWhatsAppShareUrl,
+  buildXShareUrl,
+  dataUrlToPngFile,
+  isLikelyDesktopBrowser,
+  resolveActiveLocale,
+  shareNativePosterFile,
+  type ShareLocale,
+} from '../lib/shareChannels.ts';
+
+export interface ResultPosterSheetProps {
+  open: boolean;
+  posterInput: TournamentResultPosterInput | null;
+  tournamentId?: string;
+  locale?: ShareLocale;
+  onClose: () => void;
+}
+
+export function ResultPosterSheet({
+  open,
+  posterInput,
+  tournamentId,
+  locale,
+  onClose,
+}: ResultPosterSheetProps) {
+  const { user } = useAuth();
+  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale);
+  const copy = LOCALE_SHARE_CONFIG[activeLocale];
+
+  const [previewMode, setPreviewMode] = useState<'4:5' | '9:16' | 'qr'>('4:5');
+  const [posterDataUrl, setPosterDataUrl] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [pngFile, setPngFile] = useState<File | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<'summary' | 'link' | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
+  const aspect: PosterAspect = previewMode === '9:16' ? '9:16' : '4:5';
+  const refHandle = user?.handle;
+
+  const attributedPosterUrl = useMemo(() => {
+    if (!posterInput) return '';
+    return buildAttributedUrl(posterInput.shareUrl, {
+      refHandle,
+      channel: 'result_poster',
+      locale: activeLocale,
+    });
+  }, [posterInput, refHandle, activeLocale]);
+
+  const safeSlug = useMemo(() => {
+    return (posterInput?.joinCode || tournamentId || 'report')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-');
+  }, [posterInput?.joinCode, tournamentId]);
+
+  const filename = `beyblade-x-report-${safeSlug}-${aspect === '9:16' ? '9x16' : '4x5'}.png`;
+
+  useEffect(() => {
+    if (!open || !posterInput) return;
+    let active = true;
+    setGenerating(true);
+    setPngFile(null);
+
+    void generateTournamentResultPoster({
+      ...posterInput,
+      shareUrl: attributedPosterUrl || posterInput.shareUrl,
+      aspect,
+      locale: activeLocale,
+    })
+      .then(async (res) => {
+        if (!active) return;
+        setPosterDataUrl(res.posterDataUrl);
+        setQrDataUrl(res.qrDataUrl);
+        try {
+          const file = await dataUrlToPngFile(res.posterDataUrl, filename);
+          if (active) setPngFile(file);
+        } catch {
+          if (active) setPngFile(null);
+        }
+      })
+      .finally(() => {
+        if (active) setGenerating(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, posterInput, attributedPosterUrl, aspect, activeLocale, filename]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open || !posterInput) return null;
+
+  const top8 = posterInput.rankings.slice(0, 8);
+  const podiumRows = [
+    {
+      medal: copy.posterPodiumLabels[0],
+      badge: '1ST',
+      name: posterInput.championName || copy.posterPendingLabel,
+      cardClass: 'border-[#FFB020]/50 bg-[#FFB020]/10',
+      labelClass: 'text-[#FFB020]',
+    },
+    {
+      medal: copy.posterPodiumLabels[1],
+      badge: '2ND',
+      name: posterInput.runnerUpName || copy.posterPendingLabel,
+      cardClass: 'border-[#00D4FF]/45 bg-[#00D4FF]/10',
+      labelClass: 'text-[#00D4FF]',
+    },
+    {
+      medal: copy.posterPodiumLabels[2],
+      badge: '3RD',
+      name: posterInput.thirdPlaceName || copy.posterPendingLabel,
+      cardClass: 'border-[#10B981]/45 bg-[#10B981]/10',
+      labelClass: 'text-[#10B981]',
+    },
+    {
+      medal: copy.posterPodiumLabels[3],
+      badge: '4TH',
+      name: posterInput.fourthPlaceName || copy.posterPendingLabel,
+      cardClass: 'border-[#D97706]/45 bg-[#D97706]/10',
+      labelClass: 'text-[#F59E0B]',
+    },
+  ];
+
+  const buildSummaryText = (channel: string) => {
+    const url = buildAttributedUrl(posterInput.shareUrl, {
+      refHandle,
+      channel,
+      locale: activeLocale,
+    });
+    const venue = posterInput.venueAddress
+      ? `${posterInput.city} · ${posterInput.venueAddress}`
+      : posterInput.city;
+
+    if (activeLocale === 'en') {
+      return [
+        `[${posterInput.tournamentName} | Battle Report]`,
+        `Venue: ${venue}`,
+        `Format: ${posterInput.formatLabel} (${posterInput.playerCount} bladers · ${posterInput.totalMatches} matches | ${posterInput.statusLabel})`,
+        `1ST: ${posterInput.championName || 'TBD'}`,
+        `2ND: ${posterInput.runnerUpName || 'TBD'}`,
+        `3RD: ${posterInput.thirdPlaceName || 'TBD'}`,
+        ...(posterInput.fourthPlaceName ? [`4TH: ${posterInput.fourthPlaceName}`] : []),
+        '',
+        'Top 8 Standings:',
+        ...top8.map((r) => `• ${r.rankLabel} ${r.playerName} (${r.stageLabel} | ${r.recordLabel})`),
+        '',
+        `Full bracket & ledger: ${url}`,
+      ].join('\n');
+    }
+
+    if (activeLocale === 'ja') {
+      return [
+        `【${posterInput.tournamentName}｜大会リザルト】`,
+        `会場：${venue}`,
+        `形式：${posterInput.formatLabel}（参加 ${posterInput.playerCount} 名 · 全 ${posterInput.totalMatches} 試合｜${posterInput.statusLabel}）`,
+        `優勝：${posterInput.championName || '未定'}`,
+        `準優勝：${posterInput.runnerUpName || '未定'}`,
+        `第3位：${posterInput.thirdPlaceName || '未定'}`,
+        ...(posterInput.fourthPlaceName ? [`第4位：${posterInput.fourthPlaceName}`] : []),
+        '',
+        '最終トップ8：',
+        ...top8.map((r) => `・${r.rankLabel} ${r.playerName}（${r.stageLabel}｜${r.recordLabel}）`),
+        '',
+        `全トーナメント表＆戦績：${url}`,
+      ].join('\n');
+    }
+
+    if (activeLocale === 'th') {
+      return [
+        `[${posterInput.tournamentName} | สรุปผลการแข่งขัน]`,
+        `สถานที่: ${venue}`,
+        `รูปแบบ: ${posterInput.formatLabel} (${posterInput.playerCount} คน · ${posterInput.totalMatches} แมตช์ | ${posterInput.statusLabel})`,
+        `แชมป์: ${posterInput.championName || 'รอผล'}`,
+        `รองอันดับ 1: ${posterInput.runnerUpName || 'รอผล'}`,
+        `อันดับ 3: ${posterInput.thirdPlaceName || 'รอผล'}`,
+        ...(posterInput.fourthPlaceName ? [`อันดับ 4: ${posterInput.fourthPlaceName}`] : []),
+        '',
+        'อันดับท็อป 8:',
+        ...top8.map((r) => `• ${r.rankLabel} ${r.playerName} (${r.stageLabel} | ${r.recordLabel})`),
+        '',
+        `ดูสายแข่งและประวัติเต็ม: ${url}`,
+      ].join('\n');
+    }
+
+    if (activeLocale === 'zh-CN') {
+      return [
+        `【${posterInput.tournamentName}｜赛事战报】`,
+        `地点：${venue}`,
+        `赛制：${posterInput.formatLabel}（共 ${posterInput.playerCount} 位陀螺手 · ${posterInput.totalMatches} 场对局｜${posterInput.statusLabel}）`,
+        `冠军：${posterInput.championName || '待决出'}`,
+        `亚军：${posterInput.runnerUpName || '待决出'}`,
+        `季军：${posterInput.thirdPlaceName || '待决出'}`,
+        ...(posterInput.fourthPlaceName ? [`殿军：${posterInput.fourthPlaceName}`] : []),
+        '',
+        '前八名最终战绩：',
+        ...top8.map((r) => `・${r.rankLabel} ${r.playerName}（${r.stageLabel}｜${r.recordLabel}）`),
+        '',
+        `完整淘汰树与对局记录：${url}`,
+      ].join('\n');
+    }
+
+    return [
+      `【${posterInput.tournamentName}｜賽事戰報】`,
+      `地點：${venue}`,
+      `賽制：${posterInput.formatLabel}（共 ${posterInput.playerCount} 位陀螺手 · ${posterInput.totalMatches} 場對局｜${posterInput.statusLabel}）`,
+      `冠軍：${posterInput.championName || '待決出'}`,
+      `亞軍：${posterInput.runnerUpName || '待決出'}`,
+      `季軍：${posterInput.thirdPlaceName || '待決出'}`,
+      ...(posterInput.fourthPlaceName ? [`殿軍：${posterInput.fourthPlaceName}`] : []),
+      '',
+      '前八名最終戰績：',
+      ...top8.map((r) => `・${r.rankLabel} ${r.playerName}（${r.stageLabel}｜${r.recordLabel}）`),
+      '',
+      `完整淘汰樹與對戰紀錄：${url}`,
+    ].join('\n');
+  };
+
+  const shareSummaryText = buildSummaryText('group_copy');
+  const directCopyUrl = buildAttributedUrl(posterInput.shareUrl, {
+    refHandle,
+    channel: 'copy_link',
+    locale: activeLocale,
+  });
+  const whatsappUrl = buildWhatsAppShareUrl(buildSummaryText('whatsapp'));
+  const lineText = buildSummaryText('line');
+  const lineUrl = buildLineShareUrl(lineText);
+  const xShareUrl = buildXShareUrl({
+    text: `${posterInput.tournamentName} · 1ST ${posterInput.championName || 'TBD'} / 2ND ${posterInput.runnerUpName || 'TBD'} / 3RD ${posterInput.thirdPlaceName || 'TBD'}`,
+    url: buildAttributedUrl(posterInput.shareUrl, {
+      refHandle,
+      channel: 'x',
+      locale: activeLocale,
+    }),
+    hashtags: copy.hashtags,
+  });
+
+  const flashFeedback = (msg: string) => {
+    setShareFeedback(msg);
+    window.setTimeout(() => {
+      setShareFeedback((cur) => (cur === msg ? null : cur));
+    }, 3400);
+  };
+
+  const copyToClipboard = async (text: string, mode: 'summary' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMode(mode);
+      window.setTimeout(() => setCopiedMode(null), 2400);
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
+  };
+
+  const handleNativeShare = async () => {
+    const result = await shareNativePosterFile({
+      pngFile,
+      title: `${posterInput.tournamentName} · ${copy.posterResultHeader}`,
+      text: buildSummaryText('native_share'),
+      url: buildAttributedUrl(posterInput.shareUrl, {
+        refHandle,
+        channel: 'native_share',
+        locale: activeLocale,
+      }),
+    });
+
+    if (result === 'SHARED_FILE') {
+      flashFeedback(copy.sharedFileToast);
+    } else if (result === 'SHARED_LINK') {
+      flashFeedback(copy.sharedLinkToast);
+    } else if (result === 'UNSUPPORTED') {
+      await copyToClipboard(shareSummaryText, 'summary');
+      flashFeedback(copy.unsupportedShareToast);
+    }
+  };
+
+  const handleLineClick = () => {
+    if (isLikelyDesktopBrowser()) {
+      void navigator.clipboard?.writeText(lineText).catch(() => {});
+      flashFeedback(copy.lineDesktopHint);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label="賽事戰報與最終排名海報"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bezel-outer my-auto w-full max-w-4xl">
+        <div className="bezel-inner p-5 sm:p-7">
+          <div className="flex items-start justify-between gap-3 border-b border-white/8 pb-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020]">
+                <Trophy size={14} weight="fill" />
+                <span>{copy.resultBadge}</span>
+              </div>
+              <h2 className="font-display mt-2 text-lg font-bold text-[#F4F7FA] sm:text-xl">
+                {posterInput.tournamentName}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#A6B4C8]">
+                {copy.posterResultFooterTitle}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="關閉戰報海報視窗"
+              className="rounded-full border border-white/10 bg-[#0B0F17] p-2 text-[#A6B4C8] transition hover:text-white"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-12">
+            {/* Left: 4:5 / 9:16 Canvas Poster Preview */}
+            <div className="flex flex-col items-center md:col-span-5">
+              <div className="mb-3 inline-flex flex-wrap justify-center gap-1 rounded-full border border-white/10 bg-[#05070B] p-1">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('4:5')}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    previewMode === '4:5'
+                      ? 'bg-[#FFB020] text-[#05070B]'
+                      : 'text-[#A6B4C8] hover:text-white'
+                  }`}
+                >
+                  <Image size={13} weight="bold" />
+                  <span>4:5 群聊海報</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('9:16')}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    previewMode === '9:16'
+                      ? 'bg-[#FFB020] text-[#05070B]'
+                      : 'text-[#A6B4C8] hover:text-white'
+                  }`}
+                >
+                  <DeviceMobile size={13} weight="bold" />
+                  <span>9:16 限時動態</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('qr')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    previewMode === 'qr'
+                      ? 'bg-[#FFB020] text-[#05070B]'
+                      : 'text-[#A6B4C8] hover:text-white'
+                  }`}
+                >
+                  {copy.qrOnlyLabel}
+                </button>
+              </div>
+
+              {generating ? (
+                <div
+                  className={`flex w-full items-center justify-center rounded-2xl border border-white/10 bg-[#05070B] text-xs text-[#A6B4C8] ${
+                    previewMode === '9:16'
+                      ? 'aspect-[9/16] max-w-[235px]'
+                      : 'aspect-[4/5] max-w-[300px]'
+                  }`}
+                >
+                  {copy.renderingLabel}
+                </div>
+              ) : previewMode !== 'qr' && posterDataUrl ? (
+                <img
+                  src={posterDataUrl}
+                  alt={`${posterInput.tournamentName} 戰報海報`}
+                  className={`rounded-2xl border border-white/12 shadow-[0_20px_50px_rgba(0,0,0,0.65)] ${
+                    previewMode === '9:16' ? 'w-full max-w-[240px]' : 'w-full max-w-[310px]'
+                  }`}
+                />
+              ) : (
+                <div className="flex flex-col items-center rounded-3xl bg-white p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+                  {qrDataUrl && (
+                    <img
+                      src={qrDataUrl}
+                      alt={`賽事戰報二維碼 ${posterInput.tournamentName}`}
+                      className="h-52 w-52"
+                    />
+                  )}
+                  <div className="mt-3 flex items-center gap-1.5 text-xs font-bold text-[#05070B]">
+                    <QrCode size={15} weight="bold" />
+                    <span>{copy.posterResultFooterTitle}</span>
+                  </div>
+                  {posterInput.joinCode && (
+                    <div className="mt-1 font-mono-num text-sm font-bold tracking-wider text-slate-700">
+                      {posterInput.joinCode}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {previewMode !== 'qr' && (
+                <div className="mt-2 font-mono-num text-[10px] text-[#6E7E94]">
+                  {aspect === '9:16' ? copy.aspect916Label : copy.aspect45Label}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Podium, Top 8 Rankings & Viral Export Controls */}
+            <div className="flex flex-col justify-between space-y-4 md:col-span-7">
+              <div className="space-y-4">
+                {/* Podium 4-Card Grid */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F7FA]">
+                      <Medal size={15} weight="fill" className="text-[#FFB020]" />
+                      <span>前四名榮譽榜 (TOP 4)</span>
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[#8B97A8]">
+                      {posterInput.playerCount} · {posterInput.totalMatches} matches
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {podiumRows.map((item) => (
+                      <div
+                        key={item.badge}
+                        className={`rounded-2xl border px-3.5 py-2.5 ${item.cardClass}`}
+                      >
+                        <div className={`flex items-center justify-between text-[11px] font-bold ${item.labelClass}`}>
+                          <span className="truncate">{item.medal}</span>
+                          <span className="font-mono-num">{item.badge}</span>
+                        </div>
+                        <div className="mt-1 truncate text-sm font-bold text-[#F4F7FA]">
+                          {item.name}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Top 8 Unified Rankings Preview */}
+                <div className="rounded-2xl border border-white/10 bg-[#05070B] p-3.5">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#F4F7FA]">TOP 8</span>
+                    <span className="rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                      {posterInput.statusLabel}
+                    </span>
+                  </div>
+                  {top8.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-[#6E7E94]">—</div>
+                  ) : (
+                    <div className="divide-y divide-white/6">
+                      {top8.map((row, idx) => {
+                        const isTopCut = row.stageTag
+                          ? row.stageTag === 'TOPCUT'
+                          : row.stageLabel === '淘汰賽';
+                        return (
+                          <div
+                            key={`${row.rankLabel}-${row.playerName}-${idx}`}
+                            className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className={`min-w-[58px] shrink-0 whitespace-nowrap font-mono-num font-bold ${
+                                  idx === 0
+                                    ? 'text-[#FFB020]'
+                                    : idx <= 2
+                                      ? 'text-[#00D4FF]'
+                                      : idx === 3
+                                        ? 'text-[#F59E0B]'
+                                        : 'text-[#8B97A8]'
+                                }`}
+                              >
+                                {row.rankLabel}
+                              </span>
+                              <span className="truncate font-semibold text-[#F4F7FA]">
+                                {row.playerName}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  isTopCut
+                                    ? 'bg-[#00D4FF]/15 text-[#00D4FF]'
+                                    : 'bg-white/8 text-[#CBD5E1]'
+                                }`}
+                              >
+                                {row.stageLabel}
+                              </span>
+                              <span className="font-mono-num text-[11px] text-[#A6B4C8]">
+                                {row.recordLabel}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-2.5 border-t border-white/8 pt-4">
+                <button
+                  type="button"
+                  disabled={generating || !posterDataUrl}
+                  onClick={() => void handleNativeShare()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#00D4FF] px-4 py-2.5 text-xs font-extrabold text-[#05070B] transition hover:bg-[#3CE0FF] active:scale-[0.98] disabled:opacity-50"
+                >
+                  <ShareNetwork size={16} weight="bold" />
+                  <span>{copy.nativeShareImageLabel}</span>
+                </button>
+
+                {/* One-Click APAC Channel Row */}
+                <div className="grid grid-cols-3 gap-2">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#10B981]/45 bg-[#10B981]/12 px-2.5 py-2 text-xs font-bold text-[#10B981] transition hover:bg-[#10B981]/22"
+                  >
+                    <ChatCircle size={15} weight="fill" />
+                    <span>{copy.whatsappLabel}</span>
+                  </a>
+                  <a
+                    href={lineUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleLineClick}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#22C55E]/45 bg-[#22C55E]/12 px-2.5 py-2 text-xs font-bold text-[#4ADE80] transition hover:bg-[#22C55E]/22"
+                  >
+                    <PaperPlaneTilt size={15} weight="fill" />
+                    <span>{copy.lineLabel}</span>
+                  </a>
+                  <a
+                    href={xShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/18 bg-[#0B0F17] px-2.5 py-2 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
+                  >
+                    <ShareNetwork size={14} weight="bold" />
+                    <span>{copy.xLabel}</span>
+                  </a>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    disabled={!posterDataUrl}
+                    onClick={() => posterDataUrl && downloadDataUrlPng(posterDataUrl, filename)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#FFB020] px-3.5 py-2.5 text-xs font-bold text-[#05070B] transition hover:bg-[#FFC24D] active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <DownloadSimple size={15} weight="bold" />
+                    <span>{copy.downloadPngLabel}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void copyToClipboard(shareSummaryText, 'summary')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/14 bg-[#0B0F17] px-3.5 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
+                  >
+                    {copiedMode === 'summary' ? (
+                      <>
+                        <Check size={14} weight="bold" className="text-[#10B981]" />
+                        <span className="text-[#10B981]">{copy.copiedTextLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} weight="bold" />
+                        <span>{copy.copyTextLabel}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void copyToClipboard(directCopyUrl, 'link')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/12 bg-[#05070B] px-3.5 py-2.5 text-xs font-semibold text-[#A6B4C8] transition hover:border-white/25 hover:text-white"
+                  >
+                    {copiedMode === 'link' ? (
+                      <>
+                        <Check size={14} weight="bold" className="text-[#10B981]" />
+                        <span className="text-[#10B981]">{copy.copiedLinkLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} weight="bold" />
+                        <span>{copy.copyLinkLabel}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {shareFeedback && (
+                  <div className="rounded-xl border border-[#00D4FF]/40 bg-[#00D4FF]/10 px-3 py-2 text-xs text-[#00D4FF]">
+                    {shareFeedback}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

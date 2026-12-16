@@ -1,0 +1,532 @@
+<view class="tourney-page">
+  <!-- Tournament Header Card -->
+  <view class="surface-card head-card">
+    <view class="head-top">
+      <view class="badge-group">
+        <text class="pill">{{statusLabel || '載入中'}}</text>
+        <text wx:if="{{entryStageLabel}}" class="pill pill-emerald">{{entryStageLabel}}</text>
+      </view>
+      <view class="refresh-chip" bindtap="onRefreshTap">刷新</view>
+    </view>
+
+    <text class="tourney-title">{{tournament ? tournament.name : '正在載入賽事資料…'}}</text>
+
+    <view wx:if="{{tournament}}" class="meta-line">
+      <text class="meta-text">{{tournament.city}}{{tournament.venueAddress ? (' · ' + tournament.venueAddress) : ''}}</text>
+    </view>
+
+    <view class="code-strip">
+      <view class="join-code-pill" bindtap="onCopyJoinCode">
+        <text class="code-prefix">邀請碼</text>
+        <text class="code-val mono">{{joinCode || '---'}}</text>
+        <text class="code-copy">點擊複製</text>
+      </view>
+      <view class="round-chip mono">{{roundHeaderText}}</view>
+    </view>
+
+    <view wx:if="{{tournament}}" class="stats-strip">
+      <text class="stat-item mono">選手 {{tournament.playerCount}}/{{tournament.seatCap}}</text>
+      <text class="stat-item mono">已報到 {{tournament.checkedInCount}}</text>
+      <text class="stat-item mono">{{tournament.stadiumCount}} 盤 · {{tournament.matchFormat || '3ON3'}}</text>
+    </view>
+
+    <!-- Start / Lock Contextual CTA -->
+    <view wx:if="{{canStartTournament}}" class="lifecycle-cta">
+      <button class="btn-primary" loading="{{busyAction}}" bindtap="onStartTournamentTap">
+        開始正式開賽（配對第 1 輪）
+      </button>
+    </view>
+    <view wx:elif="{{canLockTopCutDecks}}" class="lifecycle-cta">
+      <button class="btn-primary" loading="{{busyAction}}" bindtap="onLockTopCutDecksTap">
+        鎖定決賽 3on3 牌組 · 開始淘汰賽
+      </button>
+    </view>
+  </view>
+
+  <view wx:if="{{errorText}}" class="surface-card error-card">
+    <text class="error-text">{{errorText}}</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading-row">
+    <text class="loading-text">正在同步最新對陣與積分…</text>
+  </view>
+
+  <!-- 3 Native Tabs -->
+  <view class="tab-bar">
+    <view
+      class="tab-item {{activeTab === 'matches' ? 'tab-item-active' : ''}}"
+      data-tab="matches"
+      bindtap="onTabTap"
+    >
+      對陣記分
+    </view>
+    <view
+      class="tab-item {{activeTab === 'bracket' ? 'tab-item-active' : ''}}"
+      data-tab="bracket"
+      bindtap="onTabTap"
+    >
+      淘汰樹 / 排名
+    </view>
+    <view
+      class="tab-item {{activeTab === 'roster' ? 'tab-item-active' : ''}}"
+      data-tab="roster"
+      bindtap="onTabTap"
+    >
+      選手名單 ({{rosterCards.length}})
+    </view>
+  </view>
+
+  <!-- ==================== TAB 1: 對陣記分 ==================== -->
+  <view wx:if="{{activeTab === 'matches'}}" class="tab-panel">
+    <!-- Round Selector Chips (Swiss / Round Robin) -->
+    <view wx:if="{{roundTabs.length > 0}}" class="round-tabs">
+      <view
+        wx:for="{{roundTabs}}"
+        wx:key="round"
+        class="round-tab-chip mono {{selectedRound === item.round ? 'round-tab-active' : ''}}"
+        data-round="{{item.round}}"
+        bindtap="onSelectRoundTab"
+      >
+        {{item.label}}
+      </view>
+    </view>
+
+    <!-- Timed Ranked Matchmake Action -->
+    <view wx:if="{{matchMode === 'TIMED_RANKED' && tournament && tournament.status === 'SWISS'}}" class="action-bar">
+      <button class="btn-primary action-btn" loading="{{busyAction}}" bindtap="onMatchmakeRankedTap">
+        即時配對空閒對戰盤
+      </button>
+    </view>
+
+    <!-- Matches List -->
+    <view wx:if="{{activeMatches.length === 0}}" class="empty-card">
+      <text class="empty-title">目前尚無進行中的對陣</text>
+      <text class="empty-desc">
+        {{canStartTournament ? '請先於「選手名單」確認報到或批次新增名單，再點擊上方「開始正式開賽」。' : '等待下一輪配對或淘汰賽啟動。'}}
+      </text>
+    </view>
+
+    <view wx:else class="match-list">
+      <view
+        wx:for="{{activeMatches}}"
+        wx:key="matchId"
+        class="match-card {{item.completed ? 'match-card-done' : (item.canScore ? 'match-card-live' : '')}}"
+        data-match-id="{{item.matchId}}"
+        data-source="matches"
+        bindtap="onMatchTap"
+      >
+        <view class="match-top">
+          <view class="match-tags">
+            <text class="table-badge mono">{{item.tableLabel}}</text>
+            <text class="round-mini">{{item.roundLabel}}</text>
+          </view>
+          <text class="status-tag {{item.completed ? 'status-done' : (item.canScore ? 'status-live' : 'status-wait')}}">
+            {{item.statusLabel}}
+          </text>
+        </view>
+
+        <view class="match-vs">
+          <view class="side-box {{item.winnerId && item.winnerId === item.p1Id ? 'side-winner' : ''}}">
+            <text class="player-name">{{item.p1Name}}</text>
+            <text wx:if="{{item.p1ShieldLabel}}" class="shield-chip {{item.p1Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+              {{item.p1ShieldLabel}}
+            </text>
+          </view>
+
+          <view class="score-pill mono">
+            <text wx:if="{{item.hasScore}}" class="score-num">{{item.p1Score}} : {{item.p2Score}}</text>
+            <text wx:else class="score-vs">VS</text>
+          </view>
+
+          <view class="side-box side-right {{item.winnerId && item.winnerId === item.p2Id ? 'side-winner' : ''}}">
+            <text class="player-name">{{item.p2Name}}</text>
+            <text wx:if="{{item.p2ShieldLabel}}" class="shield-chip {{item.p2Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+              {{item.p2ShieldLabel}}
+            </text>
+          </view>
+        </view>
+
+        <view wx:if="{{item.canScore}}" class="tap-hint-row">
+          <text class="tap-hint">點擊輸入比數（{{item.targetScore}} 分制）→</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Round Advance & Top Cut Action Strip -->
+    <view wx:if="{{canAdvanceSwiss || canLaunchTopCut}}" class="surface-card ops-card">
+      <text class="ops-title">輪次與晉級控制</text>
+      <text wx:if="{{roundAdvanceGuard && !roundAdvanceGuard.allowed}}" class="ops-guard">
+        尚餘 {{roundAdvanceGuard.pendingCount}} 場未記分（桌號 {{roundAdvanceGuard.pendingTables}}）
+      </text>
+      <view class="ops-btn-row">
+        <button
+          wx:if="{{canAdvanceSwiss}}"
+          class="btn-secondary ops-btn"
+          loading="{{busyAction}}"
+          bindtap="onAdvanceRoundTap"
+        >
+          推進下一輪
+        </button>
+        <button
+          wx:if="{{canLaunchTopCut}}"
+          class="btn-primary ops-btn"
+          loading="{{busyAction}}"
+          bindtap="onLaunchTopCutTap"
+        >
+          晉級淘汰賽
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== TAB 2: 淘汰樹 / 排名 ==================== -->
+  <view wx:if="{{activeTab === 'bracket'}}" class="tab-panel">
+    <!-- Champion Podium Banner -->
+    <view wx:if="{{podium}}" class="surface-card podium-card">
+      <text class="podium-eyebrow mono">TOURNAMENT PODIUM</text>
+      <text class="podium-champ">🏆 冠軍：{{podium.championName}}</text>
+      <view class="podium-sub-row">
+        <text wx:if="{{podium.runnerUpName}}" class="podium-sub">🥈 亞軍：{{podium.runnerUpName}}</text>
+        <text wx:if="{{podium.thirdPlaceName}}" class="podium-sub">🥉 季軍：{{podium.thirdPlaceName}}</text>
+      </view>
+    </view>
+
+    <!-- Top Cut Bracket Lanes -->
+    <view wx:if="{{hasBracket}}" class="bracket-wrapper">
+      <view class="surface-card bracket-info-card">
+        <text class="section-title">淘汰賽對陣樹</text>
+        <text class="section-sub">{{topCutFormatLabel}} · 點擊「可開打」場次可直接記分</text>
+      </view>
+
+      <!-- Upper Bracket -->
+      <view wx:if="{{upperMatches.length > 0}}" class="lane-block">
+        <view class="lane-head">
+          <text class="lane-title lane-upper">勝者組 UPPER BRACKET</text>
+          <text class="pill pill-emerald">🛡️ 復活甲保護</text>
+        </view>
+        <view
+          wx:for="{{upperMatches}}"
+          wx:key="matchId"
+          class="br-card {{item.canScore ? 'br-card-ready' : ''}}"
+          data-match-id="{{item.matchId}}"
+          data-source="bracket"
+          bindtap="onMatchTap"
+        >
+          <view class="br-head">
+            <text class="br-id mono">{{item.matchId}} · {{item.roundLabel}}</text>
+            <text class="status-tag {{item.status === 'COMPLETED' ? 'status-done' : (item.canScore ? 'status-live' : 'status-wait')}}">
+              {{item.statusLabel}}
+            </text>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p1Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p1Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p1ShieldLabel}}" class="shield-chip {{item.p1Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+                {{item.p1ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p1Score}}</text>
+            </view>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p2Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p2Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p2ShieldLabel}}" class="shield-chip {{item.p2Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+                {{item.p2ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p2Score}}</text>
+            </view>
+          </view>
+          <text wx:if="{{item.dropLabel}}" class="drop-hint">{{item.dropLabel}}</text>
+        </view>
+      </view>
+
+      <!-- Lower Bracket -->
+      <view wx:if="{{lowerMatches.length > 0}}" class="lane-block">
+        <view class="lane-head">
+          <text class="lane-title lane-lower">敗者組 LOWER BRACKET</text>
+          <text class="pill pill-amber">背水一戰</text>
+        </view>
+        <view
+          wx:for="{{lowerMatches}}"
+          wx:key="matchId"
+          class="br-card br-card-lower {{item.canScore ? 'br-card-ready' : ''}}"
+          data-match-id="{{item.matchId}}"
+          data-source="bracket"
+          bindtap="onMatchTap"
+        >
+          <view class="br-head">
+            <text class="br-id mono">{{item.matchId}} · {{item.roundLabel}}</text>
+            <text class="status-tag {{item.status === 'COMPLETED' ? 'status-done' : (item.canScore ? 'status-live' : 'status-wait')}}">
+              {{item.statusLabel}}
+            </text>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p1Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p1Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p1ShieldLabel}}" class="shield-chip shield-consumed">
+                {{item.p1ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p1Score}}</text>
+            </view>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p2Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p2Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p2ShieldLabel}}" class="shield-chip shield-consumed">
+                {{item.p2ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p2Score}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Grand Finals -->
+      <view wx:if="{{finalsMatches.length > 0}}" class="lane-block">
+        <view class="lane-head">
+          <text class="lane-title lane-finals">總決賽 GRAND FINALS</text>
+          <text class="pill pill-crimson">冠軍爭奪</text>
+        </view>
+        <view
+          wx:for="{{finalsMatches}}"
+          wx:key="matchId"
+          class="br-card br-card-finals {{item.canScore ? 'br-card-ready' : ''}}"
+          data-match-id="{{item.matchId}}"
+          data-source="bracket"
+          bindtap="onMatchTap"
+        >
+          <view class="br-head">
+            <text class="br-id mono">{{item.matchId}} · {{item.roundLabel}}</text>
+            <text class="status-tag {{item.status === 'COMPLETED' ? 'status-done' : (item.canScore ? 'status-live' : 'status-wait')}}">
+              {{item.statusLabel}}
+            </text>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p1Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p1Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p1ShieldLabel}}" class="shield-chip {{item.p1Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+                {{item.p1ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p1Score}}</text>
+            </view>
+          </view>
+          <view class="br-row {{item.winnerId && item.winnerId === item.p2Id ? 'br-row-win' : ''}}">
+            <text class="br-name">{{item.p2Name}}</text>
+            <view class="br-right">
+              <text wx:if="{{item.p2ShieldLabel}}" class="shield-chip {{item.p2Shield === 'ACTIVE' ? 'shield-active' : 'shield-consumed'}}">
+                {{item.p2ShieldLabel}}
+              </text>
+              <text wx:if="{{item.hasScore}}" class="br-score mono">{{item.p2Score}}</text>
+            </view>
+          </view>
+          <text wx:if="{{item.dropLabel}}" class="drop-hint">{{item.dropLabel}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Bracket Preview when still in Prelim -->
+    <view wx:else class="surface-card bracket-preview-card">
+      <text class="section-title">淘汰賽預覽</text>
+      <text class="section-sub">{{topCutFormatLabel}}</text>
+      <text class="preview-note">初賽完結後將依下方即時排名自動生成勝敗分組淘汰樹與復活甲標記。</text>
+      <button wx:if="{{canLaunchTopCut}}" class="btn-primary preview-btn" loading="{{busyAction}}" bindtap="onLaunchTopCutTap">
+        立即依目前排名晉級淘汰賽
+      </button>
+    </view>
+
+    <!-- Live Standings Table -->
+    <view class="surface-card standings-card">
+      <view class="standings-head">
+        <text class="section-title">即時積分排名</text>
+        <text class="section-sub mono">共 {{standingsRows.length}} 人</text>
+      </view>
+
+      <view wx:if="{{standingsRows.length === 0}}" class="empty-inline">
+        <text class="empty-desc">尚無排名資料</text>
+      </view>
+
+      <view wx:else class="standings-list">
+        <view
+          wx:for="{{standingsRows}}"
+          wx:key="playerId"
+          class="standing-row {{item.inCutZone ? 'standing-cut' : ''}}"
+        >
+          <view class="rank-badge mono {{item.inCutZone ? 'rank-badge-cut' : ''}}">
+            {{item.rankLabel}}
+          </view>
+          <view class="standing-main">
+            <view class="standing-name-row">
+              <text class="standing-name">{{item.playerName}}</text>
+              <text class="stage-mini">{{item.stageLabel}}</text>
+            </view>
+            <text class="standing-sub">{{item.subMetric}}</text>
+          </view>
+          <view class="standing-right">
+            <text class="standing-rec mono">{{item.recordLabel}}</text>
+            <text class="standing-pts mono">{{item.scoreLabel}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== TAB 3: 選手名單 ==================== -->
+  <view wx:if="{{activeTab === 'roster'}}" class="tab-panel">
+    <!-- Bulk Paste Add Card -->
+    <view wx:if="{{canEditRoster}}" class="surface-card bulk-card">
+      <view class="bulk-head">
+        <text class="section-title">批次貼上新增選手</text>
+        <view class="join-mini-btn" bindtap="onOpenJoinPage">掃碼頁</view>
+      </view>
+      <text class="section-sub">支援直接貼上微信 / WhatsApp 接龍名單，每行一位選手</text>
+      <textarea
+        class="bulk-textarea"
+        value="{{bulkText}}"
+        maxlength="4000"
+        placeholder="每行輸入一位選手名稱，例如：\n1. 旺角阿明\n2. 灣仔阿嵐\n3. 觀塘阿森"
+        placeholder-class="input-placeholder"
+        bindinput="onBulkTextInput"
+      />
+      <view class="bulk-opt-row">
+        <text class="bulk-opt-label">新增時自動標記已報到</text>
+        <switch checked="{{bulkAutoCheckIn}}" color="#10B981" bindchange="onToggleBulkAutoCheckIn" />
+      </view>
+      <button
+        class="btn-primary"
+        loading="{{bulkSubmitting}}"
+        disabled="{{bulkSubmitting}}"
+        bindtap="onSubmitBulkAdd"
+      >
+        批次新增至賽事名單
+      </button>
+    </view>
+
+    <view wx:else class="surface-card locked-roster-card">
+      <text class="locked-text">賽事已進入「{{statusLabel}}」，名單已鎖定。{{waitlistCount > 0 ? ('候補名單：' + waitlistCount + ' 人。') : ''}}</text>
+    </view>
+
+    <!-- Player List Cards -->
+    <view wx:if="{{rosterCards.length === 0}}" class="empty-card">
+      <text class="empty-title">目前尚無選手名單</text>
+      <text class="empty-desc">可使用上方「批次貼上」快速新增，或將邀請碼 {{joinCode}} 分享給選手掃碼報名。</text>
+    </view>
+
+    <view wx:else class="roster-list">
+      <view wx:for="{{rosterCards}}" wx:key="playerId" class="surface-card player-card">
+        <view class="player-top">
+          <view class="player-id-group">
+            <text class="seed-tag mono">#{{item.seed}}</text>
+            <view class="player-meta">
+              <text class="player-title">{{item.name}}</text>
+              <text class="player-handle mono">@{{item.handle}} · Glicko {{item.glickoRating}}</text>
+            </view>
+          </view>
+
+          <view class="checkin-col">
+            <text class="pill {{item.dropped ? 'pill-crimson' : (item.checkedIn ? 'pill-emerald' : 'pill-amber')}}">
+              {{item.statusLabel}}
+            </text>
+            <view
+              wx:if="{{canEditRoster && !item.dropped}}"
+              class="checkin-toggle-btn"
+              data-player-id="{{item.playerId}}"
+              bindtap="onTogglePlayerCheckIn"
+            >
+              {{item.checkedIn ? '取消報到' : '點擊報到'}}
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{item.ticketCode}}" class="ticket-line mono">
+          票號 {{item.ticketCode}}
+        </view>
+
+        <!-- 3on3 Text Deck Summary -->
+        <view class="deck-box">
+          <view class="deck-head">
+            <text class="deck-label">3on3 牌組摘要</text>
+            <text class="deck-status">{{item.deckStatusLabel}}</text>
+          </view>
+          <view wx:if="{{item.deckSlots.length > 0}}" class="deck-slots">
+            <view wx:for="{{item.deckSlots}}" wx:for-item="combo" wx:for-index="cIdx" wx:key="*this" class="deck-slot-chip">
+              <text class="slot-idx mono">#{{cIdx + 1}}</text>
+              <text class="slot-text">{{combo}}</text>
+            </view>
+          </view>
+          <text wx:else class="deck-note">{{item.deckNote}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== TAP-TO-SCORE MODAL ==================== -->
+  <view wx:if="{{scoreModalOpen && scoringMatch}}" class="modal-mask" bindtap="onCloseScoreModal">
+    <view class="modal-sheet" catchtap="onNoop">
+      <view class="modal-head">
+        <view>
+          <text class="modal-title">快速記分</text>
+          <text class="modal-sub mono">{{scoringMatch.tableLabel}} · {{scoringMatch.roundLabel}} ({{scoringMatch.targetScore}} 分制)</text>
+        </view>
+        <view class="modal-close" bindtap="onCloseScoreModal">✕</view>
+      </view>
+
+      <text class="modal-label">1. 點擊勝方選手</text>
+      <view class="winner-pick-row">
+        <view
+          class="winner-card {{selectedWinnerSide === 'P1' ? 'winner-card-active' : ''}}"
+          data-side="P1"
+          bindtap="onPickWinnerSide"
+        >
+          <text class="winner-side mono">P1</text>
+          <text class="winner-name">{{scoringMatch.p1Name}}</text>
+          <text wx:if="{{selectedWinnerSide === 'P1'}}" class="winner-tag">勝方 ✓</text>
+        </view>
+        <view
+          class="winner-card {{selectedWinnerSide === 'P2' ? 'winner-card-active' : ''}}"
+          data-side="P2"
+          bindtap="onPickWinnerSide"
+        >
+          <text class="winner-side mono">P2</text>
+          <text class="winner-name">{{scoringMatch.p2Name}}</text>
+          <text wx:if="{{selectedWinnerSide === 'P2'}}" class="winner-tag">勝方 ✓</text>
+        </view>
+      </view>
+
+      <text class="modal-label">2. 選擇最終比數（勝方 : 負方）</text>
+      <view class="preset-grid">
+        <view
+          wx:for="{{scorePresets}}"
+          wx:key="key"
+          class="preset-chip mono {{selectedPresetKey === item.key ? 'preset-chip-active' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="onPickScorePreset"
+        >
+          {{item.label}}
+        </view>
+      </view>
+
+      <text class="modal-label">3. 決勝方式 (Finish Type)</text>
+      <view class="finish-grid">
+        <view
+          wx:for="{{finishTypes}}"
+          wx:key="key"
+          class="finish-chip {{selectedFinishType === item.key ? 'finish-chip-active' : ''}}"
+          data-finish="{{item.key}}"
+          bindtap="onPickFinishType"
+        >
+          <text class="finish-code mono">{{item.label}} {{item.pts}}</text>
+          <text class="finish-zh">{{item.zh}}</text>
+        </view>
+      </view>
+
+      <button
+        class="btn-primary modal-submit"
+        loading="{{submittingScore}}"
+        disabled="{{submittingScore}}"
+        bindtap="onConfirmScoreSubmit"
+      >
+        確認提交比數
+      </button>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,56 @@
+{
+  "name": "@beyblade-x/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-UI, zero-network pure TypeScript domain engine for Beyblade X Arena (2026 2-6 slot capability-graph BOM, multi-phase tournament engine, event-sourced ledger, metagame telemetry & Glicko-2)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./parts": {
+      "types": "./dist/parts/index.d.ts",
+      "import": "./dist/parts/index.js"
+    },
+    "./tournament": {
+      "types": "./dist/tournament/index.d.ts",
+      "import": "./dist/tournament/index.js"
+    },
+    "./ledger": {
+      "types": "./dist/ledger/index.d.ts",
+      "import": "./dist/ledger/index.js"
+    },
+    "./telemetry": {
+      "types": "./dist/telemetry/index.d.ts",
+      "import": "./dist/telemetry/index.js"
+    },
+    "./club": {
+      "types": "./dist/club/index.d.ts",
+      "import": "./dist/club/index.js"
+    },
+    "./referee": {
+      "types": "./dist/referee/index.d.ts",
+      "import": "./dist/referee/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "fast-check": "^3.23.2",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

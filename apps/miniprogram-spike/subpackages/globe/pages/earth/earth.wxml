@@ -1,0 +1,82 @@
+<view class="earth-page">
+  <view class="hud-top">
+    <view class="hud-row">
+      <view class="mode-tabs">
+        <view class="tab {{viewMode === 'GLOBE' ? 'active' : ''}}" bindtap="switchToGlobe">3D Globe</view>
+        <view class="tab {{viewMode === 'MAP' ? 'active' : ''}}" bindtap="switchToMap">Native Map</view>
+      </view>
+      <view class="pill mono">{{syncStatusText}}</view>
+    </view>
+
+    <view class="hud-row filters">
+      <view class="chip {{filter === 'ALL' ? 'chip-on' : ''}}" data-filter="ALL" bindtap="onFilterTap">All ({{totalPins}})</view>
+      <view class="chip {{filter === 'LIVE' ? 'chip-on' : ''}}" data-filter="LIVE" bindtap="onFilterTap">Live</view>
+      <view class="chip {{filter === 'SHOP' ? 'chip-on' : ''}}" data-filter="SHOP" bindtap="onFilterTap">Official Shops</view>
+      <view wx:if="{{xrSupported && viewMode === 'GLOBE'}}" class="chip" bindtap="toggleRenderer">
+        {{rendererMode === 'XR_FRAME' ? 'Engine: xr-frame' : 'Engine: WebGL'}}
+      </view>
+    </view>
+  </view>
+
+  <!-- Layer 1: <2MB 3D Earth Globe (WebGL Canvas or WeChat native xr-frame) -->
+  <view wx:if="{{viewMode === 'GLOBE'}}" class="stage">
+    <canvas
+      wx:if="{{rendererMode === 'WEBGL'}}"
+      type="webgl"
+      id="globeCanvas"
+      class="globe-canvas"
+      disable-scroll="true"
+      bindtouchstart="onGlobeTouchStart"
+      bindtouchmove="onGlobeTouchMove"
+      bindtouchend="onGlobeTouchEnd"
+    />
+    <xr-globe
+      wx:else
+      class="globe-canvas"
+      clusters="{{clusters}}"
+      bind:selectcluster="onXrClusterSelect"
+    />
+
+    <scroll-view scroll-x="true" class="hub-strip">
+      <view
+        wx:for="{{clusters}}"
+        wx:key="clusterId"
+        class="hub-card"
+        data-cluster-id="{{item.clusterId}}"
+        bindtap="onHubChipTap"
+      >
+        <text class="hub-city">{{item.primaryCity}}</text>
+        <text class="hub-meta mono">{{item.count}} pins · {{item.liveCount}} live</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- Layer 2: Tap-to-Region Native WeChat <map> with Mainland WGS-84 -> GCJ-02 boundary conversion -->
+  <view wx:else class="stage">
+    <map
+      id="regionMap"
+      class="native-map"
+      longitude="{{mapCenterLng}}"
+      latitude="{{mapCenterLat}}"
+      scale="{{mapScale}}"
+      markers="{{mapMarkers}}"
+      show-location="true"
+      bindmarkertap="onMarkerTap"
+    />
+
+    <view class="crs-banner mono">
+      Region: {{activeRegionLabel}} · Datum: {{activeDatum}} · Shift: {{activeShiftMeters}}m
+    </view>
+
+    <view wx:if="{{selectedVenue}}" class="venue-drawer">
+      <view class="venue-head">
+        <text class="venue-title">{{selectedVenue.name}}</text>
+        <text class="venue-tier">{{selectedVenue.trustTier}}</text>
+      </view>
+      <text class="venue-sub">{{selectedVenue.zhName}} · {{selectedVenue.format}}</text>
+      <text class="venue-meta mono">
+        WGS-84 ({{selectedVenue.lng}}, {{selectedVenue.lat}}) · {{selectedVenue.ianaTimezone}} · {{selectedVenue.checkedInPlayers}}/{{selectedVenue.maxPlayers}} players
+      </text>
+    </view>
+  </view>
+</view>

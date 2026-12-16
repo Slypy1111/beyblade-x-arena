@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+**/dist/
+coverage/
+*.tsbuildinfo
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+!apps/web/.env.example
+!**/.env.example
+
+# Local database, state & backups
+apps/api/data/*.sqlite*
+apps/api/data/store.json
+apps/api/data/*.corrupt*
+backups/
+
+# Mobile signing secrets & build binaries (NEVER commit)
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+
+# Capacitor Android build artifacts
+apps/web/android/build/
+apps/web/android/.gradle/
+apps/web/android/app/build/
+apps/web/android/local.properties
+apps/web/android/captures/
+apps/web/android/capacitor-cordova-android-plugins/build/
+
+# Capacitor iOS build artifacts
+apps/web/ios/App/Pods/
+apps/web/ios/App/build/
+apps/web/ios/DerivedData/
+*.xcuserstate
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/

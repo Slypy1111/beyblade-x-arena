@@ -1,0 +1,25 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "REPLACE_WITH_APPLE_TEAM_ID.arena.beybladex.app"
+        ],
+        "components": [
+          {
+            "/": "/join/*",
+            "comment": "Tournament QR invite and rapid registration deep links"
+          },
+          {
+            "/": "/tournaments/*",
+            "comment": "Live tournament brackets, standings, and judge scoring views"
+          },
+          {
+            "/": "/clubs/*",
+            "comment": "Blader club profiles and recruitment detail pages"
+          }
+        ]
+      }
+    ]
+  }
+}

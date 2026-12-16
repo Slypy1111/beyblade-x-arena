@@ -1,0 +1,279 @@
+.join-page {
+  min-height: 100vh;
+  padding: 28rpx 26rpx 56rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  background: #0E1525;
+}
+
+.lookup-card,
+.preview-card,
+.ticket-card,
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.section-label {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #E6EDF3;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.code-input,
+.name-input {
+  flex: 1;
+  height: 84rpx;
+  padding: 0 24rpx;
+  border-radius: 14rpx;
+  background: #0B1220;
+  border: 1rpx solid rgba(230, 237, 243, 0.18);
+  color: #E6EDF3;
+  font-size: 30rpx;
+  box-sizing: border-box;
+}
+
+.input-placeholder {
+  color: #64748B;
+}
+
+.scan-btn {
+  height: 84rpx;
+  line-height: 84rpx;
+  padding: 0 28rpx;
+  border-radius: 14rpx;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1rpx solid rgba(56, 189, 248, 0.42);
+  color: #38BDF8;
+  font-size: 26rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.lookup-btn {
+  margin: 0;
+}
+
+.error-box {
+  background: rgba(251, 113, 133, 0.1);
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+.error-text {
+  font-size: 24rpx;
+  color: #FB7185;
+}
+
+.preview-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.event-title {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: #E6EDF3;
+  line-height: 1.35;
+}
+
+.organizer-line {
+  font-size: 24rpx;
+  color: #A3B3C9;
+}
+
+.meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.meta-cell {
+  width: calc(50% - 7rpx);
+  background: #121B2E;
+  border: 1rpx solid rgba(230, 237, 243, 0.1);
+  border-radius: 14rpx;
+  padding: 18rpx 20rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.meta-label {
+  font-size: 22rpx;
+  color: #8FA1B9;
+}
+
+.meta-val {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #E6EDF3;
+}
+
+.meta-val.cyan {
+  color: #38BDF8;
+}
+
+.meta-val.emerald {
+  color: #10B981;
+}
+
+.meta-val.amber {
+  color: #F5B942;
+}
+
+.detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid rgba(230, 237, 243, 0.1);
+}
+
+.detail-row,
+.ticket-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.detail-k {
+  font-size: 24rpx;
+  color: #8FA1B9;
+  flex-shrink: 0;
+}
+
+.detail-v {
+  font-size: 24rpx;
+  color: #E6EDF3;
+  text-align: right;
+  flex: 1;
+}
+
+.ticket-card {
+  background: linear-gradient(160deg, #132A2E 0%, #162033 100%);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.ticket-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.ticket-badge {
+  align-self: flex-start;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.ticket-ok {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34D399;
+  border: 1rpx solid rgba(16, 185, 129, 0.42);
+}
+
+.ticket-wait {
+  background: rgba(245, 185, 66, 0.18);
+  color: #F5B942;
+  border: 1rpx solid rgba(245, 185, 66, 0.42);
+}
+
+.ticket-sub {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #E6EDF3;
+}
+
+.ticket-code-box {
+  background: #0B1220;
+  border: 1rpx dashed rgba(56, 189, 248, 0.45);
+  border-radius: 16rpx;
+  padding: 24rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.ticket-code-label {
+  font-size: 22rpx;
+  color: #8FA1B9;
+}
+
+.ticket-code-value {
+  font-size: 46rpx;
+  font-weight: 800;
+  letter-spacing: 4rpx;
+  color: #38BDF8;
+}
+
+.go-tourney-btn {
+  margin: 4rpx 0 0;
+}
+
+.go-events-btn {
+  margin: 4rpx 0 0;
+}
+
+.view-live-btn {
+  margin-top: 16rpx;
+}
+
+.signin-prompt,
+.register-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.form-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #E6EDF3;
+}
+
+.form-label {
+  font-size: 24rpx;
+  color: #A3B3C9;
+}
+
+.form-hint {
+  font-size: 22rpx;
+  color: #8FA1B9;
+  line-height: 1.5;
+}
+
+.submit-btn {
+  margin: 4rpx 0 0;
+}
+
+.closed-notice {
+  padding: 18rpx;
+  border-radius: 14rpx;
+  background: #121B2E;
+  border: 1rpx solid rgba(245, 185, 66, 0.35);
+}
+
+.closed-text {
+  font-size: 24rpx;
+  color: #F5B942;
+}

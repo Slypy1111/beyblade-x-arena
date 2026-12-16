@@ -1,0 +1,37 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/host/host",
+    "pages/tournament/tournament",
+    "pages/events/events",
+    "pages/join/join"
+  ],
+  "subpackages": [
+    {
+      "root": "subpackages/globe",
+      "name": "globe",
+      "independent": true,
+      "pages": [
+        "pages/earth/earth"
+      ]
+    }
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#0E1525",
+    "navigationBarTitleText": "Beyblade X Arena",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0E1525",
+    "backgroundTextStyle": "light"
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于将 3D 全球陀螺赛事地图定位至您附近的赛场与道馆"
+    }
+  },
+  "requiredPrivateInfos": [
+    "getLocation"
+  ],
+  "lazyCodeLoading": "requiredComponents",
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

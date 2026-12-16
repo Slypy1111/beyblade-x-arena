@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "arena.beybladex.app",
+      "sha256_cert_fingerprints": [
+        "E6:DA:63:FA:B6:B2:9E:ED:69:4C:95:4A:C6:AE:EA:A6:BB:23:E1:67:65:10:BD:A1:06:A4:42:6E:C1:01:37:71"
+      ]
+    }
+  }
+]

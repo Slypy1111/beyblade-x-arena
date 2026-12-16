@@ -1,0 +1,44 @@
+{
+  "name": "@beyblade-x-arena/sync-protocol",
+  "version": "0.1.0",
+  "description": "Local-first idempotent judge command outbox, dual-datum WGS-84/GCJ-02 CRS, global tournament globe clustering & trust ladder, and App Store/WeChat compliance guards for Beyblade X Arena.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./outbox": {
+      "types": "./dist/outbox.d.ts",
+      "import": "./dist/outbox.js"
+    },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "import": "./dist/storage.js"
+    },
+    "./geo/crs": {
+      "types": "./dist/geo/crs.d.ts",
+      "import": "./dist/geo/crs.js"
+    },
+    "./geo/globe": {
+      "types": "./dist/geo/globe.d.ts",
+      "import": "./dist/geo/globe.js"
+    },
+    "./compliance": {
+      "types": "./dist/compliance.d.ts",
+      "import": "./dist/compliance.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:drill": "vitest run src/__tests__/sync-drill.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

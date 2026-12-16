@@ -1,0 +1,41 @@
+<xr-scene id="xr-globe-scene" bind:ready="handleReady">
+  <xr-assets>
+    <xr-material asset-id="earth-mat" effect="standard" uniforms="u_baseColorFactor: 0.06 0.14 0.28 1, u_metallicRoughnessValues: 0.15 0.72" />
+    <xr-material asset-id="beacon-live-mat" effect="standard" uniforms="u_baseColorFactor: 1.0 0.42 0.24 1, u_emissiveFactor: 0.9 0.3 0.1" />
+    <xr-material asset-id="beacon-shop-mat" effect="standard" uniforms="u_baseColorFactor: 0.22 0.84 0.98 1, u_emissiveFactor: 0.1 0.55 0.85" />
+  </xr-assets>
+
+  <xr-node>
+    <xr-light type="ambient" color="0.65 0.78 0.95" intensity="1.2" />
+    <xr-light type="directional" rotation="45 120 0" color="1 1 1" intensity="2.4" />
+
+    <xr-node id="earth-root" position="0 0 0" rotation="16 -115 0">
+      <xr-mesh
+        node-id="earth-sphere"
+        geometry="sphere"
+        scale="1.05 1.05 1.05"
+        material="earth-mat"
+      />
+      <xr-mesh
+        wx:for="{{beacons}}"
+        wx:key="clusterId"
+        node-id="beacon-{{index}}"
+        geometry="sphere"
+        position="{{item.posAttr}}"
+        scale="{{item.scaleAttr}}"
+        material="{{item.liveCount > 0 ? 'beacon-live-mat' : 'beacon-shop-mat'}}"
+        sphere-shape="autoFit:true"
+        data-cluster-id="{{item.clusterId}}"
+        bind:touch-shape="handleBeaconTap"
+      />
+    </xr-node>
+
+    <xr-camera
+      id="camera"
+      clear-color="0.027 0.043 0.078 1"
+      position="0 0 3.2"
+      target="earth-root"
+      camera-orbit-control="isLockZoom:false"
+    />
+  </xr-node>
+</xr-scene>

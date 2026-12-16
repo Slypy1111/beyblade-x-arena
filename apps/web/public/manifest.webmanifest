@@ -1,0 +1,68 @@
+{
+  "id": "/",
+  "name": "Beyblade X Arena",
+  "short_name": "BX Arena",
+  "description": "全球 3D 賽事地球、雙模式淘汰樹、離線優先裁判記分與 2026 多態 2-6 格 3on3 配裝引擎",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0E1525",
+  "theme_color": "#0E1525",
+  "lang": "zh-Hant-HK",
+  "categories": ["sports", "games", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "+ 我要開賽",
+      "short_name": "我要開賽",
+      "description": "60 秒防踩坑開賽精靈與現場海報生成",
+      "url": "/host",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "我的賽事",
+      "short_name": "我的賽事",
+      "description": "查看已報名賽事、檢錄碼與公開賽事廣場",
+      "url": "/events",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

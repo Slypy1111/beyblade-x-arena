@@ -1,0 +1,26 @@
+{
+  "description": "Beyblade X Arena — Native WeChat Mini Program with Quick Host, Live Scoring, Top Cut Bracket & Independent 3D Globe Subpackage",
+  "appid": "touristappid",
+  "projectname": "beyblade-x-arena-mp",
+  "compileType": "miniprogram",
+  "libVersion": "3.5.8",
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "scripts" },
+      { "type": "folder", "value": "dist" },
+      { "type": "file", "value": "README.md" }
+    ]
+  },
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "minified": true,
+    "postcss": true,
+    "urlCheck": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  }
+}
