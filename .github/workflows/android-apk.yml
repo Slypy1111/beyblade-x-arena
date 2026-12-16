@@ -82,8 +82,25 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
+          cat > /tmp/maven-mirror.gradle <<'EOF'
+          def mirrorUri = java.net.URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
+          def rewriteRepo = { repo ->
+              if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+                  def url = repo.url?.toString() ?: ""
+                  if (url.startsWith("https://repo.maven.apache.org/maven2") || url.startsWith("https://repo1.maven.org/maven2")) {
+                      repo.setUrl(mirrorUri)
+                  }
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories.all(rewriteRepo)
+              }
+              repositories.all(rewriteRepo)
+          }
+          EOF
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --init-script /tmp/maven-mirror.gradle --no-daemon --stacktrace
 
       - name: Verify signed APK with apksigner
         run: |
