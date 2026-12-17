@@ -603,6 +603,43 @@ const RespondWitnessBookingBodySchema = z.object({
   note: z.string().max(500).optional(),
 });
 
+const AccountLinkClaimBodySchema = z.object({
+  code: z.string().trim().min(1).max(32),
+});
+
+const MatchForfeitBodySchema = z.object({
+  absentSide: z.enum(['P1', 'P2', 'BOTH']),
+  dropAbsentPlayer: z.boolean().optional(),
+  reason: z.string().max(500).optional(),
+  judgeId: z.string().trim().min(1).max(80).optional(),
+});
+
+const EditMatchScoreBodySchema = z.object({
+  winnerId: z.string().trim().min(1).max(80),
+  p1Score: z.number().int().min(0).max(20),
+  p2Score: z.number().int().min(0).max(20),
+  reason: z.string().max(500).optional(),
+  confirmCascadeReset: z.boolean().optional(),
+  judgeId: z.string().trim().min(1).max(80).optional(),
+});
+
+const RollbackConfirmBodySchema = z.object({
+  confirm: z.boolean().optional(),
+  reason: z.string().max(500).optional(),
+});
+
+const BracketSlotRefSchema = z.object({
+  matchId: z.string().trim().min(1).max(80),
+  side: z.enum(['P1', 'P2']),
+});
+
+const SwapBracketSlotsBodySchema = z.object({
+  from: BracketSlotRefSchema,
+  to: BracketSlotRefSchema,
+  confirmCascadeReset: z.boolean().optional(),
+  reason: z.string().max(500).optional(),
+});
+
 const VALID_SURFACES = new Set<SurfaceKind>([
   'WEB',
   'APK_CAPACITOR',
@@ -714,6 +751,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
         error: err.code,
         message: err.message,
         ...(err.details && typeof err.details === 'object' ? err.details : {}),
+        ...(err.details !== undefined ? { details: err.details } : {}),
       });
     }
     if (err instanceof z.ZodError) {
@@ -877,6 +915,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     const user = service.getUserFromSessionToken(readSessionCookie(req));
     const host = typeof req.headers.host === 'string' ? req.headers.host : 'localhost';
     return service.createPasskeyChallenge(user, host);
+  });
+
+  app.post('/api/auth/link/code', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    return service.generateAccountLinkCode(user);
+  });
+
+  app.post('/api/auth/link/claim', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const body = AccountLinkClaimBodySchema.parse(req.body ?? {});
+    return service.claimAccountLinkCode(user, body);
   });
 
   // --- 3. Personal Blader Profile & Saved 3on3 Loadout Garage ---
@@ -1460,6 +1509,43 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     const user = service.requireAuthUser(readSessionCookie(req));
     const { id } = req.params as { id: string };
     return service.lockTopCutDecks(id, user);
+  });
+
+  // --- 8.7 v9 Reversible Tournament Ops (Forfeit, Score Edit, Rollbacks & Bracket Slot Swap) ---
+
+  app.post('/api/tournaments/:id/matches/:matchId/forfeit', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { id, matchId } = req.params as { id: string; matchId: string };
+    const body = MatchForfeitBodySchema.parse(req.body ?? {});
+    return service.forfeitTournamentMatch(id, matchId, body, user);
+  });
+
+  app.patch('/api/tournaments/:id/matches/:matchId/score', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { id, matchId } = req.params as { id: string; matchId: string };
+    const body = EditMatchScoreBodySchema.parse(req.body ?? {});
+    return service.editTournamentMatchScore(id, matchId, body, user);
+  });
+
+  app.post('/api/tournaments/:id/swiss/rollback-round', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { id } = req.params as { id: string };
+    const body = RollbackConfirmBodySchema.parse(req.body ?? {});
+    return service.rollbackSwissRound(id, body, user);
+  });
+
+  app.post('/api/tournaments/:id/topcut/rollback-to-swiss', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { id } = req.params as { id: string };
+    const body = RollbackConfirmBodySchema.parse(req.body ?? {});
+    return service.rollbackTopCutToSwiss(id, body, user);
+  });
+
+  app.post('/api/tournaments/:id/bracket/swap-slots', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { id } = req.params as { id: string };
+    const body = SwapBracketSlotsBodySchema.parse(req.body ?? {});
+    return service.swapTournamentBracketSlots(id, body, user);
   });
 
   // --- 9. Local-First Idempotent Judge Commands & Real-Time Sync ---

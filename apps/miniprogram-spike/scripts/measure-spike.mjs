@@ -183,7 +183,7 @@ function auditMpJsFiles() {
 
 // --- Sandboxed Mini Program VM Loader (zero DOM/Node globals) ---
 
-function createMpSandboxModuleLoader(mockWx) {
+function createMpSandboxModuleLoader(mockWx, extraGlobals = {}) {
   const cache = new Map();
   function loadModule(absPath) {
     const withExt = absPath.endsWith('.js') ? absPath : absPath + '.js';
@@ -213,7 +213,8 @@ function createMpSandboxModuleLoader(mockWx) {
       encodeURIComponent,
       decodeURIComponent,
       Float32Array,
-      Uint16Array
+      Uint16Array,
+      ...extraGlobals
     };
     vm.runInNewContext(code, sandbox, { filename: withExt });
     return mod.exports;
@@ -334,7 +335,150 @@ async function main() {
             ok: true,
             sessionToken: 'mock-bearer-token-abc',
             openidBound: true,
-            user: { bladerId: 'b_wx_1', handle: 'wx_blader', displayName: 'WeChat Blader' }
+            user: {
+              bladerId: 'b_wx_1',
+              email: 'wx_b_wx_1@wechat.miniprogram.local',
+              handle: 'wx_blader',
+              displayName: 'WeChat Blader',
+              hasWechatBound: true,
+              isWechatSyntheticEmail: true
+            }
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/auth/link/code')) {
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            code: '482915',
+            expiresAt: '2026-12-17T04:17:00.000Z',
+            primaryBladerId: 'b_wx_1',
+            primaryHandle: 'wx_blader',
+            primaryEmail: 'wx_b_wx_1@wechat.miniprogram.local',
+            hasWechatBound: true
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/auth/link/claim')) {
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            user: {
+              bladerId: 'bld_hk_benj',
+              email: 'benj@hk.gg',
+              handle: 'benj_hk',
+              displayName: 'Benj',
+              hasWechatBound: true,
+              isWechatSyntheticEmail: false
+            },
+            mergedFromBladerId: 'b_wx_1',
+            unified: true
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/tournaments/hk-mk-gp-35/matches/sw-m1/forfeit')) {
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            matchId: 'sw-m1',
+            isForfeit: true,
+            absentSide: opts.data.absentSide,
+            droppedPlayerIds: opts.data.dropAbsentPlayer ? ['p2'] : []
+          }
+        });
+        return;
+      }
+      if (opts.method === 'PATCH' && opts.url.includes('/api/tournaments/hk-mk-gp-35/matches/US1/score')) {
+        if (!opts.data || opts.data.confirmCascadeReset !== true) {
+          opts.success({
+            statusCode: 409,
+            data: {
+              error: 'CASCADE_RESET_REQUIRED',
+              message: 'Editing US1 requires resetting downstream matches',
+              details: { affectedMatchIds: ['UF1', 'GF1'], affectedCount: 2 }
+            }
+          });
+          return;
+        }
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            matchId: 'US1',
+            cascadedResetMatchIds: ['UF1', 'GF1']
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/tournaments/hk-mk-gp-35/swiss/rollback-round')) {
+        if (!opts.data || opts.data.confirm !== true) {
+          opts.success({
+            statusCode: 409,
+            data: {
+              error: 'CONFIRM_ROLLBACK_REQUIRED',
+              message: 'Current Swiss round has recorded results',
+              details: { currentRound: 2, targetRound: 1, discardedResultCount: 3 }
+            }
+          });
+          return;
+        }
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            rolledBackFromRound: 2,
+            currentSwissRound: 1,
+            discardedResultCount: 3
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/tournaments/hk-mk-gp-35/topcut/rollback-to-swiss')) {
+        if (!opts.data || opts.data.confirm !== true) {
+          opts.success({
+            statusCode: 409,
+            data: {
+              error: 'CONFIRM_ROLLBACK_REQUIRED',
+              message: 'Top Cut already has completed matches',
+              details: { discardedTopCutMatches: 2 }
+            }
+          });
+          return;
+        }
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            currentSwissRound: 5,
+            discardedTopCutMatches: 2
+          }
+        });
+        return;
+      }
+      if (opts.method === 'POST' && opts.url.includes('/api/tournaments/hk-mk-gp-35/bracket/swap-slots')) {
+        if (!opts.data || opts.data.confirmCascadeReset !== true) {
+          opts.success({
+            statusCode: 409,
+            data: {
+              error: 'CASCADE_RESET_REQUIRED',
+              message: 'Swapping slots requires resetting affected matches',
+              details: { affectedMatchIds: ['US1', 'UF1'], affectedCount: 2 }
+            }
+          });
+          return;
+        }
+        opts.success({
+          statusCode: 200,
+          data: {
+            ok: true,
+            swapped: { from: opts.data.from, to: opts.data.to },
+            cascadedResetMatchIds: ['US1', 'UF1']
           }
         });
         return;
@@ -590,6 +734,219 @@ async function main() {
     failures.push('api-client registerJoin did not return expected ticket code');
   }
   await apiClient.getLiveGlobePins({ zoom: 3 });
+
+  // Verify v9 Cross-Platform Account Linking & Reversible Tournament Ops API methods
+  const requiredV9Methods = [
+    'generateLinkCode',
+    'claimLinkCode',
+    'forfeitMatch',
+    'editMatchScore',
+    'rollbackSwissRound',
+    'rollbackTopCutToSwiss',
+    'swapBracketSlots'
+  ];
+  for (const methodName of requiredV9Methods) {
+    if (typeof apiClient[methodName] !== 'function') {
+      failures.push(`api-client missing required v9 method: ${methodName}`);
+    }
+  }
+
+  const linkGenRes = await apiClient.generateLinkCode();
+  if (!linkGenRes || linkGenRes.code !== '482915' || linkGenRes.hasWechatBound !== true) {
+    failures.push('api-client generateLinkCode did not return expected 6-digit link code payload');
+  }
+  const linkClaimRes = await apiClient.claimLinkCode('482915');
+  const postClaimUser = apiClient.getSessionUser();
+  if (
+    !linkClaimRes ||
+    linkClaimRes.unified !== true ||
+    !postClaimUser ||
+    postClaimUser.bladerId !== 'bld_hk_benj' ||
+    postClaimUser.hasWechatBound !== true
+  ) {
+    failures.push('api-client claimLinkCode failed to unify or persist updated sessionUser');
+  }
+
+  const forfeitRes = await apiClient.forfeitMatch('hk-mk-gp-35', 'sw-m1', {
+    absentSide: 'P2',
+    dropAbsentPlayer: true,
+    reason: 'No show at table'
+  });
+  if (!forfeitRes || forfeitRes.isForfeit !== true || forfeitRes.absentSide !== 'P2') {
+    failures.push('api-client forfeitMatch failed');
+  }
+
+  let editCascadeCaught = false;
+  try {
+    await apiClient.editMatchScore('hk-mk-gp-35', 'US1', {
+      winnerId: 'p2',
+      p1Score: 4,
+      p2Score: 7,
+      reason: 'Score sheet fix',
+      confirmCascadeReset: false
+    });
+  } catch (err) {
+    if (err && err.statusCode === 409 && err.code === 'CASCADE_RESET_REQUIRED' && err.details && err.details.affectedCount === 2) {
+      editCascadeCaught = true;
+    }
+  }
+  if (!editCascadeCaught) {
+    failures.push('api-client editMatchScore did not surface 409 CASCADE_RESET_REQUIRED with details');
+  }
+  const editConfirmed = await apiClient.editMatchScore('hk-mk-gp-35', 'US1', {
+    winnerId: 'p2',
+    p1Score: 4,
+    p2Score: 7,
+    reason: 'Score sheet fix',
+    confirmCascadeReset: true
+  });
+  if (!editConfirmed || editConfirmed.ok !== true) {
+    failures.push('api-client editMatchScore confirmed cascade failed');
+  }
+
+  let swissRbGuardCaught = false;
+  try {
+    await apiClient.rollbackSwissRound('hk-mk-gp-35', { confirm: false, reason: 'Redo R2' });
+  } catch (err) {
+    if (err && err.statusCode === 409 && err.code === 'CONFIRM_ROLLBACK_REQUIRED' && err.details && err.details.discardedResultCount === 3) {
+      swissRbGuardCaught = true;
+    }
+  }
+  if (!swissRbGuardCaught) {
+    failures.push('api-client rollbackSwissRound did not surface 409 CONFIRM_ROLLBACK_REQUIRED');
+  }
+  const swissRbRes = await apiClient.rollbackSwissRound('hk-mk-gp-35', { confirm: true, reason: 'Redo R2' });
+  if (!swissRbRes || swissRbRes.currentSwissRound !== 1) {
+    failures.push('api-client rollbackSwissRound confirmed call failed');
+  }
+
+  let topCutRbGuardCaught = false;
+  try {
+    await apiClient.rollbackTopCutToSwiss('hk-mk-gp-35', { confirm: false, reason: 'Fix Swiss R5' });
+  } catch (err) {
+    if (err && err.statusCode === 409 && err.code === 'CONFIRM_ROLLBACK_REQUIRED' && err.details && err.details.discardedTopCutMatches === 2) {
+      topCutRbGuardCaught = true;
+    }
+  }
+  if (!topCutRbGuardCaught) {
+    failures.push('api-client rollbackTopCutToSwiss did not surface 409 CONFIRM_ROLLBACK_REQUIRED');
+  }
+  const topCutRbRes = await apiClient.rollbackTopCutToSwiss('hk-mk-gp-35', { confirm: true, reason: 'Fix Swiss R5' });
+  if (!topCutRbRes || topCutRbRes.currentSwissRound !== 5) {
+    failures.push('api-client rollbackTopCutToSwiss confirmed call failed');
+  }
+
+  let swapCascadeCaught = false;
+  try {
+    await apiClient.swapBracketSlots('hk-mk-gp-35', {
+      from: { matchId: 'US1', side: 'P1' },
+      to: { matchId: 'US2', side: 'P2' },
+      confirmCascadeReset: false,
+      reason: 'Reseed'
+    });
+  } catch (err) {
+    if (err && err.statusCode === 409 && err.code === 'CASCADE_RESET_REQUIRED' && err.details && err.details.affectedCount === 2) {
+      swapCascadeCaught = true;
+    }
+  }
+  if (!swapCascadeCaught) {
+    failures.push('api-client swapBracketSlots did not surface 409 CASCADE_RESET_REQUIRED');
+  }
+  const swapConfirmed = await apiClient.swapBracketSlots('hk-mk-gp-35', {
+    from: { matchId: 'US1', side: 'P1' },
+    to: { matchId: 'US2', side: 'P2' },
+    confirmCascadeReset: true,
+    reason: 'Reseed'
+  });
+  if (!swapConfirmed || swapConfirmed.ok !== true) {
+    failures.push('api-client swapBracketSlots confirmed call failed');
+  }
+
+  // Verify upgraded index & tournament Page modules compile & execute cleanly in zero-DOM VM sandbox
+  const registeredPages = [];
+  const mockAppInstance = {
+    globalData: { lastEventSeq: 0, lastBackgroundDurationMs: 0, lastCutoffTriggered: false },
+    setSessionUser: () => {}
+  };
+  const loadPageMp = createMpSandboxModuleLoader(mockWx, {
+    Page: (def) => registeredPages.push(def),
+    getApp: () => mockAppInstance
+  });
+  loadPageMp(path.join(SPIKE_ROOT, 'pages', 'index', 'index.js'));
+  loadPageMp(path.join(SPIKE_ROOT, 'pages', 'tournament', 'tournament.js'));
+
+  const indexPageDef = registeredPages[0];
+  const tournamentPageDef = registeredPages[1];
+  if (
+    !indexPageDef ||
+    typeof indexPageDef.onClaimLinkCode !== 'function' ||
+    typeof indexPageDef.onGenerateLinkCode !== 'function'
+  ) {
+    failures.push('pages/index/index.js missing v9 account linking handlers');
+  }
+  if (
+    !tournamentPageDef ||
+    typeof tournamentPageDef.onForfeitTap !== 'function' ||
+    typeof tournamentPageDef.onRollbackSwissRoundTap !== 'function' ||
+    typeof tournamentPageDef.onRollbackTopCutTap !== 'function' ||
+    typeof tournamentPageDef.onToggleSwapMode !== 'function' ||
+    typeof tournamentPageDef.onBracketSlotTap !== 'function'
+  ) {
+    failures.push('pages/tournament/tournament.js missing v9 reversible tournament ops handlers');
+  } else {
+    // Exercise applyDetail with completed Swiss W.O. + round > 1 + opsAuditLog in zero-DOM VM
+    const mockTourneyPage = Object.assign({}, tournamentPageDef, {
+      data: Object.assign({}, tournamentPageDef.data),
+      setData(patch) {
+        Object.assign(this.data, patch);
+      }
+    });
+    mockTourneyPage.applyDetail({
+      tournament: {
+        id: 'hk-mk-gp-35',
+        joinCode: 'MK35-X9A2',
+        name: 'HK GP',
+        status: 'SWISS',
+        entryStage: 'SWISS_TO_TOPCUT',
+        swissRounds: 4,
+        currentSwissRound: 2,
+        topCutConfig: { format: 'SPLIT_START_DE', upperCount: 4, lowerCount: 4 }
+      },
+      players: [
+        { playerId: 'p1', name: 'Alice', handle: 'alice', initialSeed: 1, checkedIn: true },
+        { playerId: 'p2', name: 'Bob', handle: 'bob', initialSeed: 2, checkedIn: true }
+      ],
+      swissRounds: [
+        {
+          round: 1,
+          status: 'COMPLETED',
+          pairings: [{ matchId: 'sw-r1-m1', tableNumber: 1, p1Id: 'p1', p2Id: 'p2' }],
+          results: [{ matchId: 'sw-r1-m1', winnerId: 'p1', p1Points: 4, p2Points: 0, isForfeit: true, forfeitSide: 'P2' }]
+        },
+        {
+          round: 2,
+          status: 'IN_PROGRESS',
+          pairings: [{ matchId: 'sw-r2-m1', tableNumber: 1, p1Id: 'p1', p2Id: 'p2' }],
+          results: []
+        }
+      ],
+      opsAuditLog: [
+        { auditId: 'a1', type: 'MATCH_FORFEIT', actorHandle: 'benj_hk', summary: 'P2 W.O.', createdAt: '2026-12-17T04:00:00.000Z' }
+      ],
+      matchStates: {}
+    });
+    if (
+      mockTourneyPage.data.canRollbackSwiss !== true ||
+      mockTourneyPage.data.opsAuditEntries.length !== 1
+    ) {
+      failures.push('tournament page applyDetail failed v9 Swiss rollback / opsAuditLog projection');
+    }
+    mockTourneyPage.onSelectRoundTab({ currentTarget: { dataset: { round: 1 } } });
+    const r1Match = mockTourneyPage.data.activeMatches[0];
+    if (!r1Match || r1Match.isForfeit !== true || r1Match.canEditScore !== true) {
+      failures.push('tournament page failed to expose W.O. badge or past-round canEditScore on R1');
+    }
+  }
 
   const scannedCode = apiClient.extractJoinCodeFromScan('https://beyblade.xtradereverse.com/join/mk35-x9a2?ref=benj');
   if (scannedCode !== 'MK35-X9A2') {

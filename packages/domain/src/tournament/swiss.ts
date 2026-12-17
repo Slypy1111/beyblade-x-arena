@@ -160,7 +160,10 @@ export function computeSwissStandings(
     p2.rawPointDiff -= rawDiff;
     p2.netPointDiff -= diff;
 
-    if (res.winnerId === p1.playerId) {
+    if (res.isForfeit && (res.forfeitSide === 'BOTH' || res.winnerId === null)) {
+      p1.losses += 1;
+      p2.losses += 1;
+    } else if (res.winnerId === p1.playerId) {
       p1.wins += 1;
       p1.nonByeWins += 1;
       p2.losses += 1;

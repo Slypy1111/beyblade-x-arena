@@ -8,6 +8,7 @@ import type {
   DeckPhase,
   DeckSnapshot,
   DeckVisibilityPolicy,
+  ForfeitSide,
   Glicko2Rating,
   JudgeAssignment,
   LeaderboardVerificationLevel,
@@ -15,6 +16,7 @@ import type {
   MatchLedgerConfig,
   MetagameTelemetryReport,
   MoldGroup,
+  OpsAuditEntry,
   PartDefinition,
   PlayerDeckRegistration,
   PlayerMatchHistoryCard,
@@ -111,6 +113,9 @@ export interface MatchLedgerRecord {
   roundLabel: string;
   tableNumber?: number;
   officiatedByBladerId?: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
   config: MatchLedgerConfig;
   events: DomainMatchEvent[];
 }
@@ -120,11 +125,14 @@ export interface TimedRankedMatchRecord {
   sequence: number;
   p1Id: string;
   p2Id: string;
-  winnerId: string;
+  winnerId: string | null;
   p1Points: number;
   p2Points: number;
   playedAt: string;
   officiatedByBladerId?: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
 }
 
 export interface TimedRankedConfigRecord {
@@ -204,6 +212,7 @@ export interface TournamentRecord {
   timedRankedActiveMatches?: TimedRankedActiveMatch[];
   judges?: JudgeAssignment[];
   correctionRequests?: ScoreCorrectionRequest[];
+  opsAuditLog?: OpsAuditEntry[];
   topCutBracket: BracketState | null;
   stadiums: StadiumUnit[];
   deckRegistrations: PlayerDeckRegistration[];
@@ -339,6 +348,9 @@ export interface EnrichedMatchState extends ReducedMatchState {
   roundLabel: string;
   stadiumId: string | null;
   officiatedByBladerId?: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
 }
 
 export interface EnrichedSwissStandingRow extends SwissStandingRow {
@@ -391,6 +403,7 @@ export interface TournamentDetailResponse {
   timedRankedActiveMatches: TimedRankedActiveMatch[];
   judges: JudgeAssignment[];
   correctionRequests: ScoreCorrectionRequest[];
+  opsAuditLog: OpsAuditEntry[];
   roundAdvanceGuard: RoundAdvanceGuardResult;
   unifiedFinalRankings: EnrichedUnifiedFinalRankingRow[];
   playerMatchHistories: Record<string, EnrichedPlayerMatchHistoryCard[]>;
@@ -418,6 +431,7 @@ export interface TournamentPatch {
   swissStandings?: EnrichedSwissStandingRow[];
   roundRobinStandings?: EnrichedRoundRobinStandingRow[];
   timedRankedStandings?: EnrichedTimedRankedStandingRow[];
+  opsAuditLog?: OpsAuditEntry[];
 }
 
 export type RealtimeBroadcastPayload =
@@ -528,8 +542,20 @@ export interface AuthUserDto {
   catalogContributorCount: number;
   contributorBadge: string | null;
   primaryClubId?: string | null;
+  hasWechatBound: boolean;
+  isWechatSyntheticEmail: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AccountLinkCodeRecord {
+  code: string;
+  issuerBladerId: string;
+  createdAt: string;
+  expiresAt: string;
+  expiresAtMs: number;
+  consumedAt?: string | null;
+  consumedByBladerId?: string | null;
 }
 
 export interface FinishRadar {
@@ -1046,6 +1072,8 @@ export interface ArenaStoreSnapshot {
   clubJoinRequests?: ClubJoinRequestRecord[];
   refereeProfiles?: RefereeProfileRecord[];
   witnessBookings?: WitnessBookingRecord[];
+  // v9 Cross-Platform Account Linking
+  accountLinkCodes?: Record<string, AccountLinkCodeRecord>;
 }
 
 export type StorageEngineKind = 'sqlite-wal' | 'json' | 'memory';

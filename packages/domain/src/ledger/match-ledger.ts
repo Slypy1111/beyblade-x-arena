@@ -272,7 +272,7 @@ export function reduceMatchEvents(
   }
 
   let status: ReducedMatchStatus;
-  if (confirmed && winnerSide !== null) {
+  if (confirmed && (winnerSide !== null || overridden)) {
     status = 'COMPLETED';
   } else if (winnerSide !== null) {
     status = 'AWAITING_CONFIRMATION';

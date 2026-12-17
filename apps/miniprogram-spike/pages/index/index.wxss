@@ -103,10 +103,23 @@
   flex: 1;
 }
 
+.auth-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
 .auth-name {
   font-size: 28rpx;
   font-weight: 700;
   color: #E6EDF3;
+}
+
+.linked-mini-pill {
+  padding: 2rpx 12rpx;
+  font-size: 19rpx;
+  font-weight: 700;
 }
 
 .auth-handle {
@@ -230,6 +243,167 @@
   font-weight: 700;
   color: #F5B942;
   margin-top: 4rpx;
+}
+
+/* Cross-Platform Account Linking Card */
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  background: linear-gradient(155deg, #16253E 0%, #162033 100%);
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+.link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.link-title {
+  font-size: 27rpx;
+  font-weight: 800;
+  color: #E6EDF3;
+  flex: 1;
+}
+
+.link-desc {
+  font-size: 22rpx;
+  color: #9BB0C9;
+  line-height: 1.5;
+}
+
+.link-desc-ok {
+  color: #6EE7B7;
+}
+
+.link-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.link-code-input {
+  flex: 1;
+  height: 76rpx;
+  padding: 0 20rpx;
+  border-radius: 14rpx;
+  background: #0B1220;
+  border: 1rpx solid rgba(230, 237, 243, 0.2);
+  color: #E6EDF3;
+  font-size: 30rpx;
+  font-weight: 700;
+  letter-spacing: 6rpx;
+  box-sizing: border-box;
+}
+
+.link-placeholder {
+  color: #64748B;
+  letter-spacing: 0;
+  font-size: 24rpx;
+  font-weight: 400;
+}
+
+.link-claim-btn {
+  margin: 0;
+  padding: 0 26rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 14rpx;
+  background: #38BDF8;
+  color: #09111F;
+  font-size: 24rpx;
+  font-weight: 800;
+  border: none;
+  flex-shrink: 0;
+}
+
+.link-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding-top: 8rpx;
+  border-top: 1rpx solid rgba(230, 237, 243, 0.08);
+}
+
+.link-gen-hint {
+  font-size: 22rpx;
+  color: #8FA1B9;
+  flex: 1;
+}
+
+.link-gen-btn {
+  margin: 0;
+  padding: 0 20rpx;
+  height: 62rpx;
+  line-height: 62rpx;
+  border-radius: 12rpx;
+  background: #1D2A40;
+  border: 1rpx solid rgba(56, 189, 248, 0.42);
+  color: #38BDF8;
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.generated-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 14rpx;
+  background: #0B1220;
+  border: 1rpx dashed rgba(56, 189, 248, 0.6);
+}
+
+.generated-code-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+}
+
+.generated-code-label {
+  font-size: 21rpx;
+  color: #A3B3C9;
+  font-weight: 600;
+}
+
+.generated-code-exp {
+  font-size: 19rpx;
+  color: #8FA1B9;
+}
+
+.generated-code-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.generated-code-val {
+  font-size: 38rpx;
+  font-weight: 800;
+  letter-spacing: 6rpx;
+  color: #38BDF8;
+}
+
+.generated-copy-tag {
+  padding: 6rpx 14rpx;
+  border-radius: 8rpx;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.link-ok-hint {
+  font-size: 22rpx;
+  color: #34D399;
+  font-weight: 600;
 }
 
 .telemetry-card {

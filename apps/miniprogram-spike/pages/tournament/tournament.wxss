@@ -257,6 +257,22 @@
   color: #94A3B8;
 }
 
+.status-wo {
+  background: rgba(245, 185, 66, 0.18);
+  color: #F5B942;
+}
+
+.wo-badge {
+  padding: 3rpx 12rpx;
+  border-radius: 8rpx;
+  background: rgba(245, 185, 66, 0.2);
+  border: 1rpx solid rgba(245, 185, 66, 0.52);
+  color: #F5B942;
+  font-size: 19rpx;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+}
+
 .match-vs {
   display: flex;
   align-items: center;
@@ -318,6 +334,10 @@
   font-weight: 600;
 }
 
+.tap-hint-edit {
+  color: #F5B942;
+}
+
 .ops-card {
   display: flex;
   flex-direction: column;
@@ -340,9 +360,101 @@
   gap: 14rpx;
 }
 
+.ops-rollback-row {
+  padding-top: 8rpx;
+  border-top: 1rpx solid rgba(230, 237, 243, 0.08);
+}
+
 .ops-btn {
   flex: 1;
   margin: 0;
+}
+
+.btn-warn-outline {
+  width: 100%;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 14rpx;
+  background: rgba(245, 185, 66, 0.1);
+  border: 1rpx solid rgba(245, 185, 66, 0.45);
+  color: #F5B942;
+  font-size: 25rpx;
+  font-weight: 700;
+  padding: 0 18rpx;
+  box-sizing: border-box;
+}
+
+/* Collapsible Ops Audit Log */
+.audit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  background: #121B2E;
+}
+
+.audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.audit-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #E6EDF3;
+}
+
+.audit-toggle {
+  font-size: 22rpx;
+  color: #38BDF8;
+  font-weight: 600;
+}
+
+.audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.audit-item {
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: #0B1220;
+  border: 1rpx solid rgba(230, 237, 243, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.audit-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.audit-type-pill {
+  font-size: 19rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(245, 185, 66, 0.16);
+  color: #F5B942;
+  font-weight: 700;
+}
+
+.audit-meta {
+  font-size: 20rpx;
+  color: #8FA1B9;
+}
+
+.audit-summary {
+  font-size: 23rpx;
+  color: #E6EDF3;
+}
+
+.audit-reason {
+  font-size: 21rpx;
+  color: #9BB0C9;
 }
 
 /* Bracket & Shield Badges */
@@ -387,7 +499,104 @@
 .bracket-preview-card {
   display: flex;
   flex-direction: column;
+  gap: 12rpx;
+}
+
+.bracket-info-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.bracket-ops-chips {
+  display: flex;
+  align-items: center;
   gap: 10rpx;
+}
+
+.swap-toggle-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 12rpx;
+  background: #1D2A40;
+  border: 1rpx solid rgba(56, 189, 248, 0.45);
+  color: #38BDF8;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.swap-toggle-active {
+  background: rgba(245, 185, 66, 0.2);
+  border-color: #F5B942;
+  color: #F5B942;
+}
+
+.swap-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1rpx solid rgba(56, 189, 248, 0.45);
+}
+
+.swap-banner-text {
+  font-size: 22rpx;
+  color: #E6EDF3;
+  font-weight: 600;
+  flex: 1;
+}
+
+.swap-cancel-chip {
+  padding: 6rpx 14rpx;
+  border-radius: 8rpx;
+  background: #1D2A40;
+  color: #F5B942;
+  font-size: 20rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.bracket-rollback-row {
+  padding-top: 6rpx;
+}
+
+.bracket-rollback-btn {
+  margin: 0;
+}
+
+.br-id-group {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.br-row-swappable {
+  border: 1rpx dashed rgba(56, 189, 248, 0.45);
+}
+
+.br-row-swap-selected {
+  background: rgba(245, 185, 66, 0.22);
+  border: 2rpx solid #F5B942;
+}
+
+.swap-sel-tag {
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: #F5B942;
+  color: #09111F;
+  font-size: 19rpx;
+  font-weight: 800;
+}
+
+.br-edit-hint {
+  font-size: 20rpx;
+  color: #F5B942;
+  text-align: right;
 }
 
 .section-title {
@@ -868,14 +1077,120 @@
 
 .modal-sheet {
   width: 100%;
+  max-height: 88vh;
   background: #162033;
   border-top: 2rpx solid rgba(56, 189, 248, 0.45);
   border-radius: 28rpx 28rpx 0 0;
-  padding: 30rpx 28rpx 52rpx;
+  padding: 28rpx 28rpx 40rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  box-sizing: border-box;
+}
+
+.modal-scroll {
+  max-height: 74vh;
+}
+
+.modal-body {
   display: flex;
   flex-direction: column;
   gap: 18rpx;
+  padding-bottom: 16rpx;
+}
+
+.edit-notice-box {
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: rgba(245, 185, 66, 0.12);
+  border: 1rpx solid rgba(245, 185, 66, 0.42);
+}
+
+.edit-notice-text {
+  font-size: 22rpx;
+  color: #F5B942;
+  line-height: 1.45;
+}
+
+.reason-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.reason-input {
+  width: 100%;
+  height: 74rpx;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  background: #0B1220;
+  border: 1rpx solid rgba(230, 237, 243, 0.16);
+  color: #E6EDF3;
+  font-size: 24rpx;
   box-sizing: border-box;
+}
+
+.forfeit-section {
+  margin-top: 8rpx;
+  padding: 20rpx;
+  border-radius: 16rpx;
+  background: #121B2E;
+  border: 1rpx solid rgba(245, 185, 66, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.forfeit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.forfeit-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #F5B942;
+}
+
+.forfeit-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.forfeit-switch-label {
+  font-size: 23rpx;
+  color: #E6EDF3;
+  flex: 1;
+}
+
+.forfeit-btn-row {
+  display: flex;
+  gap: 10rpx;
+}
+
+.forfeit-btn {
+  flex: 1;
+  margin: 0;
+  padding: 0 8rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  border-radius: 12rpx;
+  background: rgba(245, 185, 66, 0.15);
+  border: 1rpx solid rgba(245, 185, 66, 0.5);
+  color: #F5B942;
+  font-size: 22rpx;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.forfeit-btn-both {
+  background: rgba(251, 113, 133, 0.14);
+  border-color: rgba(251, 113, 133, 0.5);
+  color: #FB7185;
 }
 
 .modal-head {

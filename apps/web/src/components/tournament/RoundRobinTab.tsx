@@ -7,6 +7,8 @@ import {
   Lock,
   MagnifyingGlass,
   NotePencil,
+  PencilSimple,
+  Prohibit,
   Trophy,
 } from '@phosphor-icons/react';
 import {
@@ -15,19 +17,27 @@ import {
   type RoundRobinMatchResult,
   type RoundRobinRound,
 } from '@beyblade-x/domain';
-import type { EnrichedRoundRobinStandingRow } from '../../lib/types.ts';
+import { extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
+import type { EnrichedRoundRobinStandingRow, ForfeitMetadata } from '../../lib/types.ts';
 import type { ScoreCorrectionTarget } from './JudgeCollabBar.tsx';
+import {
+  WoBadge,
+  type EditMatchScoreTarget,
+  type ForfeitMatchTarget,
+} from './MatchOpsModals.tsx';
 
 type TableFilterMode = 'ALL' | 'ODD' | 'EVEN' | 'PENDING';
 
 interface RoundRobinTabProps {
   tournamentId: string;
   rounds: RoundRobinRound[];
-  results: RoundRobinMatchResult[];
+  results: Array<RoundRobinMatchResult & ForfeitMetadata>;
   standings: EnrichedRoundRobinStandingRow[];
   playerNames: ReadonlyMap<string, string>;
   activeJudge: JudgeAssignment;
   offlineSimulated: boolean;
+  canDirectEditScore?: boolean;
   onRecordMatch: (
     matchId: string,
     winnerId: string,
@@ -36,6 +46,8 @@ interface RoundRobinTabProps {
   ) => Promise<void>;
   onUndoMatch: (matchId: string) => Promise<void>;
   onRequestCorrection: (target: ScoreCorrectionTarget) => void;
+  onOpenForfeit?: (target: ForfeitMatchTarget) => void;
+  onOpenEditScore?: (target: EditMatchScoreTarget) => void;
   onSelectPlayerHistory?: (playerId: string) => void;
 }
 
@@ -47,11 +59,15 @@ export function RoundRobinTab({
   playerNames,
   activeJudge,
   offlineSimulated,
+  canDirectEditScore = false,
   onRecordMatch,
   onUndoMatch,
   onRequestCorrection,
+  onOpenForfeit,
+  onOpenEditScore,
   onSelectPlayerHistory,
 }: RoundRobinTabProps) {
+  const { t } = useI18n();
   const resultsByMatchId = useMemo(
     () => new Map(results.map((r) => [r.matchId, r])),
     [results],
@@ -328,6 +344,7 @@ export function RoundRobinTab({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {filteredPairings.map((p) => {
             const res = resultsByMatchId.get(p.matchId);
+            const forfeitMeta = extractForfeitMeta(res);
             const p1Name = playerNames.get(p.p1Id) ?? p.p1Id;
             const p2Name = playerNames.get(p.p2Id) ?? p.p2Id;
             const authorized = canJudgeScoreTable(activeJudge, p.tableNumber);
@@ -343,10 +360,15 @@ export function RoundRobinTab({
                     : 'border-white/10 bg-[#080C12]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-num font-bold text-[#00D4FF]">
-                    第 {p.tableNumber} 桌 · R{p.round}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono-num font-bold text-[#00D4FF]">
+                      第 {p.tableNumber} 桌 · R{p.round}
+                    </span>
+                    {forfeitMeta.isForfeit && (
+                      <WoBadge title={forfeitMeta.forfeitReason ?? undefined} />
+                    )}
+                  </div>
                   {offlineSimulated ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
                       <CloudSlash size={11} />
@@ -411,15 +433,40 @@ export function RoundRobinTab({
                   </div>
                 ) : res ? (
                   <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/8 pt-2.5">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleUndo(p.matchId)}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-3 py-1 text-[11px] font-bold text-[#CBD5E1] transition hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
-                    >
-                      <ArrowCounterClockwise size={12} weight="bold" />
-                      <span>撤銷</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleUndo(p.matchId)}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-3 py-1 text-[11px] font-bold text-[#CBD5E1] transition hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
+                      >
+                        <ArrowCounterClockwise size={12} weight="bold" />
+                        <span>撤銷</span>
+                      </button>
+                      {canDirectEditScore && onOpenEditScore && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            onOpenEditScore({
+                              matchId: p.matchId,
+                              roundLabel: `單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`,
+                              p1Id: p.p1Id,
+                              p2Id: p.p2Id,
+                              p1Name,
+                              p2Name,
+                              currentScoreP1: res.p1Points,
+                              currentScoreP2: res.p2Points,
+                              isForfeit: forfeitMeta.isForfeit,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/12 px-3 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/22 disabled:opacity-40"
+                        >
+                          <PencilSimple size={12} weight="bold" />
+                          <span>{t('ops.editScoreBtn')}</span>
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -503,6 +550,26 @@ export function RoundRobinTab({
                           {q.label}
                         </button>
                       ))}
+                      {onOpenForfeit && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            onOpenForfeit({
+                              matchId: p.matchId,
+                              roundLabel: `單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`,
+                              p1Id: p.p1Id,
+                              p2Id: p.p2Id,
+                              p1Name,
+                              p2Name,
+                            })
+                          }
+                          className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#FF3B5C]/40 bg-[#FF3B5C]/10 px-2 py-0.5 text-[10px] font-bold text-[#FF8CA0] hover:bg-[#FF3B5C]/20 disabled:opacity-45"
+                        >
+                          <Prohibit size={10} weight="bold" />
+                          <span>{t('ops.forfeitBtnShort')}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

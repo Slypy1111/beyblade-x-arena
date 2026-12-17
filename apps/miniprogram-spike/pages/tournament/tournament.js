@@ -12,6 +12,7 @@ const SCORE_PRESETS_4 = [
 
 const SCORE_PRESETS_7 = [
   { key: '7-0', win: 7, lose: 0, label: '7 : 0' },
+  { key: '7-1', win: 7, lose: 1, label: '7 : 1' },
   { key: '7-2', win: 7, lose: 2, label: '7 : 2' },
   { key: '7-3', win: 7, lose: 3, label: '7 : 3' },
   { key: '7-4', win: 7, lose: 4, label: '7 : 4' },
@@ -88,6 +89,55 @@ function formatShieldLabel(state) {
   if (state === 'ACTIVE') return '🛡️ 復活甲';
   if (state === 'CONSUMED') return '🛡️ 已破甲';
   return '';
+}
+
+function formatAuditTypeLabel(type) {
+  const map = {
+    MATCH_FORFEIT: 'W.O. 判負',
+    SCORE_EDITED: '修改比數',
+    SWISS_ROUND_ROLLED_BACK: '回退輪次',
+    TOPCUT_ROLLED_BACK: '退回瑞士輪',
+    BRACKET_SLOTS_SWAPPED: '對陣互換'
+  };
+  return map[type] || type || '賽事異動';
+}
+
+function formatAuditTime(isoStr) {
+  if (typeof isoStr !== 'string' || !isoStr) return '';
+  const ts = Date.parse(isoStr);
+  if (isNaN(ts)) return '';
+  const d = new Date(ts);
+  const hh = d.getHours() < 10 ? '0' + String(d.getHours()) : String(d.getHours());
+  const mm = d.getMinutes() < 10 ? '0' + String(d.getMinutes()) : String(d.getMinutes());
+  return hh + ':' + mm;
+}
+
+function buildAuditEntries(detail) {
+  const raw = Array.isArray(detail && detail.opsAuditLog) ? detail.opsAuditLog : [];
+  const items = [];
+  for (let i = raw.length - 1; i >= 0; i--) {
+    const entry = raw[i];
+    if (!entry) continue;
+    items.push({
+      auditId: entry.auditId || 'audit-' + String(i),
+      typeLabel: formatAuditTypeLabel(entry.type),
+      actorHandle: entry.actorHandle || '',
+      summary: entry.summary || '',
+      reason: entry.reason || '',
+      timeLabel: formatAuditTime(entry.createdAt)
+    });
+  }
+  return items;
+}
+
+function extractErrorDetails(err) {
+  if (err && err.details && typeof err.details === 'object') {
+    return err.details;
+  }
+  if (err && err.payload && typeof err.payload === 'object' && err.payload.details && typeof err.payload.details === 'object') {
+    return err.payload.details;
+  }
+  return {};
 }
 
 function buildPlayerMap(players) {
@@ -185,9 +235,17 @@ function buildMatchesForView(detail, selectedRoundNum) {
       const targetScore = ms && ms.targetScore ? ms.targetScore : defaultTarget;
       const p1Score = ms ? ms.p1Score : 0;
       const p2Score = ms ? ms.p2Score : 0;
-      const hasScore = Boolean(ms && (ms.p1Score > 0 || ms.p2Score > 0 || ms.status === 'COMPLETED'));
+      const isForfeit = Boolean(node.isForfeit || (ms && ms.isForfeit));
+      const forfeitSide = node.forfeitSide || (ms && ms.forfeitSide) || '';
+      const forfeitReason = node.forfeitReason || (ms && ms.forfeitReason) || '';
+      const hasScore = Boolean(
+        (ms && (ms.p1Score > 0 || ms.p2Score > 0 || ms.status === 'COMPLETED')) || isForfeit
+      );
       const completed = node.status === 'COMPLETED';
       const canScore = Boolean(node.p1Id && node.p2Id && !completed && status === 'TOPCUT');
+      const canEditScore = Boolean(
+        node.p1Id && node.p2Id && completed && (status === 'TOPCUT' || status === 'COMPLETED')
+      );
       const priority =
         node.status === 'IN_PROGRESS' ? 0 : node.status === 'READY' ? 1 : completed ? 2 : 3;
 
@@ -211,13 +269,17 @@ function buildMatchesForView(detail, selectedRoundNum) {
         p1Score: p1Score,
         p2Score: p2Score,
         hasScore: hasScore,
+        isForfeit: isForfeit,
+        forfeitSide: forfeitSide,
+        forfeitReason: forfeitReason,
         targetScore: targetScore,
         syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
         winnerId: node.winnerId || '',
         isBye: false,
         completed: completed,
         canScore: canScore,
-        statusLabel: formatBracketStatusLabel(node.status)
+        canEditScore: canEditScore,
+        statusLabel: isForfeit ? 'W.O. 判負' : formatBracketStatusLabel(node.status)
       });
     }
     list.sort(function (a, b) {
@@ -265,6 +327,10 @@ function buildMatchesForView(detail, selectedRoundNum) {
     const list = (roundObj.pairings || []).map(function (p) {
       const res = rrResultsMap[p.matchId] || null;
       const ms = matchStates[p.matchId] || null;
+      const isForfeit = Boolean((res && res.isForfeit) || (ms && ms.isForfeit));
+      const forfeitSide = (res && res.forfeitSide) || (ms && ms.forfeitSide) || '';
+      const forfeitReason = (res && res.forfeitReason) || (ms && ms.forfeitReason) || '';
+      const completed = Boolean(res);
       return {
         matchId: p.matchId,
         phase: 'ROUND_ROBIN',
@@ -282,14 +348,18 @@ function buildMatchesForView(detail, selectedRoundNum) {
         p2ShieldLabel: '',
         p1Score: res ? res.p1Points : ms ? ms.p1Score : 0,
         p2Score: res ? res.p2Points : ms ? ms.p2Score : 0,
-        hasScore: Boolean(res),
+        hasScore: Boolean(res || isForfeit),
+        isForfeit: isForfeit,
+        forfeitSide: forfeitSide,
+        forfeitReason: forfeitReason,
         targetScore: p.targetScore || 4,
         syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
         winnerId: res ? res.winnerId : '',
         isBye: false,
-        completed: Boolean(res),
-        canScore: status === 'SWISS',
-        statusLabel: res ? '已完成' : '待記分'
+        completed: completed,
+        canScore: Boolean(!completed && status === 'SWISS'),
+        canEditScore: Boolean(completed && (status === 'SWISS' || status === 'COMPLETED')),
+        statusLabel: isForfeit ? 'W.O. 判負' : res ? '已完成' : '待記分'
       };
     });
 
@@ -326,15 +396,57 @@ function buildMatchesForView(detail, selectedRoundNum) {
         p1Score: ms ? ms.p1Score : 0,
         p2Score: ms ? ms.p2Score : 0,
         hasScore: false,
+        isForfeit: false,
+        forfeitSide: '',
+        forfeitReason: '',
         targetScore: 4,
         syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
         winnerId: '',
         isBye: false,
         completed: false,
         canScore: status === 'SWISS',
+        canEditScore: false,
         statusLabel: '對戰中'
       };
     });
+
+    const completedRanked = Array.isArray(detail.timedRankedMatches) ? detail.timedRankedMatches : [];
+    for (let i = completedRanked.length - 1; i >= 0; i--) {
+      const rm = completedRanked[i];
+      if (!rm || !rm.matchId) continue;
+      const ms = matchStates[rm.matchId] || null;
+      const isForfeit = Boolean(rm.isForfeit || (ms && ms.isForfeit));
+      list.push({
+        matchId: rm.matchId,
+        phase: 'TIMED_RANKED',
+        tableLabel: '#' + String(rm.sequence || i + 1) + ' 場',
+        roundLabel: '限時排位賽 · 已完賽',
+        lane: 'RANKED',
+        laneLabel: '排位池',
+        p1Id: rm.p1Id,
+        p2Id: rm.p2Id,
+        p1Name: nameOf(rm.p1Id),
+        p2Name: nameOf(rm.p2Id),
+        p1Shield: 'NONE',
+        p2Shield: 'NONE',
+        p1ShieldLabel: '',
+        p2ShieldLabel: '',
+        p1Score: typeof rm.p1Points === 'number' ? rm.p1Points : 0,
+        p2Score: typeof rm.p2Points === 'number' ? rm.p2Points : 0,
+        hasScore: true,
+        isForfeit: isForfeit,
+        forfeitSide: rm.forfeitSide || (ms && ms.forfeitSide) || '',
+        forfeitReason: rm.forfeitReason || (ms && ms.forfeitReason) || '',
+        targetScore: 4,
+        syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
+        winnerId: rm.winnerId || '',
+        isBye: false,
+        completed: true,
+        canScore: false,
+        canEditScore: status === 'SWISS' || status === 'COMPLETED',
+        statusLabel: isForfeit ? 'W.O. 判負' : '已完成'
+      });
+    }
 
     return {
       matchMode: 'TIMED_RANKED',
@@ -376,6 +488,10 @@ function buildMatchesForView(detail, selectedRoundNum) {
     const res = resultMap[p.matchId] || null;
     const ms = matchStates[p.matchId] || null;
     const isBye = Boolean(p.isBye || !p.p2Id);
+    const isForfeit = Boolean((res && res.isForfeit) || (ms && ms.isForfeit));
+    const forfeitSide = (res && res.forfeitSide) || (ms && ms.forfeitSide) || '';
+    const forfeitReason = (res && res.forfeitReason) || (ms && ms.forfeitReason) || '';
+    const completed = Boolean(res || isBye);
     return {
       matchId: p.matchId,
       phase: 'SWISS',
@@ -393,14 +509,20 @@ function buildMatchesForView(detail, selectedRoundNum) {
       p2ShieldLabel: '',
       p1Score: res ? res.p1Points : ms ? ms.p1Score : 0,
       p2Score: res ? res.p2Points : ms ? ms.p2Score : 0,
-      hasScore: Boolean(res),
+      hasScore: Boolean(res || isForfeit),
+      isForfeit: isForfeit,
+      forfeitSide: forfeitSide,
+      forfeitReason: forfeitReason,
       targetScore: ms && ms.targetScore ? ms.targetScore : 4,
       syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
       winnerId: res ? res.winnerId : '',
       isBye: isBye,
-      completed: Boolean(res || isBye),
-      canScore: Boolean(!isBye && status === 'SWISS'),
-      statusLabel: isBye ? '輪空勝' : res ? '已完成' : '待記分'
+      completed: completed,
+      canScore: Boolean(!isBye && !res && status === 'SWISS'),
+      canEditScore: Boolean(
+        !isBye && res && (status === 'SWISS' || status === 'PHASE_2_UNLOCK_WINDOW')
+      ),
+      statusLabel: isBye ? '輪空勝' : isForfeit ? 'W.O. 判負' : res ? '已完成' : '待記分'
     };
   });
 
@@ -439,14 +561,17 @@ function buildBracketLanes(detail) {
     const node = br.matches[mId];
     if (!node || node.status === 'SKIPPED') continue;
     const ms = matchStates[mId] || null;
+    const isForfeit = Boolean(node.isForfeit || (ms && ms.isForfeit));
+    const completed = node.status === 'COMPLETED';
     const card = {
       matchId: mId,
       phase: 'TOPCUT',
+      tableLabel: mId,
       round: node.round,
       roundLabel: node.roundLabel || mId,
       lane: node.lane,
       status: node.status,
-      statusLabel: formatBracketStatusLabel(node.status),
+      statusLabel: isForfeit ? 'W.O. 判負' : formatBracketStatusLabel(node.status),
       isConditionalReset: Boolean(node.isConditionalReset),
       p1Id: node.p1Id || '',
       p2Id: node.p2Id || '',
@@ -458,12 +583,21 @@ function buildBracketLanes(detail) {
       p2ShieldLabel: formatShieldLabel(node.p2ShieldState),
       p1Score: ms ? ms.p1Score : 0,
       p2Score: ms ? ms.p2Score : 0,
-      hasScore: Boolean(ms && (ms.p1Score > 0 || ms.p2Score > 0 || ms.status === 'COMPLETED')),
+      hasScore: Boolean(
+        (ms && (ms.p1Score > 0 || ms.p2Score > 0 || ms.status === 'COMPLETED')) || isForfeit
+      ),
+      isForfeit: isForfeit,
+      forfeitSide: node.forfeitSide || (ms && ms.forfeitSide) || '',
+      forfeitReason: node.forfeitReason || (ms && ms.forfeitReason) || '',
       winnerId: node.winnerId || '',
       dropLabel: node.dropLabel || '',
       targetScore: ms && ms.targetScore ? ms.targetScore : defaultTarget,
       syncVersion: ms && typeof ms.syncVersion === 'number' ? ms.syncVersion : 0,
-      canScore: Boolean(node.p1Id && node.p2Id && node.status !== 'COMPLETED' && status === 'TOPCUT')
+      completed: completed,
+      canScore: Boolean(node.p1Id && node.p2Id && !completed && status === 'TOPCUT'),
+      canEditScore: Boolean(
+        node.p1Id && node.p2Id && completed && (status === 'TOPCUT' || status === 'COMPLETED')
+      )
     };
 
     if (node.lane === 'FINALS') {
@@ -615,9 +749,13 @@ Page({
     canEditRoster: false,
     canStartTournament: false,
     canAdvanceSwiss: false,
+    canRollbackSwiss: false,
     canLaunchTopCut: false,
+    canRollbackTopCut: false,
     canLockTopCutDecks: false,
     roundAdvanceGuard: null,
+    opsAuditEntries: [],
+    auditExpanded: false,
 
     // Tab 1: Matches
     matchMode: 'SWISS',
@@ -632,6 +770,9 @@ Page({
     finalsMatches: [],
     podium: null,
     standingsRows: [],
+    swapMode: false,
+    swapSource: null,
+    swappingSlots: false,
 
     // Tab 3: Roster
     rosterCards: [],
@@ -640,14 +781,18 @@ Page({
     bulkAutoCheckIn: true,
     bulkSubmitting: false,
 
-    // Tap-to-score modal
+    // Tap-to-score / edit / forfeit modal
     scoreModalOpen: false,
     scoringMatch: null,
+    isEditScoreMode: false,
     selectedWinnerSide: 'P1',
     scorePresets: SCORE_PRESETS_4,
     selectedPresetKey: '4-2',
     finishTypes: FINISH_TYPES,
     selectedFinishType: 'XTREME',
+    scoreEditReason: '',
+    forfeitDropAbsent: true,
+    forfeitBusy: false,
     submittingScore: false
   },
 
@@ -753,13 +898,23 @@ Page({
 
     const canEditRoster = status === 'REGISTRATION_OPEN' || status === 'CHECK_IN';
     const canStartTournament = canEditRoster;
+    const isSwissMode =
+      entryStage !== 'ROUND_ROBIN' && entryStage !== 'TIMED_RANKED_TO_TOPCUT';
     const canAdvanceSwiss =
       status === 'SWISS' &&
-      entryStage !== 'ROUND_ROBIN' &&
-      entryStage !== 'TIMED_RANKED_TO_TOPCUT' &&
+      isSwissMode &&
       t.currentSwissRound < (t.swissRounds || 0);
+    const canRollbackSwiss =
+      status === 'SWISS' &&
+      isSwissMode &&
+      (t.currentSwissRound || 0) > 1;
     const canLaunchTopCut = status === 'SWISS' && !detail.topCutBracket;
+    const canRollbackTopCut =
+      (status === 'TOPCUT' || status === 'PHASE_2_UNLOCK_WINDOW' || status === 'COMPLETED') &&
+      Array.isArray(detail.swissRounds) &&
+      detail.swissRounds.length > 0;
     const canLockTopCutDecks = status === 'PHASE_2_UNLOCK_WINDOW';
+    const opsAuditEntries = buildAuditEntries(detail);
 
     this.rawDetail = detail;
     this.setData({
@@ -775,9 +930,12 @@ Page({
       canEditRoster: canEditRoster,
       canStartTournament: canStartTournament,
       canAdvanceSwiss: canAdvanceSwiss,
+      canRollbackSwiss: canRollbackSwiss,
       canLaunchTopCut: canLaunchTopCut,
+      canRollbackTopCut: canRollbackTopCut,
       canLockTopCutDecks: canLockTopCutDecks,
       roundAdvanceGuard: detail.roundAdvanceGuard || null,
+      opsAuditEntries: opsAuditEntries,
 
       matchMode: matchView.matchMode,
       roundTabs: matchView.roundTabs,
@@ -798,7 +956,16 @@ Page({
 
   onTabTap(evt) {
     const tab = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset.tab : 'matches';
-    this.setData({ activeTab: tab });
+    const patch = { activeTab: tab };
+    if (tab !== 'bracket' && this.data.swapMode) {
+      patch.swapMode = false;
+      patch.swapSource = null;
+    }
+    this.setData(patch);
+  },
+
+  onToggleAuditLog() {
+    this.setData({ auditExpanded: !this.data.auditExpanded });
   },
 
   onSelectRoundTab(evt) {
@@ -837,25 +1004,26 @@ Page({
     wx.navigateTo({ url: url });
   },
 
-  // --- Tap-to-Score Picker ---
+  // --- Tap-to-Score, Edit Completed Scores & 1-Tap Forfeit (W.O.) ---
 
-  onMatchTap(evt) {
-    const matchId = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset.matchId : '';
-    const source = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset.source : 'matches';
-    if (!matchId) return;
-
-    let found = null;
+  findMatchById(matchId, source) {
     if (source === 'bracket') {
       const allBr = this.data.upperMatches.concat(this.data.lowerMatches, this.data.finalsMatches);
-      found = allBr.find(function (m) {
-        return m.matchId === matchId;
-      });
-    } else {
-      found = this.data.activeMatches.find(function (m) {
-        return m.matchId === matchId;
-      });
+      return (
+        allBr.find(function (m) {
+          return m.matchId === matchId;
+        }) || null
+      );
     }
+    return (
+      this.data.activeMatches.find(function (m) {
+        return m.matchId === matchId;
+      }) || null
+    );
+  },
 
+  openMatchScoreSheet(matchId, source) {
+    const found = this.findMatchById(matchId, source);
     if (!found) return;
     if (found.isBye) {
       wx.showToast({ title: '輪空場次已自動勝出', icon: 'none' });
@@ -865,28 +1033,62 @@ Page({
       wx.showToast({ title: '等待前一場晉級選手就位', icon: 'none' });
       return;
     }
-    if (!found.canScore) {
-      wx.showToast({ title: found.completed ? '此場次已完成記分' : '賽事目前無法記分', icon: 'none' });
+    if (!found.canScore && !found.canEditScore) {
+      wx.showToast({ title: '賽事目前無法記分或修改', icon: 'none' });
       return;
     }
 
-    const presets = found.targetScore >= 7 ? SCORE_PRESETS_7 : SCORE_PRESETS_4;
-    const defaultPreset = found.targetScore >= 7 ? '7-4' : '4-2';
+    const basePresets = found.targetScore >= 7 ? SCORE_PRESETS_7 : SCORE_PRESETS_4;
+    const isEditMode = Boolean(found.completed && found.canEditScore);
+    const initialWinnerSide =
+      isEditMode && found.winnerId && found.winnerId === found.p2Id ? 'P2' : 'P1';
+    let defaultPreset = found.targetScore >= 7 ? '7-4' : '4-2';
+
+    if (isEditMode && found.hasScore && !found.isForfeit) {
+      const winPts = Math.max(Number(found.p1Score) || 0, Number(found.p2Score) || 0);
+      const losePts = Math.min(Number(found.p1Score) || 0, Number(found.p2Score) || 0);
+      const candidateKey = String(winPts) + '-' + String(losePts);
+      const matched = basePresets.some(function (p) {
+        return p.key === candidateKey;
+      });
+      if (matched) {
+        defaultPreset = candidateKey;
+      }
+    }
 
     this.setData({
       scoreModalOpen: true,
       scoringMatch: found,
-      selectedWinnerSide: 'P1',
-      scorePresets: presets,
+      isEditScoreMode: isEditMode,
+      selectedWinnerSide: initialWinnerSide,
+      scorePresets: basePresets,
       selectedPresetKey: defaultPreset,
       selectedFinishType: 'XTREME',
+      scoreEditReason: '',
+      forfeitDropAbsent: true,
+      forfeitBusy: false,
       submittingScore: false
     });
   },
 
+  onMatchTap(evt) {
+    const matchId = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset.matchId : '';
+    const source = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset.source : 'matches';
+    if (!matchId) return;
+    if (source === 'bracket' && this.data.swapMode) {
+      return;
+    }
+    this.openMatchScoreSheet(matchId, source);
+  },
+
   onCloseScoreModal() {
-    if (this.data.submittingScore) return;
-    this.setData({ scoreModalOpen: false, scoringMatch: null });
+    if (this.data.submittingScore || this.data.forfeitBusy) return;
+    this.setData({
+      scoreModalOpen: false,
+      scoringMatch: null,
+      isEditScoreMode: false,
+      scoreEditReason: ''
+    });
   },
 
   onNoop() {},
@@ -908,8 +1110,80 @@ Page({
     this.setData({ selectedFinishType: finish });
   },
 
+  onScoreEditReasonInput(evt) {
+    this.setData({ scoreEditReason: evt && evt.detail ? String(evt.detail.value || '') : '' });
+  },
+
+  onToggleForfeitDrop(evt) {
+    this.setData({ forfeitDropAbsent: Boolean(evt && evt.detail ? evt.detail.value : false) });
+  },
+
+  executeEditMatchScore(matchObj, payload, confirmCascadeReset) {
+    const self = this;
+    this.setData({ submittingScore: true, errorText: '' });
+
+    apiClient
+      .ensureAuthenticated({ fallbackRole: 'organizer' })
+      .then(function () {
+        return apiClient.editMatchScore(self.data.tournamentId, matchObj.matchId, {
+          winnerId: payload.winnerId,
+          p1Score: payload.p1Score,
+          p2Score: payload.p2Score,
+          reason: payload.reason,
+          confirmCascadeReset: confirmCascadeReset === true
+        });
+      })
+      .then(function () {
+        self.setData({
+          submittingScore: false,
+          scoreModalOpen: false,
+          scoringMatch: null,
+          isEditScoreMode: false,
+          scoreEditReason: ''
+        });
+        wx.showToast({
+          title: '比數已修改 ' + String(payload.p1Score) + ':' + String(payload.p2Score),
+          icon: 'success'
+        });
+        return self.loadTournament(self.data.tournamentId, true);
+      })
+      .catch(function (err) {
+        self.setData({ submittingScore: false });
+        if (err && err.code === 'CASCADE_RESET_REQUIRED' && !confirmCascadeReset) {
+          const details = extractErrorDetails(err);
+          const affectedIds = Array.isArray(details.affectedMatchIds) ? details.affectedMatchIds : [];
+          const affectedCount =
+            typeof details.affectedCount === 'number' ? details.affectedCount : affectedIds.length;
+          const idsSuffix = affectedIds.length > 0 ? '（' + affectedIds.join('、') + '）' : '';
+          wx.showModal({
+            title: '需要級聯重置下游場次',
+            content:
+              '修改此場比數將影響後續 ' +
+              String(affectedCount || '多') +
+              ' 場淘汰賽結果' +
+              idsSuffix +
+              '，受影響場次將被重置。\n\n確認套用修改並重置下游場次？',
+            confirmText: '確認重置',
+            confirmColor: '#FB7185',
+            cancelText: '取消',
+            success: function (modalRes) {
+              if (modalRes.confirm) {
+                self.executeEditMatchScore(matchObj, payload, true);
+              }
+            }
+          });
+          return;
+        }
+        wx.showModal({
+          title: '修改比數失敗',
+          content: err && err.message ? err.message : '請確認你擁有主辦或裁判長權限',
+          showCancel: false
+        });
+      });
+  },
+
   onConfirmScoreSubmit() {
-    if (this.data.submittingScore || !this.data.scoringMatch) return;
+    if (this.data.submittingScore || this.data.forfeitBusy || !this.data.scoringMatch) return;
     const m = this.data.scoringMatch;
     const presets = this.data.scorePresets;
     const presetKey = this.data.selectedPresetKey;
@@ -923,8 +1197,23 @@ Page({
     const p1Score = winnerSide === 'P1' ? chosen.win : chosen.lose;
     const p2Score = winnerSide === 'P2' ? chosen.win : chosen.lose;
     const finishType = this.data.selectedFinishType;
-    const self = this;
+    const reasonText = String(this.data.scoreEditReason || '').trim();
 
+    if (this.data.isEditScoreMode) {
+      this.executeEditMatchScore(
+        m,
+        {
+          winnerId: winnerId,
+          p1Score: p1Score,
+          p2Score: p2Score,
+          reason: reasonText || '主辦於小程序更正比數'
+        },
+        false
+      );
+      return;
+    }
+
+    const self = this;
     this.setData({ submittingScore: true, errorText: '' });
 
     apiClient
@@ -945,7 +1234,8 @@ Page({
         self.setData({
           submittingScore: false,
           scoreModalOpen: false,
-          scoringMatch: null
+          scoringMatch: null,
+          isEditScoreMode: false
         });
         wx.showToast({
           title: '比數已記錄 ' + String(p1Score) + ':' + String(p2Score),
@@ -958,6 +1248,189 @@ Page({
         wx.showModal({
           title: '記分未能送出',
           content: err && err.message ? err.message : '請確認你擁有此賽事的主辦或裁判權限',
+          showCancel: false
+        });
+      });
+  },
+
+  onForfeitTap(evt) {
+    if (this.data.forfeitBusy || this.data.submittingScore || !this.data.scoringMatch) return;
+    const absentSide =
+      evt.currentTarget && evt.currentTarget.dataset ? String(evt.currentTarget.dataset.side || '') : '';
+    if (absentSide !== 'P1' && absentSide !== 'P2' && absentSide !== 'BOTH') return;
+
+    const m = this.data.scoringMatch;
+    const dropAbsent = this.data.forfeitDropAbsent === true;
+    const reasonText = String(this.data.scoreEditReason || '').trim();
+    const self = this;
+
+    let summary = '';
+    if (absentSide === 'P1') {
+      summary = '判定「' + m.p1Name + '」缺席判負 (W.O.)，由「' + m.p2Name + '」直接獲勝（不計 Glicko 評分變動）。';
+    } else if (absentSide === 'P2') {
+      summary = '判定「' + m.p2Name + '」缺席判負 (W.O.)，由「' + m.p1Name + '」直接獲勝（不計 Glicko 評分變動）。';
+    } else {
+      summary = '判定「' + m.p1Name + '」與「' + m.p2Name + '」雙方棄權（0 : 0 W.O.，不計 Glicko 評分變動）。';
+    }
+    if (dropAbsent) {
+      summary += '\n\n同時將缺席選手設為退賽（後續輪次不再排陣）。';
+    }
+
+    wx.showModal({
+      title: '確認缺席 / 棄權判負 (W.O.)',
+      content: summary,
+      confirmText: '確認判負',
+      confirmColor: '#F5B942',
+      cancelText: '取消',
+      success: function (modalRes) {
+        if (!modalRes.confirm) return;
+        self.setData({ forfeitBusy: true, errorText: '' });
+        apiClient
+          .ensureAuthenticated({ fallbackRole: 'organizer' })
+          .then(function () {
+            return apiClient.forfeitMatch(self.data.tournamentId, m.matchId, {
+              absentSide: absentSide,
+              dropAbsentPlayer: dropAbsent,
+              reason: reasonText || '現場缺席判負 (W.O.)'
+            });
+          })
+          .then(function () {
+            self.setData({
+              forfeitBusy: false,
+              scoreModalOpen: false,
+              scoringMatch: null,
+              isEditScoreMode: false,
+              scoreEditReason: ''
+            });
+            wx.showToast({
+              title: '已記錄 W.O. 判負',
+              icon: 'success'
+            });
+            return self.loadTournament(self.data.tournamentId, true);
+          })
+          .catch(function (err) {
+            self.setData({ forfeitBusy: false });
+            wx.showModal({
+              title: 'W.O. 判負失敗',
+              content: err && err.message ? err.message : '請確認你擁有此賽事的主辦或裁判權限',
+              showCancel: false
+            });
+          });
+      }
+    });
+  },
+
+  // --- Tap-to-Swap Bracket Pairings ---
+
+  onToggleSwapMode() {
+    if (this.data.swappingSlots) return;
+    const next = !this.data.swapMode;
+    this.setData({
+      swapMode: next,
+      swapSource: null
+    });
+  },
+
+  onCancelSwapSource() {
+    this.setData({ swapSource: null });
+  },
+
+  onBracketSlotTap(evt) {
+    const ds = evt.currentTarget && evt.currentTarget.dataset ? evt.currentTarget.dataset : {};
+    const matchId = ds.matchId || '';
+    const side = ds.side === 'P2' ? 'P2' : 'P1';
+    if (!matchId) return;
+
+    if (!this.data.swapMode) {
+      this.openMatchScoreSheet(matchId, 'bracket');
+      return;
+    }
+
+    if (this.data.swappingSlots) return;
+    const card = this.findMatchById(matchId, 'bracket');
+    if (!card) return;
+    const playerName = side === 'P1' ? card.p1Name : card.p2Name;
+
+    const currentSource = this.data.swapSource;
+    if (!currentSource) {
+      this.setData({
+        swapSource: {
+          matchId: matchId,
+          side: side,
+          playerName: playerName
+        }
+      });
+      return;
+    }
+
+    if (currentSource.matchId === matchId && currentSource.side === side) {
+      this.setData({ swapSource: null });
+      return;
+    }
+
+    const fromSlot = { matchId: currentSource.matchId, side: currentSource.side };
+    const toSlot = { matchId: matchId, side: side };
+    this.executeBracketSlotSwap(fromSlot, toSlot, false);
+  },
+
+  executeBracketSlotSwap(fromSlot, toSlot, confirmCascadeReset) {
+    const self = this;
+    this.setData({ swappingSlots: true, errorText: '' });
+
+    apiClient
+      .ensureAuthenticated({ fallbackRole: 'organizer' })
+      .then(function () {
+        return apiClient.swapBracketSlots(self.data.tournamentId, {
+          from: fromSlot,
+          to: toSlot,
+          confirmCascadeReset: confirmCascadeReset === true,
+          reason: '主辦於小程序調整淘汰賽對陣槽位'
+        });
+      })
+      .then(function () {
+        self.setData({
+          swappingSlots: false,
+          swapSource: null
+        });
+        wx.showToast({
+          title: '對陣槽位已互換',
+          icon: 'success'
+        });
+        return self.loadTournament(self.data.tournamentId, true);
+      })
+      .catch(function (err) {
+        self.setData({ swappingSlots: false });
+        if (err && err.code === 'CASCADE_RESET_REQUIRED' && !confirmCascadeReset) {
+          const details = extractErrorDetails(err);
+          const affectedIds = Array.isArray(details.affectedMatchIds) ? details.affectedMatchIds : [];
+          const affectedCount =
+            typeof details.affectedCount === 'number' ? details.affectedCount : affectedIds.length;
+          const idsSuffix = affectedIds.length > 0 ? '（' + affectedIds.join('、') + '）' : '';
+          wx.showModal({
+            title: '互換需要級聯重置場次',
+            content:
+              '互換這兩個對陣槽位將重置 ' +
+              String(affectedCount || '多') +
+              ' 場受影響的淘汰賽結果' +
+              idsSuffix +
+              '。\n\n確定執行互換並級聯重置？',
+            confirmText: '確認互換',
+            confirmColor: '#FB7185',
+            cancelText: '取消',
+            success: function (modalRes) {
+              if (modalRes.confirm) {
+                self.executeBracketSlotSwap(fromSlot, toSlot, true);
+              } else {
+                self.setData({ swapSource: null });
+              }
+            }
+          });
+          return;
+        }
+        self.setData({ swapSource: null });
+        wx.showModal({
+          title: '無法互換對陣',
+          content: err && err.message ? err.message : '請確認你擁有主辦權限，且兩格槽位可互換',
           showCancel: false
         });
       });
@@ -1137,6 +1610,168 @@ Page({
           errorText: err && err.message ? err.message : '鎖定決賽牌組失敗'
         });
       });
+  },
+
+  // --- Reversible Round Rollbacks ---
+
+  executeRollbackSwiss(confirmFlag) {
+    const self = this;
+    this.setData({ busyAction: true, errorText: '' });
+
+    apiClient
+      .ensureAuthenticated({ fallbackRole: 'organizer' })
+      .then(function () {
+        return apiClient.rollbackSwissRound(self.data.tournamentId, {
+          confirm: confirmFlag === true,
+          reason: '主辦於小程序回退瑞士輪'
+        });
+      })
+      .then(function (res) {
+        self.setData({ busyAction: false, selectedRound: 0 });
+        const targetRound = res && typeof res.currentSwissRound === 'number' ? res.currentSwissRound : '';
+        wx.showToast({
+          title: targetRound ? '已回退至第 ' + String(targetRound) + ' 輪' : '已回退上一輪',
+          icon: 'success'
+        });
+        return self.loadTournament(self.data.tournamentId, true);
+      })
+      .catch(function (err) {
+        self.setData({ busyAction: false });
+        if (err && err.code === 'CONFIRM_ROLLBACK_REQUIRED' && !confirmFlag) {
+          const details = extractErrorDetails(err);
+          const count =
+            typeof details.discardedResultCount === 'number' ? details.discardedResultCount : 0;
+          const targetRound =
+            typeof details.targetRound === 'number'
+              ? details.targetRound
+              : Math.max(1, ((self.data.tournament && self.data.tournament.currentSwissRound) || 2) - 1);
+          wx.showModal({
+            title: '本輪已有已記分場次',
+            content:
+              '本輪已有 ' +
+              String(count) +
+              ' 場已記錄比數。強制回退將捨棄本輪所有配對與比數，並退回第 ' +
+              String(targetRound) +
+              ' 輪。\n\n確認強制回退？',
+            confirmText: '確認回退',
+            confirmColor: '#FB7185',
+            cancelText: '取消',
+            success: function (modalRes) {
+              if (modalRes.confirm) {
+                self.executeRollbackSwiss(true);
+              }
+            }
+          });
+          return;
+        }
+        wx.showModal({
+          title: '回退上一輪失敗',
+          content: err && err.message ? err.message : '請確認你擁有主辦或裁判長權限',
+          showCancel: false
+        });
+      });
+  },
+
+  onRollbackSwissRoundTap() {
+    if (this.data.busyAction || !this.data.canRollbackSwiss) return;
+    const t = this.data.tournament || {};
+    const cur = t.currentSwissRound || 2;
+    const prev = Math.max(1, cur - 1);
+    const self = this;
+
+    wx.showModal({
+      title: '確認回退上一輪',
+      content:
+        '將撤銷瑞士輪第 ' +
+        String(cur) +
+        ' 輪配對並退回第 ' +
+        String(prev) +
+        ' 輪，方便更正上一輪比數或重新排陣。\n\n是否繼續？',
+      confirmText: '回退上一輪',
+      confirmColor: '#F5B942',
+      cancelText: '取消',
+      success: function (modalRes) {
+        if (modalRes.confirm) {
+          self.executeRollbackSwiss(false);
+        }
+      }
+    });
+  },
+
+  executeRollbackTopCut(confirmFlag) {
+    const self = this;
+    this.setData({ busyAction: true, errorText: '' });
+
+    apiClient
+      .ensureAuthenticated({ fallbackRole: 'organizer' })
+      .then(function () {
+        return apiClient.rollbackTopCutToSwiss(self.data.tournamentId, {
+          confirm: confirmFlag === true,
+          reason: '主辦於小程序退回瑞士輪'
+        });
+      })
+      .then(function (res) {
+        self.setData({
+          busyAction: false,
+          swapMode: false,
+          swapSource: null,
+          selectedRound: 0,
+          activeTab: 'matches'
+        });
+        const curRound = res && typeof res.currentSwissRound === 'number' ? res.currentSwissRound : '';
+        wx.showToast({
+          title: curRound ? '已退回瑞士輪第 ' + String(curRound) + ' 輪' : '已退回瑞士輪',
+          icon: 'success'
+        });
+        return self.loadTournament(self.data.tournamentId, true);
+      })
+      .catch(function (err) {
+        self.setData({ busyAction: false });
+        if (err && err.code === 'CONFIRM_ROLLBACK_REQUIRED' && !confirmFlag) {
+          const details = extractErrorDetails(err);
+          const count =
+            typeof details.discardedTopCutMatches === 'number' ? details.discardedTopCutMatches : 0;
+          wx.showModal({
+            title: '淘汰賽已有完賽紀錄',
+            content:
+              '目前淘汰賽已有 ' +
+              String(count) +
+              ' 場完賽紀錄。強制退回將清空整棵淘汰賽樹並回到瑞士輪末輪。\n\n確定強制退回？',
+            confirmText: '確認退回',
+            confirmColor: '#FB7185',
+            cancelText: '取消',
+            success: function (modalRes) {
+              if (modalRes.confirm) {
+                self.executeRollbackTopCut(true);
+              }
+            }
+          });
+          return;
+        }
+        wx.showModal({
+          title: '退回瑞士輪失敗',
+          content: err && err.message ? err.message : '請確認你擁有主辦或裁判長權限',
+          showCancel: false
+        });
+      });
+  },
+
+  onRollbackTopCutTap() {
+    if (this.data.busyAction || !this.data.canRollbackTopCut) return;
+    const self = this;
+
+    wx.showModal({
+      title: '確認退回瑞士輪',
+      content: '將清空目前淘汰賽樹並退回瑞士輪末輪（保留所有初賽對局成績），以便修正比數或重算晉級名單。\n\n是否繼續？',
+      confirmText: '退回瑞士輪',
+      confirmColor: '#F5B942',
+      cancelText: '取消',
+      success: function (modalRes) {
+        if (modalRes.confirm) {
+          self.executeRollbackTopCut(false);
+        }
+      }
+    });
   },
 
   // --- Roster Check-In & Bulk Paste ---

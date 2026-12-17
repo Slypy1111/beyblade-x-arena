@@ -42,6 +42,31 @@ export const BracketMatchStatusSchema = z.enum([
 ]);
 export type BracketMatchStatus = z.infer<typeof BracketMatchStatusSchema>;
 
+export const ForfeitSideSchema = z.enum(['P1', 'P2', 'BOTH']);
+export type ForfeitSide = z.infer<typeof ForfeitSideSchema>;
+
+export const OpsAuditEntryTypeSchema = z.enum([
+  'MATCH_FORFEIT',
+  'SCORE_EDITED',
+  'SWISS_ROUND_ROLLED_BACK',
+  'TOPCUT_ROLLED_BACK',
+  'BRACKET_SLOTS_SWAPPED',
+]);
+export type OpsAuditEntryType = z.infer<typeof OpsAuditEntryTypeSchema>;
+
+export const OpsAuditEntrySchema = z.object({
+  auditId: z.string().min(1),
+  type: OpsAuditEntryTypeSchema,
+  actorBladerId: z.string().min(1),
+  actorHandle: z.string().min(1),
+  summary: z.string().min(1),
+  matchId: z.string().min(1).nullable().optional(),
+  affectedMatchIds: z.array(z.string().min(1)).optional(),
+  reason: z.string().nullable().optional(),
+  createdAt: z.string().min(1),
+});
+export type OpsAuditEntry = z.infer<typeof OpsAuditEntrySchema>;
+
 export type SeedSource =
   | { type: 'SEED'; seed: number }
   | { type: 'WINNER_OF'; matchId: string }
@@ -69,6 +94,9 @@ export interface BracketMatchNode {
   status: BracketMatchStatus;
   winnerId: string | null;
   loserId: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
   grandFinalsAdvantage?: {
     playerId: string | null;
     type: AdvantageType;
@@ -110,10 +138,13 @@ export interface SwissMatchResult {
   round: number;
   p1Id: string;
   p2Id: string | null; // null represents a Bye
-  winnerId: string;
+  winnerId: string | null;
   p1Points: number;
   p2Points: number;
   isBye: boolean;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
 }
 
 export interface SwissStandingsOptions {

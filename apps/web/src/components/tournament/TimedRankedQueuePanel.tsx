@@ -4,9 +4,12 @@ import {
   Coffee,
   Lightning,
   Lock,
+  PencilSimple,
   Play,
+  Prohibit,
   Queue,
   SignOut,
+  Trophy,
   UsersThree,
 } from '@phosphor-icons/react';
 import {
@@ -14,11 +17,19 @@ import {
   type JudgeAssignment,
   type TimedRankedQueueStatus,
 } from '@beyblade-x/domain';
+import { extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
 import type {
+  EnrichedMatchState,
   TimedRankedActiveMatch,
   TimedRankedQueueEntry,
   TournamentPlayer,
 } from '../../lib/types.ts';
+import {
+  WoBadge,
+  type EditMatchScoreTarget,
+  type ForfeitMatchTarget,
+} from './MatchOpsModals.tsx';
 
 interface TimedRankedQueuePanelProps {
   stadiumCount: number;
@@ -26,7 +37,9 @@ interface TimedRankedQueuePanelProps {
   playerNames: ReadonlyMap<string, string>;
   queue: Record<string, TimedRankedQueueEntry>;
   activeMatches: TimedRankedActiveMatch[];
+  completedMatches?: EnrichedMatchState[];
   activeJudge: JudgeAssignment;
+  canDirectEditScore?: boolean;
   onUpdateQueue: (playerId: string, status: 'QUEUED' | 'RESTING' | 'IDLE') => Promise<void>;
   onMatchmake: (opts: { allowRematches: boolean }) => Promise<{
     assignedCount: number;
@@ -38,6 +51,8 @@ interface TimedRankedQueuePanelProps {
     p1Score: number,
     p2Score: number,
   ) => Promise<void>;
+  onOpenForfeit?: (target: ForfeitMatchTarget) => void;
+  onOpenEditScore?: (target: EditMatchScoreTarget) => void;
 }
 
 const QUEUE_STATUS_META: Record<
@@ -77,11 +92,16 @@ export function TimedRankedQueuePanel({
   playerNames,
   queue,
   activeMatches,
+  completedMatches = [],
   activeJudge,
+  canDirectEditScore = false,
   onUpdateQueue,
   onMatchmake,
   onRecordRankedMatch,
+  onOpenForfeit,
+  onOpenEditScore,
 }: TimedRankedQueuePanelProps) {
+  const { t } = useI18n();
   const [allowRematches, setAllowRematches] = useState(false);
   const [matchmaking, setMatchmaking] = useState(false);
   const [busyPlayerId, setBusyPlayerId] = useState<string | null>(null);
@@ -352,6 +372,26 @@ export function TimedRankedQueuePanel({
                           {q.label}
                         </button>
                       ))}
+                      {onOpenForfeit && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            onOpenForfeit({
+                              matchId: am.matchId,
+                              roundLabel: `排位賽 · 第 ${tableNum} 桌`,
+                              p1Id: am.p1Id,
+                              p2Id: am.p2Id,
+                              p1Name,
+                              p2Name,
+                            })
+                          }
+                          className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#FF3B5C]/40 bg-[#FF3B5C]/10 px-2 py-0.5 text-[10px] font-bold text-[#FF8CA0] hover:bg-[#FF3B5C]/20 disabled:opacity-45"
+                        >
+                          <Prohibit size={10} weight="bold" />
+                          <span>{t('ops.forfeitBtnShort')}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -480,6 +520,81 @@ export function TimedRankedQueuePanel({
           })}
         </div>
       </div>
+
+      {/* Recent Completed Timed Ranked Matches (with W.O. badge + Direct Edit Score) */}
+      {completedMatches.length > 0 && (
+        <div className="bezel-card rounded-3xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
+            <span className="text-sm font-bold text-[#F4F7FA]">
+              已完成排位對局 ({completedMatches.length})
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+            {completedMatches.slice(0, 12).map((ms) => {
+              const p1Name = playerNames.get(ms.p1Id) ?? ms.p1Id;
+              const p2Name = playerNames.get(ms.p2Id) ?? ms.p2Id;
+              const forfeitMeta = extractForfeitMeta(ms);
+              const p1Win = ms.winnerId === ms.p1Id;
+              const p2Win = ms.winnerId === ms.p2Id;
+              return (
+                <div
+                  key={ms.matchId}
+                  className="rounded-2xl border border-white/8 bg-[#05070B] p-3 text-xs space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-mono-num text-[10px] font-bold text-[#FFB020]">
+                      {ms.roundLabel || ms.matchId}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {forfeitMeta.isForfeit && (
+                        <WoBadge title={forfeitMeta.forfeitReason ?? undefined} />
+                      )}
+                      {canDirectEditScore && onOpenEditScore && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenEditScore({
+                              matchId: ms.matchId,
+                              roundLabel: ms.roundLabel || ms.matchId,
+                              p1Id: ms.p1Id,
+                              p2Id: ms.p2Id,
+                              p1Name,
+                              p2Name,
+                              currentScoreP1: ms.p1Score,
+                              currentScoreP2: ms.p2Score,
+                              isForfeit: forfeitMeta.isForfeit,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/12 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/22"
+                        >
+                          <PencilSimple size={10} weight="bold" />
+                          <span>{t('ops.editScoreBtn')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`truncate ${p1Win ? 'font-bold text-[#10B981]' : 'text-[#F4F7FA]'}`}>
+                        {p1Win && <Trophy size={12} weight="fill" className="mr-1 inline text-[#FFB020]" />}
+                        {p1Name}
+                      </span>
+                      <span className="font-mono-num font-bold text-[#F4F7FA]">{ms.p1Score}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`truncate ${p2Win ? 'font-bold text-[#10B981]' : 'text-[#A6B4C8]'}`}>
+                        {p2Win && <Trophy size={12} weight="fill" className="mr-1 inline text-[#FFB020]" />}
+                        {p2Name}
+                      </span>
+                      <span className="font-mono-num font-bold text-[#A6B4C8]">{ms.p2Score}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

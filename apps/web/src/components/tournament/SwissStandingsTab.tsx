@@ -8,6 +8,8 @@ import {
   Lock,
   MagnifyingGlass,
   NotePencil,
+  PencilSimple,
+  Prohibit,
   Ranking,
   Trophy,
   Warning,
@@ -18,6 +20,8 @@ import {
   type JudgeAssignment,
   type RoundAdvanceGuardResult,
 } from '@beyblade-x/domain';
+import { extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
 import type {
   EnrichedSwissStandingRow,
   EnrichedTimedRankedStandingRow,
@@ -25,6 +29,11 @@ import type {
   TournamentStatus,
 } from '../../lib/types.ts';
 import type { ScoreCorrectionTarget } from './JudgeCollabBar.tsx';
+import {
+  WoBadge,
+  type EditMatchScoreTarget,
+  type ForfeitMatchTarget,
+} from './MatchOpsModals.tsx';
 
 type TableFilterMode = 'ALL' | 'ODD' | 'EVEN' | 'PENDING';
 
@@ -42,6 +51,7 @@ interface SwissStandingsTabProps {
   playerNames: ReadonlyMap<string, string>;
   activeJudge: JudgeAssignment;
   offlineSimulated: boolean;
+  canDirectEditScore?: boolean;
   onRecordSwiss: (
     matchId: string,
     winnerId: string,
@@ -51,6 +61,8 @@ interface SwissStandingsTabProps {
   onUndoSwiss: (matchId: string) => Promise<void>;
   onAdvanceSwissRound: () => Promise<void>;
   onRequestCorrection: (target: ScoreCorrectionTarget) => void;
+  onOpenForfeit?: (target: ForfeitMatchTarget) => void;
+  onOpenEditScore?: (target: EditMatchScoreTarget) => void;
   onAdvanceToTopCut: () => Promise<void>;
   onLockTopCutDecks: () => Promise<void>;
   onSelectPlayerHistory?: (playerId: string) => void;
@@ -70,14 +82,18 @@ export function SwissStandingsTab({
   playerNames,
   activeJudge,
   offlineSimulated,
+  canDirectEditScore = false,
   onRecordSwiss,
   onUndoSwiss,
   onAdvanceSwissRound,
   onRequestCorrection,
+  onOpenForfeit,
+  onOpenEditScore,
   onAdvanceToTopCut,
   onLockTopCutDecks,
   onSelectPlayerHistory,
 }: SwissStandingsTabProps) {
+  const { t } = useI18n();
   const [selectedRound, setSelectedRound] = useState<number>(
     rounds[rounds.length - 1]?.round ?? 1,
   );
@@ -642,6 +658,7 @@ export function SwissStandingsTab({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPairings.map((p) => {
               const res = resultsByMatchId.get(p.matchId);
+              const forfeitMeta = extractForfeitMeta(res);
               const p1 = playerNames.get(p.p1Id) ?? p.p1Id;
               const p2 = p.p2Id ? (playerNames.get(p.p2Id) ?? p.p2Id) : '輪空';
               const p1Pts = res?.p1Points ?? 0;
@@ -666,8 +683,13 @@ export function SwissStandingsTab({
                       : 'border-white/8 bg-[#090C10]'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[10px] font-mono-num">
-                    <span className="font-bold text-[#00D4FF]">第 {p.tableNumber} 桌</span>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono-num">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-[#00D4FF]">第 {p.tableNumber} 桌</span>
+                      {forfeitMeta.isForfeit && (
+                        <WoBadge title={forfeitMeta.forfeitReason ?? undefined} />
+                      )}
+                    </div>
                     {offlineSimulated ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-2 py-0.5 text-[#FFB020]">
                         <CloudSlash size={11} /> 本機暫存待同步
@@ -729,19 +751,42 @@ export function SwissStandingsTab({
                         </div>
                       ) : done && res ? (
                         <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/8 pt-2">
-                          {canUndoThisMatch ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleUndo(p.matchId)}
-                              className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-2.5 py-1 text-[10px] font-bold text-[#CBD5E1] hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
-                            >
-                              <ArrowCounterClockwise size={11} weight="bold" />
-                              <span>撤銷</span>
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-[#6E7E94]">歷史輪次需走更正審批</span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {canUndoThisMatch && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleUndo(p.matchId)}
+                                className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-2.5 py-1 text-[10px] font-bold text-[#CBD5E1] hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
+                              >
+                                <ArrowCounterClockwise size={11} weight="bold" />
+                                <span>撤銷</span>
+                              </button>
+                            )}
+                            {canDirectEditScore && onOpenEditScore && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  onOpenEditScore({
+                                    matchId: p.matchId,
+                                    roundLabel: `瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`,
+                                    p1Id: p.p1Id,
+                                    p2Id: p.p2Id!,
+                                    p1Name: p1,
+                                    p2Name: p2,
+                                    currentScoreP1: res.p1Points,
+                                    currentScoreP2: res.p2Points,
+                                    isForfeit: forfeitMeta.isForfeit,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/12 px-2.5 py-1 text-[10px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/22 disabled:opacity-40"
+                              >
+                                <PencilSimple size={11} weight="bold" />
+                                <span>{t('ops.editScoreBtn')}</span>
+                              </button>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() =>
@@ -827,6 +872,26 @@ export function SwissStandingsTab({
                                 {q.label}
                               </button>
                             ))}
+                            {onOpenForfeit && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  onOpenForfeit({
+                                    matchId: p.matchId,
+                                    roundLabel: `瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`,
+                                    p1Id: p.p1Id,
+                                    p2Id: p.p2Id!,
+                                    p1Name: p1,
+                                    p2Name: p2,
+                                  })
+                                }
+                                className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#FF3B5C]/40 bg-[#FF3B5C]/10 px-2 py-0.5 text-[10px] font-bold text-[#FF8CA0] hover:bg-[#FF3B5C]/20 disabled:opacity-45"
+                              >
+                                <Prohibit size={10} weight="bold" />
+                                <span>{t('ops.forfeitBtnShort')}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       )}

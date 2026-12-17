@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RoundRobinStandingRow } from './round-robin.js';
 import type { TimedRankedStandingRow } from './timed-ranked.js';
-import type { BracketState, SwissStandingRow } from './types.js';
+import type { BracketState, ForfeitSide, SwissStandingRow } from './types.js';
 
 export const FinalRankingStageTagSchema = z.enum([
   'TOPCUT',
@@ -356,6 +356,9 @@ export interface MatchHistoryInputRecord {
   p1Points?: number | null;
   p2Points?: number | null;
   isBye?: boolean;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
   playedAt?: string | null;
   seq?: number;
   p1RatingDelta?: number | null;
@@ -372,6 +375,9 @@ export interface PlayerMatchHistoryCard {
   playerId: string;
   opponentId: string | null;
   isBye: boolean;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
   outcome: 'WIN' | 'LOSS' | 'BYE' | 'PENDING';
   playerPoints: number | null;
   opponentPoints: number | null;
@@ -429,6 +435,8 @@ export function extractPlayerMatchHistory(params: {
     let outcome: PlayerMatchHistoryCard['outcome'];
     if (isBye) {
       outcome = 'BYE';
+    } else if (m.isForfeit && (m.forfeitSide === 'BOTH' || !m.winnerId)) {
+      outcome = 'LOSS';
     } else if (!m.winnerId) {
       outcome = 'PENDING';
     } else if (m.winnerId === playerId) {
@@ -440,6 +448,8 @@ export function extractPlayerMatchHistory(params: {
     let scoreLabel: string;
     if (isBye) {
       scoreLabel = '輪空勝 (BYE)';
+    } else if (m.isForfeit && (m.forfeitSide === 'BOTH' || !m.winnerId)) {
+      scoreLabel = '0 : 0 (W.O.)';
     } else if (playerPoints !== null && opponentPoints !== null) {
       scoreLabel = `${playerPoints} : ${opponentPoints}`;
     } else if (outcome === 'PENDING') {
@@ -467,6 +477,13 @@ export function extractPlayerMatchHistory(params: {
       playerId,
       opponentId,
       isBye,
+      ...(m.isForfeit
+        ? {
+            isForfeit: true,
+            forfeitSide: m.forfeitSide,
+            forfeitReason: m.forfeitReason ?? null,
+          }
+        : {}),
       outcome,
       playerPoints,
       opponentPoints,

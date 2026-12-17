@@ -3,6 +3,7 @@ import type {
   BracketLane,
   BracketMatchNode,
   BracketState,
+  ForfeitSide,
   GrandFinalsPolicy,
   SeedSource,
   ShieldState,
@@ -1746,7 +1747,10 @@ export function advanceBracketMatch(
       }
     }
 
-    if ((state.r1Byes ?? 0) > 0) {
+    if (
+      (state.r1Byes ?? 0) > 0 ||
+      Object.values(matches).some((m) => m.p1Bye === true || m.p2Bye === true)
+    ) {
       resolveAutoByes(matches, state.matchOrder, state.format, state.grandFinalsPolicy);
     }
   }
@@ -1910,4 +1914,766 @@ export function getPlayerBracketPath(
   return state.matchOrder
     .map((id) => state.matches[id]!)
     .filter((m) => m.p1Id === playerId || m.p2Id === playerId);
+}
+
+// ============================================================================
+// v9 Reversible Tournament Ops — Deterministic Bracket Recovery & Slot Swaps
+// ============================================================================
+
+export class BracketOperationError extends Error {
+  readonly code: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(code: string, message: string, details?: Record<string, unknown>) {
+    super(message);
+    this.name = 'BracketOperationError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface BracketSlotRef {
+  matchId: string;
+  side: 'P1' | 'P2';
+}
+
+export interface SwapBracketSlotsOptions {
+  confirmCascadeReset?: boolean;
+}
+
+export interface SwapBracketSlotsResult {
+  bracket: BracketState;
+  cascadedResetMatchIds: string[];
+  resetNodeIds: string[];
+}
+
+export interface BracketReplayEntry {
+  matchId: string;
+  winnerId: string;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
+}
+
+export interface ResetBracketNodesAndReplayResult {
+  bracket: BracketState;
+  cascadedResetMatchIds: string[];
+  resetNodeIds: string[];
+}
+
+export interface EditBracketMatchResultOptions {
+  confirmCascadeReset?: boolean;
+}
+
+export interface EditBracketMatchResultOutput {
+  bracket: BracketState;
+  cascadedResetMatchIds: string[];
+  resetNodeIds: string[];
+}
+
+function buildDownstreamAdjacency(state: BracketState): Map<string, Set<string>> {
+  const childrenOf = new Map<string, Set<string>>();
+  const addEdge = (fromId: string, toId: string | null) => {
+    if (!toId || !state.matches[toId]) return;
+    let set = childrenOf.get(fromId);
+    if (!set) {
+      set = new Set<string>();
+      childrenOf.set(fromId, set);
+    }
+    set.add(toId);
+  };
+
+  for (const id of state.matchOrder) {
+    const node = state.matches[id];
+    if (!node) continue;
+    addEdge(id, node.winnerNextMatchId);
+    addEdge(id, node.loserNextMatchId);
+    if (node.p1Source.type === 'WINNER_OF' || node.p1Source.type === 'LOSER_OF') {
+      addEdge(node.p1Source.matchId, id);
+    }
+    if (node.p2Source.type === 'WINNER_OF' || node.p2Source.type === 'LOSER_OF') {
+      addEdge(node.p2Source.matchId, id);
+    }
+  }
+
+  if (state.matches['GF1'] && state.matches['GF_RESET']) {
+    addEdge('GF1', 'GF_RESET');
+  }
+
+  return childrenOf;
+}
+
+/**
+ * Traverses winnerNextMatchId / loserNextMatchId (and conditional GF_RESET / source refs)
+ * to list every downstream match whose inputs depend on `matchIds`, ordered by `matchOrder`.
+ */
+export function collectDownstreamBracketMatchIds(
+  bracket: BracketState,
+  matchIds: string | readonly string[],
+): string[] {
+  const seeds = typeof matchIds === 'string' ? [matchIds] : [...matchIds];
+  const childrenOf = buildDownstreamAdjacency(bracket);
+  const downstream = new Set<string>();
+  const expanded = new Set<string>();
+  const queue: string[] = [];
+
+  for (const seed of seeds) {
+    const direct = childrenOf.get(seed);
+    if (!direct) continue;
+    for (const child of direct) {
+      if (!downstream.has(child)) {
+        downstream.add(child);
+        queue.push(child);
+      }
+    }
+  }
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (expanded.has(cur)) continue;
+    expanded.add(cur);
+    const nexts = childrenOf.get(cur);
+    if (!nexts) continue;
+    for (const child of nexts) {
+      if (!downstream.has(child)) {
+        downstream.add(child);
+        queue.push(child);
+      }
+    }
+  }
+
+  return bracket.matchOrder.filter((id) => downstream.has(id));
+}
+
+function resolveTierShieldForSlot(
+  state: BracketState,
+  node: BracketMatchNode,
+  slot: 'p1' | 'p2',
+): ShieldState {
+  if (state.format === 'SINGLE_ELIM') {
+    return 'NONE';
+  }
+  if (node.lane === 'UPPER') {
+    return 'ACTIVE';
+  }
+  if (node.lane === 'LOWER') {
+    return 'CONSUMED';
+  }
+  if (state.format === 'AFL_FINAL_EIGHT') {
+    return 'NONE';
+  }
+  if (node.matchId === 'GF1') {
+    if (slot === 'p1') {
+      return state.grandFinalsPolicy === 'BRACKET_RESET' ? 'ACTIVE' : 'NONE';
+    }
+    return state.format === 'DOUBLE_ELIM' ? 'CONSUMED' : 'NONE';
+  }
+  if (node.matchId === 'GF_RESET') {
+    return slot === 'p1' ? 'CONSUMED' : state.format === 'DOUBLE_ELIM' ? 'CONSUMED' : 'NONE';
+  }
+  return 'NONE';
+}
+
+function resolveDefaultResetShieldForSlot(
+  state: BracketState,
+  node: BracketMatchNode,
+  slot: 'p1' | 'p2',
+): ShieldState {
+  if (state.format === 'SINGLE_ELIM') {
+    return 'NONE';
+  }
+  if (node.lane === 'UPPER') {
+    return 'ACTIVE';
+  }
+  if (node.lane === 'LOWER') {
+    if (state.format === 'DOUBLE_ELIM') {
+      return 'CONSUMED';
+    }
+    const source = slot === 'p1' ? node.p1Source : node.p2Source;
+    return source.type === 'LOSER_OF' ? 'CONSUMED' : 'NONE';
+  }
+  return resolveTierShieldForSlot(state, node, slot);
+}
+
+function recomputeBracketSummaryFields(
+  matches: Record<string, BracketMatchNode>,
+  state: BracketState,
+): Pick<
+  BracketState,
+  'championId' | 'runnerUpId' | 'thirdPlaceId' | 'fourthPlaceId' | 'resetTriggered' | 'completed'
+> {
+  let championId: string | null = null;
+  let runnerUpId: string | null = null;
+  let thirdPlaceId: string | null = null;
+  let fourthPlaceId: string | null = null;
+  let resetTriggered = false;
+  let completed = false;
+
+  const gf1 = matches['GF1'];
+  const gfReset = matches['GF_RESET'];
+  const gf = matches['GF'];
+  const thirdPlace = matches['THIRD_PLACE'];
+  const lf = matches['LF'];
+  const lsf = matches['LSF'];
+
+  if (gf1?.grandFinalsAdvantage) {
+    gf1.grandFinalsAdvantage.playerId = gf1.p1Id;
+  }
+
+  if (lf?.status === 'COMPLETED') {
+    thirdPlaceId = lf.loserId;
+  }
+  if (lsf?.status === 'COMPLETED') {
+    fourthPlaceId = lsf.loserId;
+  } else if (state.format === 'SPLIT_START_DE' && matches['LR1']?.status === 'COMPLETED') {
+    fourthPlaceId = matches['LR1']!.loserId;
+  } else if (
+    state.format === 'DOUBLE_ELIM' &&
+    state.bracketSize === 4 &&
+    matches['L-R1-1']?.status === 'COMPLETED'
+  ) {
+    fourthPlaceId = matches['L-R1-1']!.loserId;
+  }
+
+  if (gf1) {
+    if (gf1.status === 'COMPLETED') {
+      if (gf1.isForfeit && gf1.forfeitSide === 'BOTH') {
+        championId = null;
+        runnerUpId = null;
+        resetTriggered = false;
+        completed = true;
+      } else if (gfReset && state.grandFinalsPolicy === 'BRACKET_RESET') {
+        if (gf1.winnerId !== null && gf1.winnerId === gf1.p2Id) {
+          resetTriggered = true;
+          if (gfReset.status === 'COMPLETED') {
+            championId = gfReset.winnerId;
+            runnerUpId = gfReset.loserId;
+            completed = true;
+          }
+        } else {
+          championId = gf1.winnerId;
+          runnerUpId = gf1.loserId;
+          completed = true;
+        }
+      } else {
+        championId = gf1.winnerId;
+        runnerUpId = gf1.loserId;
+        completed = true;
+      }
+    }
+  } else if (gf) {
+    if (gf.status === 'COMPLETED') {
+      championId = gf.winnerId;
+      runnerUpId = gf.loserId;
+    }
+    if (thirdPlace?.status === 'COMPLETED') {
+      thirdPlaceId = thirdPlace.winnerId;
+      fourthPlaceId = thirdPlace.loserId;
+    }
+    completed = Boolean(
+      gf.status === 'COMPLETED' &&
+        (!thirdPlace || thirdPlace.status === 'COMPLETED' || thirdPlace.status === 'SKIPPED'),
+    );
+  }
+
+  return {
+    championId,
+    runnerUpId,
+    thirdPlaceId,
+    fourthPlaceId,
+    resetTriggered,
+    completed,
+  };
+}
+
+function clearMatchResultFields(node: BracketMatchNode): void {
+  node.winnerId = null;
+  node.loserId = null;
+  delete node.isForfeit;
+  delete node.forfeitSide;
+  delete node.forfeitReason;
+}
+
+function resetDownstreamNodesInPlace(
+  matches: Record<string, BracketMatchNode>,
+  state: BracketState,
+  clearedSourceMatchIds: ReadonlySet<string>,
+  downstreamIds: readonly string[],
+): void {
+  for (const id of downstreamIds) {
+    const node = matches[id];
+    if (!node) continue;
+    clearMatchResultFields(node);
+
+    if (
+      (node.p1Source.type === 'WINNER_OF' || node.p1Source.type === 'LOSER_OF') &&
+      clearedSourceMatchIds.has(node.p1Source.matchId)
+    ) {
+      node.p1Id = null;
+      delete node.p1Bye;
+      node.p1ShieldState = resolveDefaultResetShieldForSlot(state, node, 'p1');
+    }
+
+    if (
+      (node.p2Source.type === 'WINNER_OF' || node.p2Source.type === 'LOSER_OF') &&
+      clearedSourceMatchIds.has(node.p2Source.matchId)
+    ) {
+      node.p2Id = null;
+      delete node.p2Bye;
+      node.p2ShieldState = resolveDefaultResetShieldForSlot(state, node, 'p2');
+    }
+
+    if (node.isConditionalReset && clearedSourceMatchIds.has('GF1')) {
+      node.p1Id = null;
+      node.p2Id = null;
+      delete node.p1Bye;
+      delete node.p2Bye;
+      node.p1ShieldState = resolveDefaultResetShieldForSlot(state, node, 'p1');
+      node.p2ShieldState = resolveDefaultResetShieldForSlot(state, node, 'p2');
+    }
+
+    if (node.grandFinalsAdvantage) {
+      node.grandFinalsAdvantage.playerId = node.p1Id;
+    }
+
+    node.status = node.p1Id !== null && node.p2Id !== null ? 'READY' : 'PENDING';
+  }
+}
+
+function hasAnyByeFlag(matches: Record<string, BracketMatchNode>): boolean {
+  return Object.values(matches).some((m) => m.p1Bye === true || m.p2Bye === true);
+}
+
+/**
+ * Pure immutable transition resetting `targetMatchIds` and all downstream bracket nodes
+ * whose inputs depend on them (preserving unaffected sibling feeder inputs), then
+ * optionally replaying `replayResults` in order.
+ */
+export function resetBracketNodesAndReplay(
+  state: BracketState,
+  targetMatchIds: string | readonly string[],
+  replayResults: readonly BracketReplayEntry[] = [],
+): ResetBracketNodesAndReplayResult {
+  const targets = typeof targetMatchIds === 'string' ? [targetMatchIds] : [...targetMatchIds];
+  for (const id of targets) {
+    if (!state.matches[id]) {
+      throw new BracketOperationError('MATCH_NOT_FOUND', `Match "${id}" not found in bracket.`);
+    }
+  }
+
+  const targetSet = new Set(targets);
+  const downstreamIds = collectDownstreamBracketMatchIds(state, targets);
+  const downstreamSet = new Set(downstreamIds);
+  const allResetIds = state.matchOrder.filter((id) => targetSet.has(id) || downstreamSet.has(id));
+  const allResetSet = new Set(allResetIds);
+
+  const previouslyCompletedIds = allResetIds.filter(
+    (id) => state.matches[id]!.status === 'COMPLETED',
+  );
+
+  const matches = cloneMatches(state.matches);
+
+  for (const id of targets) {
+    const node = matches[id]!;
+    clearMatchResultFields(node);
+    if (!downstreamSet.has(id)) {
+      node.status = node.p1Id !== null && node.p2Id !== null ? 'READY' : 'PENDING';
+    }
+  }
+
+  resetDownstreamNodesInPlace(matches, state, allResetSet, downstreamIds);
+
+  if ((state.r1Byes ?? 0) > 0 || hasAnyByeFlag(matches)) {
+    resolveAutoByes(matches, state.matchOrder, state.format, state.grandFinalsPolicy);
+  }
+
+  let nextState: BracketState = {
+    ...state,
+    matches,
+    ...recomputeBracketSummaryFields(matches, state),
+  };
+
+  for (const entry of replayResults) {
+    nextState = advanceBracketMatch(nextState, entry.matchId, entry.winnerId);
+    if (entry.isForfeit) {
+      const updatedMatches = cloneMatches(nextState.matches);
+      const targetNode = updatedMatches[entry.matchId]!;
+      targetNode.isForfeit = true;
+      targetNode.forfeitSide = entry.forfeitSide;
+      targetNode.forfeitReason = entry.forfeitReason ?? null;
+      nextState = {
+        ...nextState,
+        matches: updatedMatches,
+      };
+    }
+  }
+
+  const replayedSet = new Set(replayResults.map((r) => r.matchId));
+  const cascadedResetMatchIds = previouslyCompletedIds.filter((id) => !replayedSet.has(id));
+  const resetNodeIds = allResetIds.filter((id) => !replayedSet.has(id));
+
+  return {
+    bracket: nextState,
+    cascadedResetMatchIds,
+    resetNodeIds,
+  };
+}
+
+/**
+ * Edits a Top Cut match result cleanly. If the winner changes and downstream matches are
+ * already completed, throws `BracketOperationError('CASCADE_RESET_REQUIRED', ...)` unless
+ * `options.confirmCascadeReset === true`.
+ */
+export function editBracketMatchResult(
+  state: BracketState,
+  matchId: string,
+  winnerId: string,
+  options: EditBracketMatchResultOptions = {},
+): EditBracketMatchResultOutput {
+  const node = state.matches[matchId];
+  if (!node) {
+    throw new BracketOperationError('MATCH_NOT_FOUND', `Match "${matchId}" not found in bracket.`);
+  }
+  if (!node.p1Id || !node.p2Id) {
+    throw new BracketOperationError(
+      'MATCH_NOT_READY',
+      `Match "${matchId}" does not have both participants assigned.`,
+    );
+  }
+  if (winnerId !== node.p1Id && winnerId !== node.p2Id) {
+    throw new BracketOperationError(
+      'INVALID_WINNER_ID',
+      `Winner "${winnerId}" is not a participant of match "${matchId}" (${node.p1Id} vs ${node.p2Id}).`,
+    );
+  }
+  if (node.status === 'PENDING' || node.status === 'SKIPPED') {
+    throw new BracketOperationError(
+      'MATCH_NOT_READY',
+      `Match "${matchId}" cannot be edited in status "${node.status}".`,
+    );
+  }
+
+  if (node.status === 'READY' || node.status === 'IN_PROGRESS') {
+    const advanced = advanceBracketMatch(state, matchId, winnerId);
+    const cleanedMatches = cloneMatches(advanced.matches);
+    const updatedNode = cleanedMatches[matchId]!;
+    delete updatedNode.isForfeit;
+    delete updatedNode.forfeitSide;
+    delete updatedNode.forfeitReason;
+    return {
+      bracket: {
+        ...advanced,
+        matches: cleanedMatches,
+      },
+      cascadedResetMatchIds: [],
+      resetNodeIds: [],
+    };
+  }
+
+  // Already COMPLETED with same winner: preserve entire downstream tree and clear forfeit flags if present.
+  if (node.winnerId === winnerId) {
+    if (!node.isForfeit && node.forfeitSide === undefined && node.forfeitReason === undefined) {
+      return { bracket: state, cascadedResetMatchIds: [], resetNodeIds: [] };
+    }
+    const cleanedMatches = cloneMatches(state.matches);
+    const updatedNode = cleanedMatches[matchId]!;
+    delete updatedNode.isForfeit;
+    delete updatedNode.forfeitSide;
+    delete updatedNode.forfeitReason;
+    return {
+      bracket: {
+        ...state,
+        matches: cleanedMatches,
+      },
+      cascadedResetMatchIds: [],
+      resetNodeIds: [],
+    };
+  }
+
+  // Winner changed (or replacing a double forfeit): check downstream completed matches
+  const downstreamIds = collectDownstreamBracketMatchIds(state, [matchId]);
+  const completedDownstreamIds = downstreamIds.filter(
+    (id) => state.matches[id]!.status === 'COMPLETED',
+  );
+
+  if (completedDownstreamIds.length > 0 && options.confirmCascadeReset !== true) {
+    throw new BracketOperationError(
+      'CASCADE_RESET_REQUIRED',
+      `Editing match "${matchId}" will reset ${completedDownstreamIds.length} completed downstream match(es): ${completedDownstreamIds.join(', ')}. Confirm cascade reset to proceed.`,
+      {
+        affectedMatchIds: completedDownstreamIds,
+        affectedCount: completedDownstreamIds.length,
+      },
+    );
+  }
+
+  const res = resetBracketNodesAndReplay(state, [matchId], [{ matchId, winnerId }]);
+  return {
+    bracket: res.bracket,
+    cascadedResetMatchIds: completedDownstreamIds,
+    resetNodeIds: downstreamIds,
+  };
+}
+
+/**
+ * Applies a walkover/forfeit (`P1`, `P2`, or `BOTH`) to a READY/IN_PROGRESS bracket match.
+ * Double-forfeit (`BOTH`) marks both players out and propagates BYEs downstream cleanly.
+ */
+export function forfeitBracketMatch(
+  state: BracketState,
+  matchId: string,
+  absentSide: ForfeitSide,
+  reason?: string | null,
+): BracketState {
+  const node = state.matches[matchId];
+  if (!node) {
+    throw new BracketOperationError('MATCH_NOT_FOUND', `Match "${matchId}" not found in bracket.`);
+  }
+  if (!node.p1Id || !node.p2Id) {
+    throw new BracketOperationError(
+      'MATCH_NOT_READY',
+      `Match "${matchId}" does not have both participants assigned.`,
+    );
+  }
+  if (node.status === 'COMPLETED') {
+    throw new BracketOperationError(
+      'MATCH_ALREADY_COMPLETED',
+      `Match "${matchId}" is already completed; edit its score instead.`,
+    );
+  }
+  if (node.status !== 'READY' && node.status !== 'IN_PROGRESS') {
+    throw new BracketOperationError(
+      'MATCH_NOT_READY',
+      `Match "${matchId}" cannot be forfeited in status "${node.status}".`,
+    );
+  }
+
+  if (absentSide === 'P1' || absentSide === 'P2') {
+    const winnerId = absentSide === 'P1' ? node.p2Id : node.p1Id;
+    const advanced = advanceBracketMatch(state, matchId, winnerId);
+    const matches = cloneMatches(advanced.matches);
+    const updated = matches[matchId]!;
+    updated.isForfeit = true;
+    updated.forfeitSide = absentSide;
+    updated.forfeitReason = reason ?? null;
+    return {
+      ...advanced,
+      matches,
+    };
+  }
+
+  // Double forfeit ('BOTH'): no winner, propagate BYEs cleanly so downstream opponents advance
+  const matches = cloneMatches(state.matches);
+  const updated = matches[matchId]!;
+  updated.status = 'COMPLETED';
+  updated.winnerId = null;
+  updated.loserId = null;
+  updated.isForfeit = true;
+  updated.forfeitSide = 'BOTH';
+  updated.forfeitReason = reason ?? null;
+
+  if (updated.winnerNextMatchId && updated.winnerNextSlot) {
+    markSlotBye(matches[updated.winnerNextMatchId]!, updated.winnerNextSlot);
+  }
+  if (updated.loserNextMatchId && updated.loserNextSlot) {
+    markSlotBye(matches[updated.loserNextMatchId]!, updated.loserNextSlot);
+  }
+  if (matchId === 'GF1' && matches['GF_RESET']) {
+    matches['GF_RESET']!.status = 'SKIPPED';
+  }
+
+  resolveAutoByes(matches, state.matchOrder, state.format, state.grandFinalsPolicy);
+
+  return {
+    ...state,
+    matches,
+    ...recomputeBracketSummaryFields(matches, state),
+  };
+}
+
+/**
+ * Pure deterministic bracket slot swapper for manual Top Cut pairing adjustments.
+ * - Validates `from`/`to` distinct and non-dependent.
+ * - Prevents self-pairing (`p1Id === p2Id`).
+ * - Guards completed direct/downstream matches behind `CASCADE_RESET_REQUIRED` unless `confirmCascadeReset: true`.
+ * - Swaps player IDs, seeds, and BYE markers cleanly while enforcing tier-accurate Resurrection Armor
+ *   (`UPPER` -> `ACTIVE`, `LOWER` -> `CONSUMED`, `SINGLE_ELIM` -> `NONE`).
+ * - Cascade-resets affected downstream nodes and resolves auto-byes.
+ */
+export function swapBracketSlots(
+  bracket: BracketState,
+  from: BracketSlotRef,
+  to: BracketSlotRef,
+  options: SwapBracketSlotsOptions = {},
+): SwapBracketSlotsResult {
+  const fromNode = bracket.matches[from.matchId];
+  if (!fromNode) {
+    throw new BracketOperationError(
+      'MATCH_NOT_FOUND',
+      `Source match "${from.matchId}" not found in bracket.`,
+    );
+  }
+  const toNode = bracket.matches[to.matchId];
+  if (!toNode) {
+    throw new BracketOperationError(
+      'MATCH_NOT_FOUND',
+      `Target match "${to.matchId}" not found in bracket.`,
+    );
+  }
+  if (from.matchId === to.matchId && from.side === to.side) {
+    throw new BracketOperationError(
+      'IDENTICAL_SWAP_SLOTS',
+      'Cannot swap a bracket slot with itself.',
+    );
+  }
+
+  if (from.matchId !== to.matchId) {
+    const downFrom = collectDownstreamBracketMatchIds(bracket, [from.matchId]);
+    const downTo = collectDownstreamBracketMatchIds(bracket, [to.matchId]);
+    if (downFrom.includes(to.matchId) || downTo.includes(from.matchId)) {
+      throw new BracketOperationError(
+        'CROSS_DEPENDENCY_SWAP_NOT_ALLOWED',
+        `Cannot swap slots between "${from.matchId}" and "${to.matchId}" because one match feeds downstream into the other.`,
+      );
+    }
+  }
+
+  const fromPlayerId = from.side === 'P1' ? fromNode.p1Id : fromNode.p2Id;
+  const fromBye = from.side === 'P1' ? fromNode.p1Bye === true : fromNode.p2Bye === true;
+  const toPlayerId = to.side === 'P1' ? toNode.p1Id : toNode.p2Id;
+  const toBye = to.side === 'P1' ? toNode.p1Bye === true : toNode.p2Bye === true;
+
+  if (!fromPlayerId && !fromBye && !toPlayerId && !toBye) {
+    throw new BracketOperationError(
+      'EMPTY_SWAP_SLOTS',
+      'Both selected bracket slots are currently empty.',
+    );
+  }
+  if (fromBye && toBye) {
+    throw new BracketOperationError(
+      'NOOP_SWAP_SLOTS',
+      'Both selected bracket slots are BYE slots.',
+    );
+  }
+
+  // Validate post-swap pairings do not produce a self-match (p1Id === p2Id)
+  if (from.matchId !== to.matchId) {
+    const nextFromP1 = from.side === 'P1' ? toPlayerId : fromNode.p1Id;
+    const nextFromP2 = from.side === 'P2' ? toPlayerId : fromNode.p2Id;
+    const nextToP1 = to.side === 'P1' ? fromPlayerId : toNode.p1Id;
+    const nextToP2 = to.side === 'P2' ? fromPlayerId : toNode.p2Id;
+    if (
+      (nextFromP1 !== null && nextFromP1 === nextFromP2) ||
+      (nextToP1 !== null && nextToP1 === nextToP2)
+    ) {
+      throw new BracketOperationError(
+        'SELF_PAIRING_NOT_ALLOWED',
+        'Swapping these slots would pair a player against themselves.',
+      );
+    }
+  }
+
+  const directIds = from.matchId === to.matchId ? [from.matchId] : [from.matchId, to.matchId];
+  const downstreamIds = collectDownstreamBracketMatchIds(bracket, directIds);
+  const directSet = new Set(directIds);
+  const downstreamSet = new Set(downstreamIds);
+  const allAffectedIds = bracket.matchOrder.filter(
+    (id) => directSet.has(id) || downstreamSet.has(id),
+  );
+
+  const completedAffectedIds = allAffectedIds.filter(
+    (id) => bracket.matches[id]!.status === 'COMPLETED',
+  );
+
+  if (completedAffectedIds.length > 0 && options.confirmCascadeReset !== true) {
+    throw new BracketOperationError(
+      'CASCADE_RESET_REQUIRED',
+      `Swapping slots between "${from.matchId}" and "${to.matchId}" will reset ${completedAffectedIds.length} completed match(es): ${completedAffectedIds.join(', ')}. Confirm cascade reset to proceed.`,
+      {
+        affectedMatchIds: completedAffectedIds,
+        affectedCount: completedAffectedIds.length,
+      },
+    );
+  }
+
+  const matches = cloneMatches(bracket.matches);
+  const nextFrom = matches[from.matchId]!;
+  const nextTo = matches[to.matchId]!;
+
+  const applySlotValue = (
+    targetNode: BracketMatchNode,
+    side: 'P1' | 'P2',
+    playerId: string | null,
+    isBye: boolean,
+  ) => {
+    const slotKey: 'p1' | 'p2' = side === 'P1' ? 'p1' : 'p2';
+    const tierShield = resolveTierShieldForSlot(bracket, targetNode, slotKey);
+    if (side === 'P1') {
+      targetNode.p1Id = playerId;
+      if (isBye) {
+        targetNode.p1Bye = true;
+      } else {
+        delete targetNode.p1Bye;
+      }
+      targetNode.p1ShieldState = tierShield;
+    } else {
+      targetNode.p2Id = playerId;
+      if (isBye) {
+        targetNode.p2Bye = true;
+      } else {
+        delete targetNode.p2Bye;
+      }
+      targetNode.p2ShieldState = tierShield;
+    }
+  };
+
+  applySlotValue(nextFrom, from.side, toPlayerId, toBye);
+  applySlotValue(nextTo, to.side, fromPlayerId, fromBye);
+
+  // Clear direct node results & reset status
+  for (const id of directIds) {
+    const node = matches[id]!;
+    clearMatchResultFields(node);
+    node.status = node.p1Id !== null && node.p2Id !== null ? 'READY' : 'PENDING';
+  }
+
+  // Cascade-reset all downstream nodes whose inputs depend on swapped matches
+  resetDownstreamNodesInPlace(matches, bracket, new Set(allAffectedIds), downstreamIds);
+
+  // Propagate any R1/swapped BYEs cleanly
+  if ((bracket.r1Byes ?? 0) > 0 || hasAnyByeFlag(matches)) {
+    resolveAutoByes(matches, bracket.matchOrder, bracket.format, bracket.grandFinalsPolicy);
+  }
+
+  // Keep seededPlayerIds aligned when swapping two populated SEED slots
+  const seededPlayerIds = [...bracket.seededPlayerIds];
+  const fromSource = from.side === 'P1' ? fromNode.p1Source : fromNode.p2Source;
+  const toSource = to.side === 'P1' ? toNode.p1Source : toNode.p2Source;
+  if (
+    fromSource.type === 'SEED' &&
+    toSource.type === 'SEED' &&
+    fromPlayerId !== null &&
+    toPlayerId !== null &&
+    fromSource.seed <= seededPlayerIds.length &&
+    toSource.seed <= seededPlayerIds.length
+  ) {
+    const aIdx = fromSource.seed - 1;
+    const bIdx = toSource.seed - 1;
+    const tmp = seededPlayerIds[aIdx]!;
+    seededPlayerIds[aIdx] = seededPlayerIds[bIdx]!;
+    seededPlayerIds[bIdx] = tmp;
+  }
+
+  const nextBracket: BracketState = {
+    ...bracket,
+    seededPlayerIds,
+    matches,
+    ...recomputeBracketSummaryFields(matches, bracket),
+  };
+
+  return {
+    bracket: nextBracket,
+    cascadedResetMatchIds: completedAffectedIds,
+    resetNodeIds: allAffectedIds,
+  };
 }

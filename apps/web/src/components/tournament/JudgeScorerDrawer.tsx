@@ -5,9 +5,12 @@ import {
   CheckCircle,
   CloudSlash,
   Lock,
+  PencilSimple,
+  Prohibit,
   ShieldWarning,
   Sun,
   Warning,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import type { BracketMatchNode, StadiumUnit } from '@beyblade-x/domain';
@@ -20,7 +23,14 @@ import type {
   MatchSide,
   OutboxCommand,
 } from '@beyblade-x-arena/sync-protocol';
-import type { EnrichedMatchState, VisibleDeckRegistration } from '../../lib/types.ts';
+import { extractCascadeResetDetails, extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
+import type {
+  CascadeResetDetails,
+  EnrichedMatchState,
+  ForfeitSide,
+  VisibleDeckRegistration,
+} from '../../lib/types.ts';
 import {
   BEY_TYPE_LABELS,
   LINE_LABELS,
@@ -29,6 +39,7 @@ import {
 } from '../../lib/partsHelpers.ts';
 import { ShieldBadge } from '../ShieldBadge.tsx';
 import { requestScreenWakeLock } from '../../lib/venueFeedback.ts';
+import { WoBadge } from './MatchOpsModals.tsx';
 
 interface JudgeScorerDrawerProps {
   match: BracketMatchNode | null;
@@ -41,8 +52,23 @@ interface JudgeScorerDrawerProps {
   serverMatchLedger?: EnrichedMatchState;
   targetPoints?: number;
   offlineSimulated: boolean;
+  canDirectEditScore?: boolean;
   onClose: () => void;
   onDispatchCommand: (matchId: string, payload: MatchCommandPayload) => Promise<void>;
+  onForfeitMatch?: (
+    matchId: string,
+    body: { absentSide: ForfeitSide; dropAbsentPlayer: boolean; reason?: string },
+  ) => Promise<void>;
+  onEditMatchScore?: (
+    matchId: string,
+    body: {
+      winnerId: string;
+      p1Score: number;
+      p2Score: number;
+      reason?: string;
+      confirmCascadeReset?: boolean;
+    },
+  ) => Promise<void>;
 }
 
 const FINISH_BUTTONS: Array<{
@@ -88,14 +114,41 @@ export function JudgeScorerDrawer({
   serverMatchLedger,
   targetPoints,
   offlineSimulated,
+  canDirectEditScore = true,
   onClose,
   onDispatchCommand,
+  onForfeitMatch,
+  onEditMatchScore,
 }: JudgeScorerDrawerProps) {
+  const { t } = useI18n();
   const [p1Slot, setP1Slot] = useState<DeckSlotIndex>(0);
   const [p2Slot, setP2Slot] = useState<DeckSlotIndex>(0);
   const [busy, setBusy] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
+
+  // v9 Walkover / Forfeit controls
+  const [dropAbsentPlayer, setDropAbsentPlayer] = useState(true);
+  const [forfeitReason, setForfeitReason] = useState('');
+  const [forfeitBusySide, setForfeitBusySide] = useState<ForfeitSide | null>(null);
+
+  // v9 Inline Edit Score for completed Top Cut match
+  const [editOpen, setEditOpen] = useState(false);
+  const [editScoreP1, setEditScoreP1] = useState(0);
+  const [editScoreP2, setEditScoreP2] = useState(0);
+  const [editReason, setEditReason] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editCascade, setEditCascade] = useState<CascadeResetDetails | null>(null);
+
+  useEffect(() => {
+    setDropAbsentPlayer(true);
+    setForfeitReason('');
+    setForfeitBusySide(null);
+    setEditOpen(false);
+    setEditReason('');
+    setEditCascade(null);
+    setDispatchError(null);
+  }, [match?.matchId]);
 
   useEffect(() => {
     if (!match) {
@@ -161,6 +214,11 @@ export function JudgeScorerDrawer({
     match?.status === 'COMPLETED' ||
     serverMatchLedger?.confirmed === true;
 
+  const nodeForfeit = extractForfeitMeta(match);
+  const ledgerForfeit = extractForfeitMeta(serverMatchLedger);
+  const isForfeit = Boolean(nodeForfeit.isForfeit || ledgerForfeit.isForfeit);
+  const forfeitReasonText = nodeForfeit.forfeitReason ?? ledgerForfeit.forfeitReason ?? null;
+
   const canConfirm =
     !isConfirmed &&
     (scoreP1 >= targetScore || scoreP2 >= targetScore) &&
@@ -196,6 +254,64 @@ export function JudgeScorerDrawer({
       setDispatchError(err instanceof Error ? err.message : '記分同步失敗，請確認裁判權限');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleForfeitAction = async (absentSide: ForfeitSide) => {
+    if (!onForfeitMatch) return;
+    setForfeitBusySide(absentSide);
+    setDispatchError(null);
+    try {
+      await onForfeitMatch(match.matchId, {
+        absentSide,
+        dropAbsentPlayer,
+        reason: forfeitReason.trim() || undefined,
+      });
+      setForfeitReason('');
+    } catch (err) {
+      setDispatchError(err instanceof Error ? err.message : t('ops.forfeitErr'));
+    } finally {
+      setForfeitBusySide(null);
+    }
+  };
+
+  const handleOpenEditScore = () => {
+    setEditScoreP1(scoreP1);
+    setEditScoreP2(scoreP2);
+    setEditReason('');
+    setEditCascade(null);
+    setDispatchError(null);
+    setEditOpen(true);
+  };
+
+  const handleSaveEditedScore = async (confirmCascadeReset: boolean) => {
+    if (!onEditMatchScore) return;
+    if (editScoreP1 === editScoreP2) {
+      setDispatchError(t('ops.editScoreTieErr'));
+      return;
+    }
+    setEditBusy(true);
+    setDispatchError(null);
+    try {
+      const winnerId = editScoreP1 > editScoreP2 ? p1Id : p2Id;
+      await onEditMatchScore(match.matchId, {
+        winnerId,
+        p1Score: editScoreP1,
+        p2Score: editScoreP2,
+        reason: editReason.trim() || undefined,
+        confirmCascadeReset: confirmCascadeReset || undefined,
+      });
+      setEditOpen(false);
+      setEditCascade(null);
+    } catch (err) {
+      const cascade = extractCascadeResetDetails(err);
+      if (cascade && !confirmCascadeReset) {
+        setEditCascade(cascade);
+        return;
+      }
+      setDispatchError(err instanceof Error ? err.message : t('ops.editScoreErr'));
+    } finally {
+      setEditBusy(false);
     }
   };
 
@@ -291,6 +407,7 @@ export function JudgeScorerDrawer({
                   {stadium.name}
                 </span>
               )}
+              {isForfeit && <WoBadge title={forfeitReasonText ?? undefined} />}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-mono-num text-[#8B97A8]">
               <span>VER v{effectiveVersion}</span>
@@ -503,10 +620,203 @@ export function JudgeScorerDrawer({
                     : `達 ${targetScore} 分後解鎖「確認賽果」`}
                 </span>
               </button>
+
+              {/* v9 1-Tap Walkover / Forfeit (W.O.) Section */}
+              {onForfeitMatch && (
+                <div className="rounded-2xl border border-[#FF3B5C]/30 bg-[#140B10] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF8CA0]">
+                      <Prohibit size={14} weight="bold" />
+                      <span>{t('ops.forfeitSectionTitle')}</span>
+                    </span>
+                    <span className="font-mono-num text-[10px] text-[#8B97A8]">FIDE W.O.</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                    <button
+                      type="button"
+                      disabled={busy || forfeitBusySide !== null}
+                      onClick={() => void handleForfeitAction('P1')}
+                      className="rounded-xl border border-[#FFB020]/45 bg-[#FFB020]/12 px-2.5 py-2 text-[11px] font-bold text-[#FFB020] transition hover:bg-[#FFB020]/22 disabled:opacity-45"
+                    >
+                      {forfeitBusySide === 'P1' ? '...' : t('ops.forfeitP1AbsentShort')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || forfeitBusySide !== null}
+                      onClick={() => void handleForfeitAction('P2')}
+                      className="rounded-xl border border-[#00D4FF]/45 bg-[#00D4FF]/12 px-2.5 py-2 text-[11px] font-bold text-[#00D4FF] transition hover:bg-[#00D4FF]/22 disabled:opacity-45"
+                    >
+                      {forfeitBusySide === 'P2' ? '...' : t('ops.forfeitP2AbsentShort')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || forfeitBusySide !== null}
+                      onClick={() => void handleForfeitAction('BOTH')}
+                      className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-2.5 py-2 text-[11px] font-bold text-[#FF8CA0] transition hover:bg-[#FF3B5C]/22 disabled:opacity-45"
+                    >
+                      {forfeitBusySide === 'BOTH' ? '...' : t('ops.forfeitBoth')}
+                    </button>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#CBD5E1]">
+                    <input
+                      type="checkbox"
+                      checked={dropAbsentPlayer}
+                      onChange={(e) => setDropAbsentPlayer(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#FF3B5C]"
+                    />
+                    <span>{t('ops.forfeitDropCheckbox')}</span>
+                  </label>
+
+                  <input
+                    value={forfeitReason}
+                    onChange={(e) => setForfeitReason(e.target.value)}
+                    placeholder={t('ops.forfeitReasonPlaceholder')}
+                    className="w-full rounded-lg border border-white/12 bg-[#05070B] px-2.5 py-1.5 text-[11px] text-white placeholder:text-[#6E7E94] focus:border-[#FF3B5C] focus:outline-none"
+                  />
+                </div>
+              )}
             </>
           ) : (
-            <div className="rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 px-4 py-3 text-center text-xs font-semibold text-[#10B981]">
-              本場比賽已鎖定結算 · 勝者：{match.winnerId ? playerNames.get(match.winnerId) ?? match.winnerId : '無'}
+            <div className="space-y-3">
+              <div className="rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 px-4 py-3 text-center text-xs font-semibold text-[#10B981] space-y-2">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span>
+                    本場比賽已鎖定結算 · 勝者：
+                    {match.winnerId ? (playerNames.get(match.winnerId) ?? match.winnerId) : '無'}
+                  </span>
+                  {isForfeit && <WoBadge title={forfeitReasonText ?? undefined} />}
+                </div>
+                {forfeitReasonText && (
+                  <div className="text-[11px] font-normal text-[#A6B4C8]">{forfeitReasonText}</div>
+                )}
+                {canDirectEditScore && onEditMatchScore && !editOpen && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={handleOpenEditScore}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/50 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#00D4FF] transition hover:bg-[#00D4FF]/15"
+                    >
+                      <PencilSimple size={13} weight="bold" />
+                      <span>{t('ops.editScoreBtn')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {editOpen && onEditMatchScore && (
+                <div className="rounded-2xl border border-[#00D4FF]/40 bg-[#090F18] p-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 font-extrabold text-[#00D4FF]">
+                      <PencilSimple size={14} weight="bold" />
+                      <span>{t('ops.editScoreTitle')}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditOpen(false);
+                        setEditCascade(null);
+                      }}
+                      className="text-[11px] text-[#8B97A8] hover:text-white"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="block truncate text-[11px] font-semibold text-[#F4F7FA]">
+                        {p1Name}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={editScoreP1}
+                        onChange={(e) => {
+                          setEditCascade(null);
+                          setEditScoreP1(Math.max(0, Math.min(20, Number(e.target.value) || 0)));
+                        }}
+                        className="font-mono-num w-full rounded-lg border border-white/14 bg-[#05070B] px-2.5 py-1.5 text-center text-base font-extrabold text-[#00D4FF]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block truncate text-[11px] font-semibold text-[#F4F7FA]">
+                        {p2Name}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={editScoreP2}
+                        onChange={(e) => {
+                          setEditCascade(null);
+                          setEditScoreP2(Math.max(0, Math.min(20, Number(e.target.value) || 0)));
+                        }}
+                        className="font-mono-num w-full rounded-lg border border-white/14 bg-[#05070B] px-2.5 py-1.5 text-center text-base font-extrabold text-[#FFB020]"
+                      />
+                    </div>
+                  </div>
+
+                  <input
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder={t('ops.editScoreReasonPlaceholder')}
+                    className="w-full rounded-lg border border-white/12 bg-[#05070B] px-2.5 py-1.5 text-[11px] text-white placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
+                  />
+
+                  {editCascade && (
+                    <div className="rounded-xl border border-[#FFB020]/55 bg-[#FFB020]/12 p-3 space-y-1.5">
+                      <div className="flex items-center gap-1.5 font-extrabold text-[#FFB020]">
+                        <Warning size={15} weight="fill" />
+                        <span>{t('ops.cascadeTitle')}</span>
+                      </div>
+                      <p className="text-[11px] text-[#FDE68A]">
+                        {t('ops.cascadeDesc', { count: editCascade.affectedCount })}
+                      </p>
+                      {editCascade.affectedMatchIds.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {editCascade.affectedMatchIds.map((id) => (
+                            <span
+                              key={id}
+                              className="rounded bg-[#05070B] px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-[#FFB020]"
+                            >
+                              {id}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={editBusy}
+                      onClick={() => void handleSaveEditedScore(Boolean(editCascade))}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold transition disabled:opacity-45 ${
+                        editCascade
+                          ? 'bg-[#FFB020] text-[#05070B] hover:bg-[#FFC24D]'
+                          : 'bg-[#00D4FF] text-[#05070B] hover:bg-[#3CE0FF]'
+                      }`}
+                    >
+                      {editCascade ? (
+                        <WarningCircle size={14} weight="fill" />
+                      ) : (
+                        <CheckCircle size={14} weight="fill" />
+                      )}
+                      <span>
+                        {editBusy
+                          ? t('ops.editScoreSaving')
+                          : editCascade
+                            ? t('ops.cascadeConfirmBtn', { count: editCascade.affectedCount })
+                            : t('ops.editScoreSubmit')}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

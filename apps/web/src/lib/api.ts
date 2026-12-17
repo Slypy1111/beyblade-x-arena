@@ -28,18 +28,27 @@ import type {
 import type {
   ApplyOrganizerRequest,
   ApplyOrganizerResponse,
+  AuthLinkClaimResponse,
+  AuthLinkCodeResponse,
   AuthUserDto,
+  BracketSlotRef,
+  CascadeResetDetails,
   ClubSummaryLite,
   CommandSubmitExtendedAck,
   CommunityLeaderboardResponse,
   CommunityLeaderboardSubmission,
+  ConfirmRollbackDetails,
   CreateTournamentPayload,
   DiscussionPost,
+  EditMatchScoreResponse,
   EnrichedMatchState,
   EnrichedRoundRobinStandingRow,
   EnrichedSwissStandingRow,
   EnrichedTimedRankedStandingRow,
   EventSquareResponse,
+  ForfeitMatchResponse,
+  ForfeitMetadata,
+  ForfeitSide,
   GlobeTournamentsResponse,
   HealthResponse,
   HiddenEventRef,
@@ -51,6 +60,8 @@ import type {
   MyTournamentsHubResponse,
   PlayerMatchHistoryResponse,
   PublicBladerProfile,
+  RollbackSwissRoundResponse,
+  RollbackTopCutResponse,
   SavedLoadout,
   SparringBeacon,
   StoreDistrictFacet,
@@ -59,6 +70,7 @@ import type {
   StoreRegionCode,
   StoreType,
   StoreVerificationTier,
+  SwapBracketSlotsResponse,
   SwissRoundRecord,
   TimedRankedActiveMatch,
   TimedRankedQueueEntry,
@@ -80,15 +92,69 @@ import {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly errorCode: string;
+  readonly details?: Record<string, unknown>;
   readonly body: unknown;
 
-  constructor(status: number, message: string, code = 'API_ERROR', body?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    code = 'API_ERROR',
+    body?: unknown,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.errorCode = code;
+    this.details = details;
     this.body = body;
   }
+}
+
+export function extractCascadeResetDetails(err: unknown): CascadeResetDetails | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.status !== 409 || err.errorCode !== 'CASCADE_RESET_REQUIRED') return null;
+  const raw = err.details ?? {};
+  const affectedMatchIds = Array.isArray(raw.affectedMatchIds)
+    ? raw.affectedMatchIds.map((id) => String(id))
+    : [];
+  const affectedCount =
+    typeof raw.affectedCount === 'number' && Number.isFinite(raw.affectedCount)
+      ? raw.affectedCount
+      : affectedMatchIds.length;
+  return { affectedMatchIds, affectedCount };
+}
+
+export function extractConfirmRollbackDetails(err: unknown): ConfirmRollbackDetails | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.status !== 409 || err.errorCode !== 'CONFIRM_ROLLBACK_REQUIRED') return null;
+  const raw = err.details ?? {};
+  return {
+    currentRound: typeof raw.currentRound === 'number' ? raw.currentRound : undefined,
+    targetRound: typeof raw.targetRound === 'number' ? raw.targetRound : undefined,
+    discardedResultCount:
+      typeof raw.discardedResultCount === 'number' ? raw.discardedResultCount : undefined,
+    discardedTopCutMatches:
+      typeof raw.discardedTopCutMatches === 'number' ? raw.discardedTopCutMatches : undefined,
+  };
+}
+
+export function extractForfeitMeta(source: unknown): ForfeitMetadata {
+  if (!source || typeof source !== 'object') return {};
+  const obj = source as Record<string, unknown>;
+  const isForfeit = obj.isForfeit === true;
+  const sideRaw = obj.forfeitSide;
+  const forfeitSide: ForfeitSide | undefined =
+    sideRaw === 'P1' || sideRaw === 'P2' || sideRaw === 'BOTH' ? sideRaw : undefined;
+  const forfeitReason =
+    typeof obj.forfeitReason === 'string'
+      ? obj.forfeitReason
+      : obj.forfeitReason === null
+        ? null
+        : undefined;
+  return { isForfeit, forfeitSide, forfeitReason };
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -119,15 +185,23 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    const parsedObj =
+      typeof parsed === 'object' && parsed !== null
+        ? (parsed as Record<string, unknown>)
+        : null;
     const code =
-      typeof parsed === 'object' && parsed !== null && 'error' in parsed
-        ? String((parsed as { error: unknown }).error)
+      parsedObj && 'error' in parsedObj
+        ? String(parsedObj.error)
         : `HTTP_${res.status}`;
     const msg =
-      typeof parsed === 'object' && parsed !== null && 'message' in parsed
-        ? String((parsed as { message: unknown }).message)
+      parsedObj && 'message' in parsedObj
+        ? String(parsedObj.message)
         : code;
-    throw new ApiError(res.status, msg, code, parsed);
+    const details =
+      parsedObj && typeof parsedObj.details === 'object' && parsedObj.details !== null
+        ? (parsedObj.details as Record<string, unknown>)
+        : undefined;
+    throw new ApiError(res.status, msg, code, parsed, details);
   }
 
   return parsed as T;
@@ -259,6 +333,24 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({}),
     });
+  },
+
+  createAuthLinkCode(): Promise<AuthLinkCodeResponse> {
+    return requestJson<AuthLinkCodeResponse>('/api/auth/link/code', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async claimAuthLinkCode(body: { code: string }): Promise<AuthLinkClaimResponse> {
+    const res = await requestJson<AuthLinkClaimResponse>('/api/auth/link/claim', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (isNativeCapacitor() && res.sessionToken) {
+      setNativeBearerToken(res.sessionToken);
+    }
+    return res;
   },
 
   getPublicProfile(handle: string): Promise<PublicBladerProfile> {
@@ -1155,5 +1247,91 @@ export const api = {
     clubs: ClubSummaryLite[];
   }> {
     return requestJson('/api/clubs');
+  },
+
+  // --- v9 Reversible Tournament Ops (Forfeit, Edit Score, Rollback, Swap Bracket Slots) ---
+
+  forfeitMatch(
+    tournamentId: string,
+    matchId: string,
+    body: {
+      absentSide: ForfeitSide;
+      dropAbsentPlayer?: boolean;
+      reason?: string;
+      judgeId?: string;
+    },
+  ): Promise<ForfeitMatchResponse> {
+    return requestJson<ForfeitMatchResponse>(
+      `/api/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/forfeit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    );
+  },
+
+  editMatchScore(
+    tournamentId: string,
+    matchId: string,
+    body: {
+      winnerId: string;
+      p1Score: number;
+      p2Score: number;
+      reason?: string;
+      confirmCascadeReset?: boolean;
+      judgeId?: string;
+    },
+  ): Promise<EditMatchScoreResponse> {
+    return requestJson<EditMatchScoreResponse>(
+      `/api/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/score`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      },
+    );
+  },
+
+  rollbackSwissRound(
+    tournamentId: string,
+    body: { confirm?: boolean; reason?: string } = {},
+  ): Promise<RollbackSwissRoundResponse> {
+    return requestJson<RollbackSwissRoundResponse>(
+      `/api/tournaments/${encodeURIComponent(tournamentId)}/swiss/rollback-round`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    );
+  },
+
+  rollbackTopCutToSwiss(
+    tournamentId: string,
+    body: { confirm?: boolean; reason?: string } = {},
+  ): Promise<RollbackTopCutResponse> {
+    return requestJson<RollbackTopCutResponse>(
+      `/api/tournaments/${encodeURIComponent(tournamentId)}/topcut/rollback-to-swiss`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    );
+  },
+
+  swapBracketSlots(
+    tournamentId: string,
+    body: {
+      from: BracketSlotRef;
+      to: BracketSlotRef;
+      confirmCascadeReset?: boolean;
+      reason?: string;
+    },
+  ): Promise<SwapBracketSlotsResponse> {
+    return requestJson<SwapBracketSlotsResponse>(
+      `/api/tournaments/${encodeURIComponent(tournamentId)}/bracket/swap-slots`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    );
   },
 };

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowsOutSimple, Minus, Plus } from '@phosphor-icons/react';
+import { ArrowsLeftRight, ArrowsOutSimple, Minus, Plus, X } from '@phosphor-icons/react';
 import type { BracketMatchNode, BracketState, StadiumUnit } from '@beyblade-x/domain';
 import type { MatchProjection } from '@beyblade-x-arena/sync-protocol';
-import type { EnrichedMatchState } from '../../lib/types.ts';
+import { extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
+import type { BracketSlotRef, EnrichedMatchState } from '../../lib/types.ts';
 
 interface BracketSvgDagProps {
   bracket: BracketState;
@@ -13,6 +15,10 @@ interface BracketSvgDagProps {
   projectionsByMatchId: ReadonlyMap<string, MatchProjection>;
   highlightedMatchIds: ReadonlySet<string>;
   selectedPlayerId: string | null;
+  editPairingsMode?: boolean;
+  selectedSwapSlot?: BracketSlotRef | null;
+  onSelectSwapSlot?: (slot: BracketSlotRef | null) => void;
+  onSwapSlots?: (from: BracketSlotRef, to: BracketSlotRef) => void;
   onOpenMatch: (node: BracketMatchNode) => void;
 }
 
@@ -101,12 +107,32 @@ export function BracketSvgDag({
   projectionsByMatchId,
   highlightedMatchIds,
   selectedPlayerId,
+  editPairingsMode = false,
+  selectedSwapSlot = null,
+  onSelectSwapSlot,
+  onSwapSlots,
   onOpenMatch,
 }: BracketSvgDagProps) {
+  const { t } = useI18n();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [transform, setTransform] = useState({ x: 16, y: 16, scale: 0.72 });
   const transformRef = useRef(transform);
   transformRef.current = transform;
+
+  // v9 Drag-and-Drop player slot state
+  const [slotDrag, setSlotDrag] = useState<{
+    pointerId: number;
+    from: BracketSlotRef;
+    label: string;
+    startClientX: number;
+    startClientY: number;
+    worldX: number;
+    worldY: number;
+    isDragging: boolean;
+    hoverTarget: BracketSlotRef | null;
+  } | null>(null);
+  const slotDragRef = useRef(slotDrag);
+  slotDragRef.current = slotDrag;
 
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchRef = useRef<{
@@ -543,6 +569,121 @@ export function BracketSvgDag({
       ? '下位淘汰與準決賽區（單敗決戰）'
       : '下位單敗淘汰區（再敗即止步）';
 
+  const getSlotDisplayName = useCallback(
+    (slot: BracketSlotRef): string => {
+      const node = bracket.matches[slot.matchId];
+      if (!node) return `${slot.matchId} ${slot.side}`;
+      const pid = slot.side === 'P1' ? node.p1Id : node.p2Id;
+      if (pid) return playerNames.get(pid) ?? pid;
+      const src = slot.side === 'P1' ? node.p1Source : node.p2Source;
+      const isBye = slot.side === 'P1' ? node.p1Bye : node.p2Bye;
+      return `${formatSeedPlaceholder(src, isBye)} (${slot.matchId})`;
+    },
+    [bracket.matches, playerNames],
+  );
+
+  const clientToWorld = useCallback((clientX: number, clientY: number) => {
+    const el = viewportRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    const cur = transformRef.current;
+    return {
+      x: (clientX - rect.left - cur.x) / cur.scale,
+      y: (clientY - rect.top - cur.y) / cur.scale,
+    };
+  }, []);
+
+  const hitTestSlot = useCallback(
+    (worldX: number, worldY: number): BracketSlotRef | null => {
+      for (const { node, x, y } of layout.positioned.values()) {
+        if (node.status === 'SKIPPED') continue;
+        if (worldX < x || worldX > x + NODE_W) continue;
+        if (worldY >= y + 26 && worldY < y + 58) {
+          return { matchId: node.matchId, side: 'P1' };
+        }
+        if (worldY >= y + 58 && worldY <= y + NODE_H) {
+          return { matchId: node.matchId, side: 'P2' };
+        }
+      }
+      return null;
+    },
+    [layout.positioned],
+  );
+
+  useEffect(() => {
+    if (!editPairingsMode) {
+      setSlotDrag(null);
+    }
+  }, [editPairingsMode]);
+
+  // Window pointer listeners for reliable SVG drag-and-drop & click-to-swap fallback
+  useEffect(() => {
+    if (!slotDrag) return;
+    const activePointerId = slotDrag.pointerId;
+
+    const handleMove = (e: PointerEvent) => {
+      if (e.pointerId !== activePointerId) return;
+      const cur = slotDragRef.current;
+      if (!cur) return;
+      const dist = Math.hypot(e.clientX - cur.startClientX, e.clientY - cur.startClientY);
+      const isDragging = cur.isDragging || dist > 6;
+      const world = clientToWorld(e.clientX, e.clientY);
+      const hit = isDragging ? hitTestSlot(world.x, world.y) : null;
+      const hoverTarget =
+        hit && !(hit.matchId === cur.from.matchId && hit.side === cur.from.side) ? hit : null;
+      setSlotDrag({
+        ...cur,
+        isDragging,
+        worldX: world.x,
+        worldY: world.y,
+        hoverTarget,
+      });
+    };
+
+    const handleUp = (e: PointerEvent) => {
+      if (e.pointerId !== activePointerId) return;
+      const cur = slotDragRef.current;
+      setSlotDrag(null);
+      if (!cur) return;
+
+      if (cur.isDragging) {
+        if (cur.hoverTarget) {
+          onSelectSwapSlot?.(null);
+          onSwapSlots?.(cur.from, cur.hoverTarget);
+        }
+        return;
+      }
+
+      // Click-slot-A -> click-slot-B fallback
+      if (!selectedSwapSlot) {
+        onSelectSwapSlot?.(cur.from);
+      } else if (
+        selectedSwapSlot.matchId === cur.from.matchId &&
+        selectedSwapSlot.side === cur.from.side
+      ) {
+        onSelectSwapSlot?.(null);
+      } else {
+        const from = selectedSwapSlot;
+        onSelectSwapSlot?.(null);
+        onSwapSlots?.(from, cur.from);
+      }
+    };
+
+    const handleCancel = (e: PointerEvent) => {
+      if (e.pointerId !== activePointerId) return;
+      setSlotDrag(null);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleCancel);
+    };
+  }, [Boolean(slotDrag), slotDrag?.pointerId, clientToWorld, hitTestSlot, onSelectSwapSlot, onSwapSlots, selectedSwapSlot]);
+
   return (
     <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#05070B]">
       {/* Dedicated non-overlapping Header Bar (Legend + Shield Guide + Zoom/Fit Controls) */}
@@ -619,6 +760,30 @@ export function BracketSvgDag({
           </button>
         </div>
       </div>
+
+      {/* v9 Edit Pairings Helper Banner */}
+      {editPairingsMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FFB020]/35 bg-[#FFB020]/12 px-4 py-2 text-xs">
+          <div className="flex items-center gap-2 font-bold text-[#FDE68A]">
+            <ArrowsLeftRight size={15} weight="bold" className="shrink-0 text-[#FFB020]" />
+            <span>
+              {selectedSwapSlot
+                ? t('ops.swapHintSelected', { name: getSlotDisplayName(selectedSwapSlot) })
+                : t('ops.swapHintDesktop')}
+            </span>
+          </div>
+          {selectedSwapSlot && (
+            <button
+              type="button"
+              onClick={() => onSelectSwapSlot?.(null)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/50 bg-[#05070B] px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020] hover:bg-[#FFB020]/20"
+            >
+              <X size={12} weight="bold" />
+              <span>{t('ops.swapClearBtn')}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* SVG Viewport */}
       <div
@@ -878,36 +1043,90 @@ export function BracketSvgDag({
               const serverState = matchStates[node.matchId];
               const p1Score = proj?.scoreP1 ?? serverState?.p1Score ?? 0;
               const p2Score = proj?.scoreP2 ?? serverState?.p2Score ?? 0;
+              const isForfeit = Boolean(
+                extractForfeitMeta(node).isForfeit || extractForfeitMeta(serverState).isForfeit,
+              );
 
               const localizedRound = localizeBracketRoundLabel(node);
               const shortTag = isThirdPlace ? '3RD' : node.matchId;
-              const headerTitle = `${shortTag} · ${truncateName(localizedRound, stadium ? 8 : 13)}`;
+              const headerTitle = `${shortTag} · ${truncateName(localizedRound, stadium || isForfeit ? 8 : 13)}`;
+
+              const isP1Selected =
+                editPairingsMode &&
+                selectedSwapSlot?.matchId === node.matchId &&
+                selectedSwapSlot.side === 'P1';
+              const isP2Selected =
+                editPairingsMode &&
+                selectedSwapSlot?.matchId === node.matchId &&
+                selectedSwapSlot.side === 'P2';
+              const isP1Hover =
+                editPairingsMode &&
+                Boolean(slotDrag?.isDragging) &&
+                slotDrag?.hoverTarget?.matchId === node.matchId &&
+                slotDrag.hoverTarget.side === 'P1';
+              const isP2Hover =
+                editPairingsMode &&
+                Boolean(slotDrag?.isDragging) &&
+                slotDrag?.hoverTarget?.matchId === node.matchId &&
+                slotDrag.hoverTarget.side === 'P2';
+              const isP1DragSource =
+                Boolean(slotDrag?.isDragging) &&
+                slotDrag?.from.matchId === node.matchId &&
+                slotDrag.from.side === 'P1';
+              const isP2DragSource =
+                Boolean(slotDrag?.isDragging) &&
+                slotDrag?.from.matchId === node.matchId &&
+                slotDrag.from.side === 'P2';
 
               const borderStroke = isHighlighted
                 ? '#00D4FF'
-                : isThirdPlace
-                  ? '#D97706'
-                  : node.isConditionalReset
-                    ? '#FFB020'
-                    : stadium
+                : editPairingsMode && (isP1Selected || isP2Selected || isP1Hover || isP2Hover)
+                  ? '#FFB020'
+                  : isThirdPlace
+                    ? '#D97706'
+                    : node.isConditionalReset
                       ? '#FFB020'
-                      : node.status === 'COMPLETED'
-                        ? 'rgba(16,185,129,0.55)'
-                        : 'rgba(255,255,255,0.14)';
+                      : stadium
+                        ? '#FFB020'
+                        : node.status === 'COMPLETED'
+                          ? 'rgba(16,185,129,0.55)'
+                          : 'rgba(255,255,255,0.14)';
 
               const cardFill = isThirdPlace ? '#191410' : '#11161F';
               const headerFill = isThirdPlace
                 ? 'rgba(217,119,6,0.16)'
                 : 'rgba(255,255,255,0.035)';
 
+              const startSlotInteraction = (
+                e: React.PointerEvent<SVGGElement>,
+                side: 'P1' | 'P2',
+                label: string,
+              ) => {
+                if (!editPairingsMode || isSkipped) return;
+                e.stopPropagation();
+                const world = clientToWorld(e.clientX, e.clientY);
+                setSlotDrag({
+                  pointerId: e.pointerId,
+                  from: { matchId: node.matchId, side },
+                  label,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  worldX: world.x,
+                  worldY: world.y,
+                  isDragging: false,
+                  hoverTarget: null,
+                });
+              };
+
               return (
                 <g
                   key={node.matchId}
                   transform={`translate(${x}, ${y})`}
                   opacity={dimmed ? 0.3 : isSkipped ? 0.45 : 1}
-                  className="cursor-pointer"
+                  className={editPairingsMode ? 'cursor-default' : 'cursor-pointer'}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (editPairingsMode) return;
                     if (!dragRef.current.moved && node.p1Id && node.p2Id && !isSkipped) {
                       onOpenMatch(node);
                     }
@@ -940,7 +1159,30 @@ export function BracketSvgDag({
                   >
                     {headerTitle}
                   </text>
-                  {stadium && (
+                  {isForfeit && (
+                    <g transform={`translate(${NODE_W - 42}, 4)`}>
+                      <rect
+                        width="35"
+                        height="16"
+                        rx="8"
+                        fill="rgba(255,59,92,0.22)"
+                        stroke="rgba(255,59,92,0.65)"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x="17.5"
+                        y="11.5"
+                        textAnchor="middle"
+                        fill="#FF8CA0"
+                        fontSize="9"
+                        fontWeight="800"
+                        fontFamily="JetBrains Mono, sans-serif"
+                      >
+                        W.O.
+                      </text>
+                    </g>
+                  )}
+                  {stadium && !isForfeit && (
                     <text
                       x={NODE_W - 8}
                       y="16"
@@ -956,52 +1198,150 @@ export function BracketSvgDag({
 
                   {/* P1 row */}
                   <line x1="8" y1="26" x2={NODE_W - 8} y2="26" stroke="rgba(255,255,255,0.07)" />
-                  <text
-                    x="10"
-                    y="47"
-                    fill={p1Win ? '#10B981' : node.p1Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
-                    fontSize="12"
-                    fontWeight={p1Win || node.p1Id === selectedPlayerId ? '700' : '500'}
+                  <g
+                    className={editPairingsMode && !isSkipped ? 'cursor-grab active:cursor-grabbing' : undefined}
+                    opacity={isP1DragSource ? 0.35 : 1}
+                    onPointerDown={(e) => startSlotInteraction(e, 'P1', p1Label)}
                   >
-                    {shieldIcon(node.p1ShieldState)} {p1Label}
-                  </text>
-                  <text
-                    x={NODE_W - 10}
-                    y="47"
-                    textAnchor="end"
-                    fill={p1Win ? '#10B981' : '#A6B4C8'}
-                    fontSize="12.5"
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, sans-serif"
-                  >
-                    {node.status === 'PENDING' || isSkipped ? '-' : p1Score}
-                  </text>
+                    {editPairingsMode && !isSkipped && (
+                      <rect
+                        x="4"
+                        y="28"
+                        width={NODE_W - 8}
+                        height="28"
+                        rx="7"
+                        fill={
+                          isP1Hover
+                            ? 'rgba(0,212,255,0.22)'
+                            : isP1Selected
+                              ? 'rgba(255,176,32,0.2)'
+                              : 'rgba(255,255,255,0.025)'
+                        }
+                        stroke={
+                          isP1Hover
+                            ? '#00D4FF'
+                            : isP1Selected
+                              ? '#FFB020'
+                              : 'rgba(255,176,32,0.32)'
+                        }
+                        strokeWidth={isP1Hover || isP1Selected ? 2 : 1}
+                        strokeDasharray={isP1Hover ? '4 2' : isP1Selected ? undefined : '3 3'}
+                      />
+                    )}
+                    <text
+                      x="10"
+                      y="47"
+                      fill={p1Win ? '#10B981' : node.p1Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
+                      fontSize="12"
+                      fontWeight={p1Win || node.p1Id === selectedPlayerId ? '700' : '500'}
+                    >
+                      {shieldIcon(node.p1ShieldState)} {p1Label}
+                    </text>
+                    <text
+                      x={NODE_W - 10}
+                      y="47"
+                      textAnchor="end"
+                      fill={editPairingsMode ? '#FFB020' : p1Win ? '#10B981' : '#A6B4C8'}
+                      fontSize={editPairingsMode ? '11' : '12.5'}
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, sans-serif"
+                    >
+                      {editPairingsMode && !isSkipped
+                        ? '⇄'
+                        : node.status === 'PENDING' || isSkipped
+                          ? '-'
+                          : p1Score}
+                    </text>
+                  </g>
 
                   {/* P2 row */}
                   <line x1="8" y1="58" x2={NODE_W - 8} y2="58" stroke="rgba(255,255,255,0.06)" />
-                  <text
-                    x="10"
-                    y="79"
-                    fill={p2Win ? '#10B981' : node.p2Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
-                    fontSize="12"
-                    fontWeight={p2Win || node.p2Id === selectedPlayerId ? '700' : '500'}
+                  <g
+                    className={editPairingsMode && !isSkipped ? 'cursor-grab active:cursor-grabbing' : undefined}
+                    opacity={isP2DragSource ? 0.35 : 1}
+                    onPointerDown={(e) => startSlotInteraction(e, 'P2', p2Label)}
                   >
-                    {shieldIcon(node.p2ShieldState)} {p2Label}
-                  </text>
-                  <text
-                    x={NODE_W - 10}
-                    y="79"
-                    textAnchor="end"
-                    fill={p2Win ? '#10B981' : '#A6B4C8'}
-                    fontSize="12.5"
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, sans-serif"
-                  >
-                    {node.status === 'PENDING' || isSkipped ? '-' : p2Score}
-                  </text>
+                    {editPairingsMode && !isSkipped && (
+                      <rect
+                        x="4"
+                        y="60"
+                        width={NODE_W - 8}
+                        height="28"
+                        rx="7"
+                        fill={
+                          isP2Hover
+                            ? 'rgba(0,212,255,0.22)'
+                            : isP2Selected
+                              ? 'rgba(255,176,32,0.2)'
+                              : 'rgba(255,255,255,0.025)'
+                        }
+                        stroke={
+                          isP2Hover
+                            ? '#00D4FF'
+                            : isP2Selected
+                              ? '#FFB020'
+                              : 'rgba(255,176,32,0.32)'
+                        }
+                        strokeWidth={isP2Hover || isP2Selected ? 2 : 1}
+                        strokeDasharray={isP2Hover ? '4 2' : isP2Selected ? undefined : '3 3'}
+                      />
+                    )}
+                    <text
+                      x="10"
+                      y="79"
+                      fill={p2Win ? '#10B981' : node.p2Id === selectedPlayerId ? '#00D4FF' : '#F4F7FA'}
+                      fontSize="12"
+                      fontWeight={p2Win || node.p2Id === selectedPlayerId ? '700' : '500'}
+                    >
+                      {shieldIcon(node.p2ShieldState)} {p2Label}
+                    </text>
+                    <text
+                      x={NODE_W - 10}
+                      y="79"
+                      textAnchor="end"
+                      fill={editPairingsMode ? '#FFB020' : p2Win ? '#10B981' : '#A6B4C8'}
+                      fontSize={editPairingsMode ? '11' : '12.5'}
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, sans-serif"
+                    >
+                      {editPairingsMode && !isSkipped
+                        ? '⇄'
+                        : node.status === 'PENDING' || isSkipped
+                          ? '-'
+                          : p2Score}
+                    </text>
+                  </g>
                 </g>
               );
             })}
+
+            {/* Floating Ghost Label while dragging a player slot */}
+            {slotDrag?.isDragging && (
+              <g
+                transform={`translate(${Math.round(slotDrag.worldX - 96)}, ${Math.round(slotDrag.worldY - 18)})`}
+                pointerEvents="none"
+              >
+                <rect
+                  width="192"
+                  height="34"
+                  rx="17"
+                  fill="#0B1320"
+                  stroke={slotDrag.hoverTarget ? '#00D4FF' : '#FFB020'}
+                  strokeWidth="2.2"
+                />
+                <text
+                  x="96"
+                  y="21"
+                  textAnchor="middle"
+                  fill="#F4F7FA"
+                  fontSize="12"
+                  fontWeight="700"
+                  fontFamily="Noto Sans TC, sans-serif"
+                >
+                  ⇄ {truncateName(slotDrag.label, 14)}
+                </text>
+              </g>
+            )}
           </g>
         </svg>
       </div>

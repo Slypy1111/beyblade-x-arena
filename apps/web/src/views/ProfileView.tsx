@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowUpRight,
   BookmarkSimple,
+  Check,
+  CheckCircle,
+  Copy,
   Fingerprint,
+  LinkSimple,
   PencilSimple,
   Plus,
   QrCode,
@@ -12,9 +16,10 @@ import {
   Trash,
   Trophy,
   UserCircle,
+  WechatLogo,
   X,
 } from '@phosphor-icons/react';
-import { api } from '../lib/api.ts';
+import { ApiError, api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n } from '../lib/i18n.tsx';
 import { generateWhiteBackedQrDataUrl } from '../lib/posterGenerator.ts';
@@ -25,6 +30,7 @@ import {
   formatComboDisplay,
 } from '../lib/partsHelpers.ts';
 import type {
+  AuthLinkCodeResponse,
   FinishRadar,
   GlickoHistoryPoint,
   PublicBladerProfile,
@@ -175,7 +181,7 @@ function FinishRadarChart({ radar }: { radar: FinishRadar }) {
 
 export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const { user, loading: authLoading, openAuthModal, refreshUser, logout } = useAuth();
-  const { locale, t, formatNumber } = useI18n();
+  const { locale, t, formatNumber, formatDate } = useI18n();
   const [profile, setProfile] = useState<PublicBladerProfile | null>(null);
   const [garage, setGarage] = useState<SavedLoadout[]>([]);
   const [loading, setLoading] = useState(true);
@@ -203,6 +209,17 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
     title: string;
     code: string;
     qrDataUrl: string;
+  } | null>(null);
+
+  // v9 Cross-Platform Account Linking (Web / iPhone / Android / WeChat)
+  const [linkCodeData, setLinkCodeData] = useState<AuthLinkCodeResponse | null>(null);
+  const [linkGenerating, setLinkGenerating] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [claimCodeInput, setClaimCodeInput] = useState('');
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [linkFeedback, setLinkFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
   } | null>(null);
 
   const isSelf =
@@ -283,6 +300,68 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const openTicketQr = async (title: string, code: string) => {
     const qrDataUrl = await generateWhiteBackedQrDataUrl(code, 300);
     setQrTicketModal({ title, code, qrDataUrl });
+  };
+
+  const handleGenerateLinkCode = async () => {
+    setLinkGenerating(true);
+    setLinkFeedback(null);
+    try {
+      const res = await api.createAuthLinkCode();
+      setLinkCodeData(res);
+      setLinkCopied(false);
+    } catch (err) {
+      setLinkFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t('accountLink.errGeneric'),
+      });
+    } finally {
+      setLinkGenerating(false);
+    }
+  };
+
+  const handleCopyLinkCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2400);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
+  };
+
+  const handleClaimLinkCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = claimCodeInput.replace(/\D/g, '').trim();
+    if (cleaned.length !== 6) {
+      setLinkFeedback({ kind: 'error', message: t('accountLink.errCodeLength') });
+      return;
+    }
+    setClaimBusy(true);
+    setLinkFeedback(null);
+    try {
+      const res = await api.claimAuthLinkCode({ code: cleaned });
+      setClaimCodeInput('');
+      setLinkCodeData(null);
+      await refreshUser();
+      setLinkFeedback({
+        kind: 'success',
+        message: t('accountLink.claimSuccess', { handle: res.user.handle }),
+      });
+    } catch (err) {
+      let msg = t('accountLink.errGeneric');
+      if (err instanceof ApiError) {
+        if (err.errorCode === 'INVALID_LINK_CODE') msg = t('accountLink.errInvalid');
+        else if (err.errorCode === 'LINK_CODE_EXPIRED') msg = t('accountLink.errExpired');
+        else if (err.errorCode === 'CANNOT_LINK_SELF') msg = t('accountLink.errSelf');
+        else if (err.errorCode === 'WECHAT_ALREADY_BOUND') msg = t('accountLink.errAlreadyBound');
+        else if (err.message) msg = err.message;
+      } else if (err instanceof Error && err.message) {
+        msg = err.message;
+      }
+      setLinkFeedback({ kind: 'error', message: msg });
+    } finally {
+      setClaimBusy(false);
+    }
   };
 
   if (mode === 'me' && !authLoading && !user) {
@@ -514,6 +593,160 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
           )}
         </div>
       </div>
+
+      {/* v9 Cross-Platform Account Linking Card (Self-only) */}
+      {isSelf && user && (
+        <div
+          className="bezel-card rounded-3xl p-6 space-y-5"
+          data-testid="cross-platform-account-link-card"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <LinkSimple size={18} weight="bold" className="text-[#00D4FF]" />
+                <h2 className="text-base font-bold text-[#F4F7FA]">{t('accountLink.title')}</h2>
+                {Boolean(user.hasWechatBound || linkCodeData?.hasWechatBound) ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/45 bg-[#10B981]/14 px-2.5 py-0.5 text-[11px] font-bold text-[#10B981]">
+                    <CheckCircle size={12} weight="fill" />
+                    <span>{t('accountLink.boundBadge')}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020]">
+                    <WechatLogo size={12} weight="fill" />
+                    <span>{t('accountLink.unboundBadge')}</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#8B97A8]">{t('accountLink.subtitle')}</p>
+            </div>
+          </div>
+
+          {user.isWechatSyntheticEmail && (
+            <div className="rounded-2xl border border-[#FFB020]/35 bg-[#FFB020]/10 px-4 py-2.5 text-xs text-[#FDE68A]">
+              {t('accountLink.syntheticHint')}
+            </div>
+          )}
+
+          {linkFeedback && (
+            <div
+              className={`rounded-2xl border px-4 py-2.5 text-xs font-semibold ${
+                linkFeedback.kind === 'success'
+                  ? 'border-[#10B981]/45 bg-[#10B981]/12 text-[#10B981]'
+                  : 'border-[#FF3B5C]/45 bg-[#FF3B5C]/12 text-[#FF8CA0]'
+              }`}
+            >
+              {linkFeedback.message}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Option A: Generate 6-Digit Link Code */}
+            <div className="rounded-2xl border border-white/10 bg-[#05070B] p-4 space-y-3">
+              <div className="space-y-1">
+                <div className="text-xs font-extrabold text-[#F4F7FA]">
+                  {t('accountLink.generateSectionTitle')}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#8B97A8]">
+                  {t('accountLink.generateSectionDesc')}
+                </p>
+              </div>
+
+              {linkCodeData ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00D4FF]/45 bg-[#09121B] px-4 py-3">
+                    <span
+                      data-testid="generated-link-code"
+                      className="font-mono-num text-2xl sm:text-3xl font-black tracking-[0.26em] text-[#00D4FF]"
+                    >
+                      {linkCodeData.code}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLinkCode(linkCodeData.code)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#00D4FF] px-3 py-1.5 text-xs font-extrabold text-[#05070B] hover:bg-[#3CE0FF]"
+                    >
+                      {linkCopied ? <Check size={13} weight="bold" /> : <Copy size={13} weight="bold" />}
+                      <span>{linkCopied ? t('common.copied') : t('accountLink.copyCodeBtn')}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B97A8]">
+                    <span>
+                      {t('accountLink.expiryNote', {
+                        time: formatDate(linkCodeData.expiresAt, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={linkGenerating}
+                      onClick={() => void handleGenerateLinkCode()}
+                      className="font-semibold text-[#00D4FF] hover:underline disabled:opacity-45"
+                    >
+                      {linkGenerating
+                        ? t('accountLink.generatingBtn')
+                        : t('accountLink.regenerateBtn')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="generate-link-code-btn"
+                  disabled={linkGenerating}
+                  onClick={() => void handleGenerateLinkCode()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#00D4FF] px-4 py-2 text-xs font-extrabold text-[#05070B] transition hover:bg-[#3CE0FF] disabled:opacity-45"
+                >
+                  <LinkSimple size={14} weight="bold" />
+                  <span>
+                    {linkGenerating
+                      ? t('accountLink.generatingBtn')
+                      : t('accountLink.generateBtn')}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Option B: Claim 6-Digit Link Code */}
+            <form
+              onSubmit={handleClaimLinkCode}
+              className="rounded-2xl border border-white/10 bg-[#05070B] p-4 space-y-3"
+            >
+              <div className="space-y-1">
+                <div className="text-xs font-extrabold text-[#F4F7FA]">
+                  {t('accountLink.claimSectionTitle')}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#8B97A8]">
+                  {t('accountLink.claimSectionDesc')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  data-testid="claim-link-code-input"
+                  value={claimCodeInput}
+                  onChange={(e) => setClaimCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder={t('accountLink.codePlaceholder')}
+                  className="font-mono-num min-w-[140px] flex-1 rounded-xl border border-white/14 bg-[#0B0F17] px-3.5 py-2 text-center text-base font-extrabold tracking-[0.24em] text-white placeholder:tracking-normal placeholder:text-xs placeholder:font-normal placeholder:text-[#6E7E94] focus:border-[#10B981] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  data-testid="claim-link-code-submit"
+                  disabled={claimBusy || claimCodeInput.length !== 6}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-4 py-2 text-xs font-extrabold text-[#05070B] transition hover:bg-[#34D399] disabled:opacity-40"
+                >
+                  <CheckCircle size={14} weight="bold" />
+                  <span>{claimBusy ? t('accountLink.claimingBtn') : t('accountLink.claimBtn')}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Glicko-2 Sparkline + Finish-Type Radar */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

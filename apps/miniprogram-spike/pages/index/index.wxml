@@ -15,7 +15,10 @@
   <view class="surface-card auth-card">
     <view class="auth-row" wx:if="{{sessionUser}}">
       <view class="auth-meta">
-        <text class="auth-name">{{sessionUser.displayName || sessionUser.handle}}</text>
+        <view class="auth-name-row">
+          <text class="auth-name">{{sessionUser.displayName || sessionUser.handle}}</text>
+          <text wx:if="{{isAccountLinked}}" class="pill pill-emerald linked-mini-pill">已互通</text>
+        </view>
         <text class="auth-handle mono">@{{sessionUser.handle}} · {{connectionLabel}}</text>
       </view>
       <view class="logout-chip" bindtap="onLogout">登出</view>
@@ -73,6 +76,71 @@
       <text class="tile-title">3D 全球賽場地圖</text>
       <text class="tile-desc">WebGL 200+ 全球光點與 GCJ-02 原生導航</text>
     </view>
+  </view>
+
+  <!-- Cross-Platform Account Linking Card -->
+  <view class="surface-card link-card">
+    <view class="link-head">
+      <text class="link-title">跨端帳號互通（綁定 Web / iPhone / APK）</text>
+      <text wx:if="{{isAccountLinked}}" class="pill pill-emerald">已互通</text>
+      <text wx:elif="{{sessionUser}}" class="pill pill-amber">未綁定</text>
+      <text wx:else class="pill">可綁定</text>
+    </view>
+
+    <text wx:if="{{isAccountLinked}}" class="link-desc link-desc-ok">
+      ✓ 微信帳號已與 Web / App 郵箱帳號統一為同一 Blader 身份，跨端共用報名、戰績、Glicko 評分與主辦權限。
+    </text>
+    <text wx:else class="link-desc">
+      輸入 Web / iPhone / APK 個人主頁生成的 6 位綁定碼即可合併至同一郵箱帳號；亦可在此生成綁定碼供他端輸入。
+    </text>
+
+    <!-- Claim 6-Digit Code Input Row -->
+    <view class="link-input-row">
+      <input
+        class="link-code-input mono"
+        type="number"
+        maxlength="6"
+        value="{{linkCodeInput}}"
+        placeholder="輸入 6 位數字綁定碼"
+        placeholder-class="link-placeholder"
+        bindinput="onLinkCodeInput"
+      />
+      <button
+        class="link-claim-btn"
+        loading="{{claimingLink}}"
+        disabled="{{claimingLink}}"
+        bindtap="onClaimLinkCode"
+      >
+        綁定合併
+      </button>
+    </view>
+
+    <!-- Reverse Generate 6-Digit Code Row -->
+    <view class="link-gen-row">
+      <text class="link-gen-hint">想在 Web / App 端輸入綁定碼？</text>
+      <button
+        class="link-gen-btn"
+        loading="{{generatingLink}}"
+        disabled="{{generatingLink}}"
+        bindtap="onGenerateLinkCode"
+      >
+        生成 6 位綁定碼
+      </button>
+    </view>
+
+    <view wx:if="{{generatedLinkCode}}" class="generated-code-box" bindtap="onCopyGeneratedLinkCode">
+      <view class="generated-code-meta">
+        <text class="generated-code-label">你的跨端綁定碼（點擊複製）</text>
+        <text class="generated-code-exp">{{generatedLinkExpiresLabel}}</text>
+      </view>
+      <view class="generated-code-right">
+        <text class="generated-code-val mono">{{generatedLinkCode}}</text>
+        <text class="generated-copy-tag">複製</text>
+      </view>
+    </view>
+
+    <text wx:if="{{linkSuccessMsg}}" class="link-ok-hint">{{linkSuccessMsg}}</text>
+    <text wx:if="{{linkErrorMsg}}" class="error-hint">{{linkErrorMsg}}</text>
   </view>
 
   <!-- Live Connection & Sync Telemetry -->

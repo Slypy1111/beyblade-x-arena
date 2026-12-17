@@ -18,9 +18,12 @@ export const RoundRobinMatchResultSchema = z.object({
   round: z.number().int().min(1),
   p1Id: z.string().min(1),
   p2Id: z.string().min(1),
-  winnerId: z.string().min(1),
+  winnerId: z.string().min(1).nullable(),
   p1Points: z.number().int().min(0),
   p2Points: z.number().int().min(0),
+  isForfeit: z.boolean().optional(),
+  forfeitSide: z.enum(['P1', 'P2', 'BOTH']).optional(),
+  forfeitReason: z.string().nullable().optional(),
 });
 export type RoundRobinMatchResult = z.infer<typeof RoundRobinMatchResultSchema>;
 
@@ -220,7 +223,10 @@ export function computeRoundRobinStandings(
     p2.pointsFor += res.p2Points;
     p2.pointsAgainst += res.p1Points;
 
-    if (res.winnerId === p1.playerId) {
+    if (res.isForfeit && (res.forfeitSide === 'BOTH' || res.winnerId === null)) {
+      p1.losses += 1;
+      p2.losses += 1;
+    } else if (res.winnerId === p1.playerId) {
       p1.wins += 1;
       p2.losses += 1;
       recordH2HWin(p1.playerId, p2.playerId);

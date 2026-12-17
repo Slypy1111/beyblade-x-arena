@@ -10,11 +10,14 @@ export interface TimedRankedMatchInput {
   matchId: string;
   p1Id: string;
   p2Id: string;
-  winnerId: string;
+  winnerId: string | null;
   p1Points: number;
   p2Points: number;
   playedAt?: string;
   seq?: number;
+  isForfeit?: boolean;
+  forfeitSide?: 'P1' | 'P2' | 'BOTH';
+  forfeitReason?: string | null;
 }
 
 export interface TimedRankedOptions {
@@ -30,13 +33,14 @@ export interface TimedRankedMatchDelta {
   matchId: string;
   p1Id: string;
   p2Id: string;
-  winnerId: string;
+  winnerId: string | null;
   p1RatingBefore: number;
   p1RatingAfter: number;
   p1Delta: number;
   p2RatingBefore: number;
   p2RatingAfter: number;
   p2Delta: number;
+  isForfeit?: boolean;
 }
 
 export interface TimedRankedStandingRow {
@@ -186,7 +190,10 @@ export function computeTimedRankedStandings(
     const p1 = state.get(m.p1Id)!;
     const p2 = state.get(m.p2Id)!;
 
-    if (m.winnerId !== p1.playerId && m.winnerId !== p2.playerId) {
+    const isDoubleForfeit =
+      m.isForfeit === true && (m.forfeitSide === 'BOTH' || m.winnerId === null);
+
+    if (!isDoubleForfeit && m.winnerId !== p1.playerId && m.winnerId !== p2.playerId) {
       throw new Error(
         `Invalid TimedRankedMatchInput ${m.matchId}: winnerId "${m.winnerId}" matches neither "${p1.playerId}" nor "${p2.playerId}"`,
       );
@@ -194,6 +201,31 @@ export function computeTimedRankedStandings(
 
     const p1Before = p1.rating;
     const p2Before = p2.rating;
+
+    if (isDoubleForfeit) {
+      p1.pointsFor += m.p1Points;
+      p1.pointsAgainst += m.p2Points;
+      p2.pointsFor += m.p2Points;
+      p2.pointsAgainst += m.p1Points;
+      p1.losses += 1;
+      p2.losses += 1;
+
+      matchDeltas.push({
+        matchId: m.matchId,
+        p1Id: p1.playerId,
+        p2Id: p2.playerId,
+        winnerId: null,
+        p1RatingBefore: p1Before,
+        p1RatingAfter: p1.rating,
+        p1Delta: 0,
+        p2RatingBefore: p2Before,
+        p2RatingAfter: p2.rating,
+        p2Delta: 0,
+        isForfeit: true,
+      });
+      continue;
+    }
+
     const p1Won = m.winnerId === p1.playerId;
 
     const delta = calculateEloDelta(
@@ -238,6 +270,7 @@ export function computeTimedRankedStandings(
       p2RatingBefore: p2Before,
       p2RatingAfter: p2.rating,
       p2Delta,
+      ...(m.isForfeit ? { isForfeit: true } : {}),
     });
   }
 

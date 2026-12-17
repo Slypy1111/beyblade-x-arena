@@ -209,7 +209,7 @@ export interface SwissRoundRecord {
   round: number;
   status: 'IN_PROGRESS' | 'COMPLETED';
   pairings: SwissPairing[];
-  results: SwissMatchResult[];
+  results: Array<SwissMatchResult & ForfeitMetadata>;
   byePlayerId: string | null;
 }
 
@@ -260,6 +260,9 @@ export interface EnrichedPlayerMatchHistoryCard extends PlayerMatchHistoryCard {
   playerHandle: string;
   opponentName: string | null;
   opponentHandle: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
 }
 
 export interface PlayerMatchHistoryResponse {
@@ -287,6 +290,9 @@ export interface EnrichedMatchState extends ReducedMatchState {
   round: number;
   roundLabel: string;
   stadiumId: string | null;
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
 }
 
 export interface GlickoLeaderboardEntry extends Glicko2Rating {
@@ -327,7 +333,7 @@ export interface TournamentDetailResponse {
   swissRounds: SwissRoundRecord[];
   swissStandings: EnrichedSwissStandingRow[];
   roundRobinRounds?: RoundRobinRound[];
-  roundRobinResults?: RoundRobinMatchResult[];
+  roundRobinResults?: Array<RoundRobinMatchResult & ForfeitMetadata>;
   roundRobinStandings?: EnrichedRoundRobinStandingRow[];
   timedRankedConfig?: TimedRankedConfigRecord | null;
   timedRankedStandings?: EnrichedTimedRankedStandingRow[];
@@ -345,6 +351,7 @@ export interface TournamentDetailResponse {
   metagame: MetagameTelemetryReport;
   glickoLeaderboard: GlickoLeaderboardEntry[];
   openConflicts?: ConflictRecord[];
+  opsAuditLog?: OpsAuditEntry[];
   latestEventSeq: number;
 }
 
@@ -447,6 +454,8 @@ export interface AuthUserDto {
   catalogContributorCount?: number;
   contributorBadge?: string | null;
   primaryClubId?: string | null;
+  hasWechatBound?: boolean;
+  isWechatSyntheticEmail?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -886,6 +895,118 @@ export type {
   TimedRankedAssignment,
   TimedRankedQueueStatus,
 };
+
+// ============================================================================
+// v9 Cross-Platform Account Linking & Reversible Tournament Ops
+// ============================================================================
+
+export type ForfeitSide = 'P1' | 'P2' | 'BOTH';
+
+export interface ForfeitMetadata {
+  isForfeit?: boolean;
+  forfeitSide?: ForfeitSide;
+  forfeitReason?: string | null;
+}
+
+export type OpsAuditEntryType =
+  | 'MATCH_FORFEIT'
+  | 'SCORE_EDITED'
+  | 'SWISS_ROUND_ROLLED_BACK'
+  | 'TOPCUT_ROLLED_BACK'
+  | 'BRACKET_SLOTS_SWAPPED';
+
+export interface OpsAuditEntry {
+  auditId: string;
+  type: OpsAuditEntryType;
+  actorBladerId: string;
+  actorHandle: string;
+  summary: string;
+  matchId?: string | null;
+  affectedMatchIds?: string[];
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface BracketSlotRef {
+  matchId: string;
+  side: 'P1' | 'P2';
+}
+
+export interface CascadeResetDetails {
+  affectedMatchIds: string[];
+  affectedCount: number;
+}
+
+export interface ConfirmRollbackDetails {
+  currentRound?: number;
+  targetRound?: number;
+  discardedResultCount?: number;
+  discardedTopCutMatches?: number;
+}
+
+export interface AuthLinkCodeResponse {
+  ok: true;
+  code: string;
+  expiresAt: string;
+  primaryBladerId: string;
+  primaryHandle: string;
+  primaryEmail: string;
+  hasWechatBound: boolean;
+}
+
+export interface AuthLinkClaimResponse {
+  ok: true;
+  user: AuthUserDto;
+  mergedFromBladerId: string;
+  unified: true;
+  sessionToken?: string;
+}
+
+export interface ForfeitMatchResponse {
+  ok: true;
+  matchId: string;
+  isForfeit: true;
+  absentSide: ForfeitSide;
+  droppedPlayerIds: string[];
+  auditEntry: OpsAuditEntry;
+  tournament?: TournamentDetailResponse | TournamentSummary;
+}
+
+export interface EditMatchScoreResponse {
+  ok: true;
+  matchId: string;
+  cascadedResetMatchIds: string[];
+  auditEntry: OpsAuditEntry;
+  tournament?: TournamentDetailResponse | TournamentSummary;
+}
+
+export interface RollbackSwissRoundResponse {
+  ok: true;
+  rolledBackFromRound: number;
+  currentSwissRound: number;
+  discardedResultCount: number;
+  auditEntry: OpsAuditEntry;
+  tournament?: TournamentDetailResponse | TournamentSummary;
+}
+
+export interface RollbackTopCutResponse {
+  ok: true;
+  currentSwissRound: number;
+  discardedTopCutMatches: number;
+  auditEntry: OpsAuditEntry;
+  tournament?: TournamentDetailResponse | TournamentSummary;
+}
+
+export interface SwapBracketSlotsResponse {
+  ok: true;
+  swapped: {
+    from: BracketSlotRef;
+    to: BracketSlotRef;
+  };
+  cascadedResetMatchIds: string[];
+  auditEntry: OpsAuditEntry;
+  tournament?: TournamentDetailResponse | TournamentSummary;
+}
 
 export type WsServerMessage =
   | {

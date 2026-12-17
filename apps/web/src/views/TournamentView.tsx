@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowCounterClockwise,
   ArrowsClockwise,
+  ArrowsLeftRight,
   BellRinging,
   BellSlash,
   Broadcast,
@@ -18,6 +20,7 @@ import {
   ListNumbers,
   MagnifyingGlass,
   Medal,
+  PencilSimple,
   Play,
   Printer,
   QrCode,
@@ -45,7 +48,14 @@ import type {
   MatchEvent,
   MatchProjection,
 } from '@beyblade-x-arena/sync-protocol';
-import { ApiError, api, normalizeDeckRegistrations } from '../lib/api.ts';
+import {
+  ApiError,
+  api,
+  extractCascadeResetDetails,
+  extractConfirmRollbackDetails,
+  extractForfeitMeta,
+  normalizeDeckRegistrations,
+} from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import {
@@ -62,7 +72,11 @@ import type {
 import { buildAttributedUrl, resolveActiveLocale } from '../lib/shareChannels.ts';
 import { playTableCallChime } from '../lib/venueFeedback.ts';
 import type {
+  BracketSlotRef,
+  CascadeResetDetails,
+  ConfirmRollbackDetails,
   EnrichedPlayerMatchHistoryCard,
+  ForfeitSide,
   TournamentDetailResponse,
   TournamentStatus,
   TournamentSummary,
@@ -78,6 +92,16 @@ import {
   type ScoreCorrectionTarget,
 } from '../components/tournament/JudgeCollabBar.tsx';
 import { JudgeScorerDrawer } from '../components/tournament/JudgeScorerDrawer.tsx';
+import {
+  CascadeResetConfirmModal,
+  EditMatchScoreModal,
+  ForfeitMatchModal,
+  OpsAuditTrailSection,
+  RollbackConfirmModal,
+  WoBadge,
+  type EditMatchScoreTarget,
+  type ForfeitMatchTarget,
+} from '../components/tournament/MatchOpsModals.tsx';
 import { RoundRobinTab } from '../components/tournament/RoundRobinTab.tsx';
 import { SwissStandingsTab } from '../components/tournament/SwissStandingsTab.tsx';
 import { TimedRankedQueuePanel } from '../components/tournament/TimedRankedQueuePanel.tsx';
@@ -246,6 +270,8 @@ interface UnifiedMatchLogEntry {
   p2Score: number | null;
   winnerId: string | null;
   isBye: boolean;
+  isForfeit?: boolean;
+  forfeitReason?: string | null;
   status: string;
   stadiumLabel: string | null;
   boutsSummary: Array<{ boutNumber: number; finishType: FinishType; winnerSide: 'P1' | 'P2' }>;
@@ -355,7 +381,7 @@ export function TournamentView({
   onNavigate,
 }: TournamentViewProps) {
   const { user, openAuthModal } = useAuth();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const opsCopy = OPS_BAR_COPY[locale] ?? OPS_BAR_COPY['zh-HK'];
   const [tournamentsList, setTournamentsList] = useState<TournamentSummary[]>([]);
   const [detail, setDetail] = useState<TournamentDetailResponse | null>(null);
@@ -393,6 +419,23 @@ export function TournamentView({
   const [activeJudgeId, setActiveJudgeId] = useState<string>('judge-head');
   const [correctionTarget, setCorrectionTarget] = useState<ScoreCorrectionTarget | null>(null);
   const [deckEditorPlayerId, setDeckEditorPlayerId] = useState<string | null>(null);
+
+  // v9 Reversible Tournament Ops state (Forfeit, Edit Score, Rollbacks, Bracket Swap)
+  const [forfeitTarget, setForfeitTarget] = useState<ForfeitMatchTarget | null>(null);
+  const [editScoreTarget, setEditScoreTarget] = useState<EditMatchScoreTarget | null>(null);
+  const [rollbackModal, setRollbackModal] = useState<{
+    kind: 'SWISS' | 'TOPCUT';
+    details: ConfirmRollbackDetails;
+  } | null>(null);
+  const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [editPairingsMode, setEditPairingsMode] = useState(false);
+  const [selectedSwapSlot, setSelectedSwapSlot] = useState<BracketSlotRef | null>(null);
+  const [pendingSwapCascade, setPendingSwapCascade] = useState<{
+    from: BracketSlotRef;
+    to: BracketSlotRef;
+    details: CascadeResetDetails;
+  } | null>(null);
+  const [swapBusy, setSwapBusy] = useState(false);
 
   // My Match History Timeline state
   const [historyPlayerId, setHistoryPlayerId] = useState<string>('');
@@ -461,6 +504,12 @@ export function TournamentView({
     setAllMatchQuery('');
     setDeckEditorPlayerId(null);
     setCorrectionTarget(null);
+    setForfeitTarget(null);
+    setEditScoreTarget(null);
+    setRollbackModal(null);
+    setEditPairingsMode(false);
+    setSelectedSwapSlot(null);
+    setPendingSwapCascade(null);
     setAuthPromptBanner(null);
     setShowPersonalCardModal(false);
     viewerRoleManualRef.current = false;
@@ -978,6 +1027,250 @@ export function TournamentView({
     }, ms);
   }, []);
 
+  // v9 Derived Organizer / Head Judge capabilities & Reversible Ops handlers
+  const canDirectEditScore =
+    viewerRole === 'ORGANIZER' || isTournamentStaff || activeJudge.role === 'HEAD_JUDGE';
+
+  const canRollbackSwiss = Boolean(
+    detail &&
+      detail.tournament.status === 'SWISS' &&
+      detail.tournament.currentSwissRound > 1 &&
+      !isRoundRobin &&
+      !isTimedRanked,
+  );
+
+  const canRollbackTopCut = Boolean(
+    detail &&
+      (detail.tournament.status === 'TOPCUT' ||
+        detail.tournament.status === 'PHASE_2_UNLOCK_WINDOW' ||
+        (detail.tournament.status === 'COMPLETED' && detail.topCutBracket)) &&
+      detail.swissRounds.length > 0,
+  );
+
+  const completedTimedRankedMatches = useMemo(() => {
+    if (!detail) return [];
+    return Object.values(detail.matchStates)
+      .filter(
+        (ms) =>
+          ms.phase === 'TIMED_RANKED' && (ms.status === 'COMPLETED' || ms.confirmed === true),
+      )
+      .sort((a, b) => b.round - a.round || b.matchId.localeCompare(a.matchId));
+  }, [detail]);
+
+  const handleForfeitMatch = useCallback(
+    async (
+      matchId: string,
+      body: { absentSide: ForfeitSide; dropAbsentPlayer: boolean; reason?: string },
+    ) => {
+      try {
+        const res = await api.forfeitMatch(tournamentId, matchId, {
+          ...body,
+          judgeId: activeJudge.judgeId,
+        });
+        setAuthPromptBanner(null);
+        showToast(
+          res.droppedPlayerIds.length > 0
+            ? t('ops.forfeitSuccessDropped', { count: res.droppedPlayerIds.length })
+            : t('ops.forfeitSuccess'),
+        );
+        await loadDetail();
+      } catch (err) {
+        handleAuthOrMutationError(err, t('ops.forfeitErr'));
+        throw err;
+      }
+    },
+    [tournamentId, activeJudge.judgeId, showToast, t, loadDetail, handleAuthOrMutationError],
+  );
+
+  const handleEditMatchScore = useCallback(
+    async (
+      matchId: string,
+      body: {
+        winnerId: string;
+        p1Score: number;
+        p2Score: number;
+        reason?: string;
+        confirmCascadeReset?: boolean;
+      },
+    ) => {
+      try {
+        const res = await api.editMatchScore(tournamentId, matchId, {
+          ...body,
+          judgeId: activeJudge.judgeId,
+        });
+        setAuthPromptBanner(null);
+        showToast(
+          res.cascadedResetMatchIds.length > 0
+            ? t('ops.editScoreCascadeSuccess', { count: res.cascadedResetMatchIds.length })
+            : t('ops.editScoreSuccess'),
+        );
+        await loadDetail();
+      } catch (err) {
+        if (extractCascadeResetDetails(err)) {
+          throw err;
+        }
+        handleAuthOrMutationError(err, t('ops.editScoreErr'));
+        throw err;
+      }
+    },
+    [tournamentId, activeJudge.judgeId, showToast, t, loadDetail, handleAuthOrMutationError],
+  );
+
+  const handleTriggerRollbackSwiss = useCallback(async () => {
+    setRollbackBusy(true);
+    try {
+      const res = await api.rollbackSwissRound(tournamentId, {});
+      setAuthPromptBanner(null);
+      showToast(
+        t('ops.rollbackSwissSuccess', {
+          from: res.rolledBackFromRound,
+          to: res.currentSwissRound,
+          count: res.discardedResultCount,
+        }),
+      );
+      await loadDetail();
+    } catch (err) {
+      const confirmDetails = extractConfirmRollbackDetails(err);
+      if (confirmDetails) {
+        setRollbackModal({ kind: 'SWISS', details: confirmDetails });
+        return;
+      }
+      handleAuthOrMutationError(err, t('ops.rollbackErr'));
+    } finally {
+      setRollbackBusy(false);
+    }
+  }, [tournamentId, showToast, t, loadDetail, handleAuthOrMutationError]);
+
+  const handleTriggerRollbackTopCut = useCallback(async () => {
+    setRollbackBusy(true);
+    try {
+      const res = await api.rollbackTopCutToSwiss(tournamentId, {});
+      setAuthPromptBanner(null);
+      setEditPairingsMode(false);
+      setSelectedSwapSlot(null);
+      showToast(
+        t('ops.rollbackTopCutSuccess', {
+          round: res.currentSwissRound,
+          count: res.discardedTopCutMatches,
+        }),
+      );
+      await loadDetail();
+      setSubTab('swiss');
+    } catch (err) {
+      const confirmDetails = extractConfirmRollbackDetails(err);
+      if (confirmDetails) {
+        setRollbackModal({ kind: 'TOPCUT', details: confirmDetails });
+        return;
+      }
+      handleAuthOrMutationError(err, t('ops.rollbackErr'));
+    } finally {
+      setRollbackBusy(false);
+    }
+  }, [tournamentId, showToast, t, loadDetail, handleAuthOrMutationError]);
+
+  const handleConfirmRollback = useCallback(
+    async (reason?: string) => {
+      if (!rollbackModal) return;
+      setRollbackBusy(true);
+      try {
+        if (rollbackModal.kind === 'SWISS') {
+          const res = await api.rollbackSwissRound(tournamentId, { confirm: true, reason });
+          setAuthPromptBanner(null);
+          setRollbackModal(null);
+          showToast(
+            t('ops.rollbackSwissSuccess', {
+              from: res.rolledBackFromRound,
+              to: res.currentSwissRound,
+              count: res.discardedResultCount,
+            }),
+          );
+          await loadDetail();
+        } else {
+          const res = await api.rollbackTopCutToSwiss(tournamentId, { confirm: true, reason });
+          setAuthPromptBanner(null);
+          setRollbackModal(null);
+          setEditPairingsMode(false);
+          setSelectedSwapSlot(null);
+          showToast(
+            t('ops.rollbackTopCutSuccess', {
+              round: res.currentSwissRound,
+              count: res.discardedTopCutMatches,
+            }),
+          );
+          await loadDetail();
+          setSubTab('swiss');
+        }
+      } catch (err) {
+        setRollbackModal(null);
+        handleAuthOrMutationError(err, t('ops.rollbackErr'));
+      } finally {
+        setRollbackBusy(false);
+      }
+    },
+    [rollbackModal, tournamentId, showToast, t, loadDetail, handleAuthOrMutationError],
+  );
+
+  const handleSwapBracketSlots = useCallback(
+    async (from: BracketSlotRef, to: BracketSlotRef) => {
+      if (from.matchId === to.matchId && from.side === to.side) {
+        showToast(t('ops.swapSameSlot'));
+        return;
+      }
+      setSwapBusy(true);
+      try {
+        const res = await api.swapBracketSlots(tournamentId, { from, to });
+        setAuthPromptBanner(null);
+        setSelectedSwapSlot(null);
+        showToast(
+          res.cascadedResetMatchIds.length > 0
+            ? t('ops.swapCascadeSuccess', { count: res.cascadedResetMatchIds.length })
+            : t('ops.swapSuccess'),
+        );
+        await loadDetail();
+      } catch (err) {
+        const cascade = extractCascadeResetDetails(err);
+        if (cascade) {
+          setPendingSwapCascade({ from, to, details: cascade });
+          return;
+        }
+        handleAuthOrMutationError(err, t('ops.swapErr'));
+      } finally {
+        setSwapBusy(false);
+      }
+    },
+    [tournamentId, showToast, t, loadDetail, handleAuthOrMutationError],
+  );
+
+  const handleConfirmSwapCascade = useCallback(
+    async (reason?: string) => {
+      if (!pendingSwapCascade) return;
+      setSwapBusy(true);
+      try {
+        const res = await api.swapBracketSlots(tournamentId, {
+          from: pendingSwapCascade.from,
+          to: pendingSwapCascade.to,
+          confirmCascadeReset: true,
+          reason,
+        });
+        setAuthPromptBanner(null);
+        setPendingSwapCascade(null);
+        setSelectedSwapSlot(null);
+        showToast(
+          res.cascadedResetMatchIds.length > 0
+            ? t('ops.swapCascadeSuccess', { count: res.cascadedResetMatchIds.length })
+            : t('ops.swapSuccess'),
+        );
+        await loadDetail();
+      } catch (err) {
+        setPendingSwapCascade(null);
+        handleAuthOrMutationError(err, t('ops.swapErr'));
+      } finally {
+        setSwapBusy(false);
+      }
+    },
+    [pendingSwapCascade, tournamentId, showToast, t, loadDetail, handleAuthOrMutationError],
+  );
+
   const toggleTableCallSound = useCallback(() => {
     setTableCallSoundEnabled((prev) => {
       const next = !prev;
@@ -1070,6 +1363,7 @@ export function TournamentView({
               : '瑞士輪';
       const isTopCutNode = Boolean(detail.topCutBracket?.matches[matchId]);
       const stadiumLabel = ms.stadiumId ? (stadiumNameById.get(ms.stadiumId) ?? ms.stadiumId) : null;
+      const msForfeit = extractForfeitMeta(ms);
       byId.set(matchId, {
         matchId,
         phase: ms.phase,
@@ -1082,6 +1376,8 @@ export function TournamentView({
         p2Score: ms.p2Score,
         winnerId: ms.winnerId,
         isBye: false,
+        isForfeit: msForfeit.isForfeit,
+        forfeitReason: msForfeit.forfeitReason,
         status: ms.status,
         stadiumLabel,
         boutsSummary: (ms.activeBouts ?? []).map((b) => ({
@@ -1102,8 +1398,13 @@ export function TournamentView({
         const node = detail.topCutBracket.matches[matchId];
         if (!node || node.status === 'SKIPPED' || (!node.p1Id && !node.p2Id)) continue;
         const existing = byId.get(matchId);
+        const nodeForfeit = extractForfeitMeta(node);
         if (existing) {
           existing.sortWeight = 200_000 + node.round * 1000 + orderIdx;
+          if (nodeForfeit.isForfeit) {
+            existing.isForfeit = true;
+            existing.forfeitReason = existing.forfeitReason ?? nodeForfeit.forfeitReason;
+          }
           const liveStadium = stadiumByMatchId.get(matchId);
           if (liveStadium) existing.stadiumLabel = liveStadium.name;
           continue;
@@ -1121,6 +1422,8 @@ export function TournamentView({
           p2Score: null,
           winnerId: node.winnerId,
           isBye: Boolean(node.p1Bye || node.p2Bye),
+          isForfeit: nodeForfeit.isForfeit,
+          forfeitReason: nodeForfeit.forfeitReason,
           status: node.status,
           stadiumLabel: liveStadium?.name ?? null,
           boutsSummary: [],
@@ -1135,9 +1438,14 @@ export function TournamentView({
       const resMap = new Map(r.results.map((res) => [res.matchId, res]));
       for (const p of r.pairings) {
         const res = resMap.get(p.matchId);
+        const resForfeit = extractForfeitMeta(res);
         const existing = byId.get(p.matchId);
         if (existing) {
           if (!existing.stadiumLabel) existing.stadiumLabel = `第 ${p.tableNumber} 桌`;
+          if (resForfeit.isForfeit) {
+            existing.isForfeit = true;
+            existing.forfeitReason = existing.forfeitReason ?? resForfeit.forfeitReason;
+          }
           existing.sortWeight = 100_000 + r.round * 1000 + p.tableNumber;
           continue;
         }
@@ -1153,6 +1461,8 @@ export function TournamentView({
           p2Score: res?.p2Points ?? null,
           winnerId: res?.winnerId ?? (p.isBye ? p.p1Id : null),
           isBye: p.isBye || p.p2Id === null,
+          isForfeit: resForfeit.isForfeit,
+          forfeitReason: resForfeit.forfeitReason,
           status: res || p.isBye ? 'COMPLETED' : 'IN_PROGRESS',
           stadiumLabel: `第 ${p.tableNumber} 桌`,
           boutsSummary: [],
@@ -1167,9 +1477,14 @@ export function TournamentView({
     for (const r of detail.roundRobinRounds ?? []) {
       for (const p of r.pairings) {
         const res = rrResMap.get(p.matchId);
+        const resForfeit = extractForfeitMeta(res);
         const existing = byId.get(p.matchId);
         if (existing) {
           if (!existing.stadiumLabel) existing.stadiumLabel = `第 ${p.tableNumber} 桌`;
+          if (resForfeit.isForfeit) {
+            existing.isForfeit = true;
+            existing.forfeitReason = existing.forfeitReason ?? resForfeit.forfeitReason;
+          }
           existing.sortWeight = 100_000 + r.round * 1000 + p.tableNumber;
           continue;
         }
@@ -1185,6 +1500,8 @@ export function TournamentView({
           p2Score: res?.p2Points ?? null,
           winnerId: res?.winnerId ?? null,
           isBye: false,
+          isForfeit: resForfeit.isForfeit,
+          forfeitReason: resForfeit.forfeitReason,
           status: res ? 'COMPLETED' : 'IN_PROGRESS',
           stadiumLabel: `第 ${p.tableNumber} 桌`,
           boutsSummary: [],
@@ -1709,6 +2026,45 @@ export function TournamentView({
             />
           )}
 
+          {/* v9 Organizer Reversible Tournament Ops Control Strip (Swiss Rollback & Top Cut -> Swiss Rollback) */}
+          {detail && canDirectEditScore && (canRollbackSwiss || canRollbackTopCut) && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#FF3B5C]/30 bg-[#140B10] px-4 py-2.5"
+              data-testid="reversible-ops-strip"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-[#FF8CA0]">
+                <ArrowCounterClockwise size={15} weight="bold" className="shrink-0 text-[#FF3B5C]" />
+                <span>{t('ops.reversibleBarLabel')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {canRollbackSwiss && (
+                  <button
+                    type="button"
+                    data-testid="rollback-swiss-btn"
+                    disabled={rollbackBusy}
+                    onClick={() => void handleTriggerRollbackSwiss()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/50 bg-[#FFB020]/14 px-3.5 py-1.5 text-xs font-bold text-[#FFB020] transition hover:bg-[#FFB020]/25 disabled:opacity-45"
+                  >
+                    <ArrowCounterClockwise size={13} weight="bold" />
+                    <span>{t('ops.rollbackSwissBtn')}</span>
+                  </button>
+                )}
+                {canRollbackTopCut && (
+                  <button
+                    type="button"
+                    data-testid="rollback-topcut-btn"
+                    disabled={rollbackBusy}
+                    onClick={() => void handleTriggerRollbackTopCut()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#FF3B5C]/50 bg-[#FF3B5C]/15 px-3.5 py-1.5 text-xs font-bold text-[#FF8CA0] transition hover:bg-[#FF3B5C]/25 disabled:opacity-45"
+                  >
+                    <ArrowCounterClockwise size={13} weight="bold" />
+                    <span>{t('ops.rollbackTopCutBtn')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Organizer Check-In & Start-Swiss Control Bar */}
           {detail && isPreStart && (
             <div className="rounded-2xl border border-[#FFB020]/35 bg-[#FFB020]/8 p-4 space-y-3">
@@ -1988,6 +2344,31 @@ export function TournamentView({
         {/* Bracket Mode & My Path Controls */}
         {subTab === 'bracket' && detail?.topCutBracket && (
           <div className="flex flex-wrap items-center gap-2">
+            {canDirectEditScore && (
+              <button
+                type="button"
+                data-testid="toggle-bracket-swap-btn"
+                disabled={swapBusy}
+                onClick={() => {
+                  setEditPairingsMode((prev) => {
+                    const next = !prev;
+                    if (!next) setSelectedSwapSlot(null);
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                  editPairingsMode
+                    ? 'border-[#FFB020] bg-[#FFB020] text-[#05070B] shadow-[0_0_20px_rgba(255,176,32,0.3)]'
+                    : 'border-[#FFB020]/45 bg-[#FFB020]/12 text-[#FFB020] hover:bg-[#FFB020]/22'
+                }`}
+              >
+                <ArrowsLeftRight size={14} weight="bold" />
+                <span>
+                  {editPairingsMode ? t('ops.swapToggleActive') : t('ops.swapToggleBtn')}
+                </span>
+              </button>
+            )}
+
             <select
               value={selectedPlayerId ?? ''}
               onChange={(e) => setSelectedPlayerId(e.target.value || null)}
@@ -2042,6 +2423,7 @@ export function TournamentView({
           playerNames={playerNames}
           activeJudge={activeJudge}
           offlineSimulated={offlineSimulated}
+          canDirectEditScore={canDirectEditScore}
           onRecordMatch={async (matchId, winnerId, p1Score, p2Score) => {
             try {
               await api.recordRoundRobinMatch(tournamentId, {
@@ -2074,6 +2456,8 @@ export function TournamentView({
             }
           }}
           onRequestCorrection={(target) => setCorrectionTarget(target)}
+          onOpenForfeit={(target) => setForfeitTarget(target)}
+          onOpenEditScore={(target) => setEditScoreTarget(target)}
           onSelectPlayerHistory={(pid) => {
             setHistoryPlayerId(pid);
             setSubTab('my-history');
@@ -2089,7 +2473,11 @@ export function TournamentView({
           playerNames={playerNames}
           queue={detail.timedRankedQueue ?? {}}
           activeMatches={detail.timedRankedActiveMatches ?? []}
+          completedMatches={completedTimedRankedMatches}
           activeJudge={activeJudge}
+          canDirectEditScore={canDirectEditScore}
+          onOpenForfeit={(target) => setForfeitTarget(target)}
+          onOpenEditScore={(target) => setEditScoreTarget(target)}
           onUpdateQueue={async (playerId, status) => {
             try {
               await api.updateTimedRankedQueue(tournamentId, { playerId, status });
@@ -2154,6 +2542,10 @@ export function TournamentView({
               projectionsByMatchId={projectionsByMatchId}
               highlightedMatchIds={highlightedMatchIds}
               selectedPlayerId={selectedPlayerId}
+              editPairingsMode={editPairingsMode}
+              selectedSwapSlot={selectedSwapSlot}
+              onSelectSwapSlot={setSelectedSwapSlot}
+              onSwapSlots={(from, to) => void handleSwapBracketSlots(from, to)}
               onOpenMatch={(node) => setActiveJudgeMatchId(node.matchId)}
             />
           ) : (
@@ -2166,6 +2558,10 @@ export function TournamentView({
               projectionsByMatchId={projectionsByMatchId}
               highlightedMatchIds={highlightedMatchIds}
               selectedPlayerId={selectedPlayerId}
+              editPairingsMode={editPairingsMode}
+              selectedSwapSlot={selectedSwapSlot}
+              onSelectSwapSlot={setSelectedSwapSlot}
+              onSwapSlots={(from, to) => void handleSwapBracketSlots(from, to)}
               onOpenMatch={(node) => setActiveJudgeMatchId(node.matchId)}
             />
           )
@@ -2573,6 +2969,12 @@ export function TournamentView({
                         <span className="text-xs font-semibold text-[#CBD5E1]">
                           {localizeMatchRoundLabel(card.matchId, card.roundLabel)}
                         </span>
+                        {extractForfeitMeta(card).isForfeit && (
+                          <WoBadge
+                            compact
+                            title={extractForfeitMeta(card).forfeitReason ?? undefined}
+                          />
+                        )}
                         {card.tableNumber !== null && (
                           <span className="font-mono-num text-[10px] text-[#6E7E94]">
                             · 第 {card.tableNumber} 桌
@@ -2743,6 +3145,7 @@ export function TournamentView({
                           {m.stageLabelZh}
                         </span>
                         <span className="font-semibold text-[#F4F7FA]">{m.roundLabel}</span>
+                        {m.isForfeit && <WoBadge compact title={m.forfeitReason ?? undefined} />}
                       </div>
                       <div className="flex items-center gap-1.5">
                         {m.stadiumLabel && (
@@ -2750,6 +3153,32 @@ export function TournamentView({
                             {m.stadiumLabel}
                           </span>
                         )}
+                        {canDirectEditScore &&
+                          !m.isBye &&
+                          m.p1Id &&
+                          m.p2Id &&
+                          m.status === 'COMPLETED' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditScoreTarget({
+                                  matchId: m.matchId,
+                                  roundLabel: `${m.stageLabelZh} · ${m.roundLabel}`,
+                                  p1Id: m.p1Id,
+                                  p2Id: m.p2Id!,
+                                  p1Name,
+                                  p2Name,
+                                  currentScoreP1: m.p1Score ?? 0,
+                                  currentScoreP2: m.p2Score ?? 0,
+                                  isForfeit: m.isForfeit,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/10 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
+                            >
+                              <PencilSimple size={10} weight="bold" />
+                              <span>{t('ops.editScoreBtn')}</span>
+                            </button>
+                          )}
                         {m.isTopCutNode && (
                           <button
                             type="button"
@@ -2866,6 +3295,7 @@ export function TournamentView({
           playerNames={playerNames}
           activeJudge={activeJudge}
           offlineSimulated={offlineSimulated}
+          canDirectEditScore={canDirectEditScore}
           onSelectPlayerHistory={(pid) => {
             setHistoryPlayerId(pid);
             setSubTab('my-history');
@@ -2918,6 +3348,8 @@ export function TournamentView({
             }
           }}
           onRequestCorrection={(target) => setCorrectionTarget(target)}
+          onOpenForfeit={(target) => setForfeitTarget(target)}
+          onOpenEditScore={(target) => setEditScoreTarget(target)}
           onAdvanceToTopCut={async () => {
             // B7 Premature Top Cut Guard
             const swissIncomplete =
@@ -3078,6 +3510,9 @@ export function TournamentView({
         </div>
       )}
 
+      {/* Public Collapsible Tournament Ops Audit Trail */}
+      {detail && <OpsAuditTrailSection entries={detail.opsAuditLog} />}
+
       {/* 1-Handed Local-First Judge Scorer Drawer */}
       <JudgeScorerDrawer
         match={activeJudgeMatch}
@@ -3111,8 +3546,43 @@ export function TournamentView({
         }
         targetPoints={topCutTargetPoints}
         offlineSimulated={offlineSimulated}
+        canDirectEditScore={canDirectEditScore}
         onClose={() => setActiveJudgeMatchId(null)}
         onDispatchCommand={handleDispatchCommand}
+        onForfeitMatch={handleForfeitMatch}
+        onEditMatchScore={handleEditMatchScore}
+      />
+
+      {/* v9 Walkover / Forfeit (W.O.) Modal */}
+      <ForfeitMatchModal
+        target={forfeitTarget}
+        onClose={() => setForfeitTarget(null)}
+        onSubmit={handleForfeitMatch}
+      />
+
+      {/* v9 Direct Edit Any Round Score Modal (with 409 Cascade Reset Confirmation) */}
+      <EditMatchScoreModal
+        target={editScoreTarget}
+        onClose={() => setEditScoreTarget(null)}
+        onSubmit={handleEditMatchScore}
+      />
+
+      {/* v9 Swiss / Top Cut Rollback Confirmation Modal */}
+      <RollbackConfirmModal
+        kind={rollbackModal?.kind ?? null}
+        details={rollbackModal?.details ?? null}
+        busy={rollbackBusy}
+        onCancel={() => setRollbackModal(null)}
+        onConfirm={handleConfirmRollback}
+      />
+
+      {/* v9 Bracket Slot Swap Cascade Reset Confirmation Modal */}
+      <CascadeResetConfirmModal
+        open={Boolean(pendingSwapCascade)}
+        details={pendingSwapCascade?.details ?? null}
+        busy={swapBusy}
+        onCancel={() => setPendingSwapCascade(null)}
+        onConfirm={handleConfirmSwapCascade}
       />
 
       {/* Inline Pure-Text 3on3 Deck Editor Modal (Phase 1 or Phase 2 Top Cut Unlock) */}

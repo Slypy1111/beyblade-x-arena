@@ -206,6 +206,10 @@ function requestApi(options) {
           body && typeof body === 'object' && typeof body.error === 'string'
             ? body.error
             : 'HTTP_' + String(statusCode);
+        apiError.details =
+          body && typeof body === 'object' && body.details && typeof body.details === 'object'
+            ? body.details
+            : null;
         apiError.payload = body;
         reject(apiError);
       },
@@ -766,6 +770,182 @@ function registerJoin(code, payload, options) {
   });
 }
 
+function generateLinkCode(options) {
+  const opts = options || {};
+  return requestApi({
+    method: 'POST',
+    path: '/api/auth/link/code',
+    data: {},
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
+function claimLinkCode(code, options) {
+  const opts = options || {};
+  const cleanCode = typeof code === 'string' ? code.replace(/\s+/g, '').trim() : String(code || '').trim();
+  if (!cleanCode) {
+    return Promise.reject(new Error('請輸入 6 位綁定碼'));
+  }
+  return requestApi({
+    method: 'POST',
+    path: '/api/auth/link/claim',
+    data: { code: cleanCode },
+    apiBaseUrl: opts.apiBaseUrl
+  }).then(function (data) {
+    if (data && data.ok === true) {
+      if (typeof data.sessionToken === 'string' && data.sessionToken.trim().length > 0) {
+        setSessionToken(data.sessionToken);
+      }
+      if (data.user && typeof data.user === 'object') {
+        setSessionUser(data.user);
+      }
+    }
+    return data;
+  });
+}
+
+function forfeitMatch(tournamentId, matchId, payload, options) {
+  const opts = options || {};
+  const cleanTournamentId = typeof tournamentId === 'string' ? tournamentId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  if (!cleanTournamentId || !cleanMatchId) {
+    return Promise.reject(new Error('缺少賽事或場次 ID'));
+  }
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const absentSide =
+    typeof body.absentSide === 'string' ? body.absentSide.trim().toUpperCase() : 'P1';
+  const reqBody = {
+    absentSide: absentSide,
+    dropAbsentPlayer: body.dropAbsentPlayer !== false
+  };
+  if (typeof body.reason === 'string' && body.reason.trim().length > 0) {
+    reqBody.reason = body.reason.trim();
+  }
+  if (typeof body.judgeId === 'string' && body.judgeId.trim().length > 0) {
+    reqBody.judgeId = body.judgeId.trim();
+  }
+  return requestApi({
+    method: 'POST',
+    path:
+      '/api/tournaments/' +
+      encodeURIComponent(cleanTournamentId) +
+      '/matches/' +
+      encodeURIComponent(cleanMatchId) +
+      '/forfeit',
+    data: reqBody,
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
+function editMatchScore(tournamentId, matchId, payload, options) {
+  const opts = options || {};
+  const cleanTournamentId = typeof tournamentId === 'string' ? tournamentId.trim() : '';
+  const cleanMatchId = typeof matchId === 'string' ? matchId.trim() : '';
+  if (!cleanTournamentId || !cleanMatchId) {
+    return Promise.reject(new Error('缺少賽事或場次 ID'));
+  }
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const reqBody = {
+    winnerId: body.winnerId,
+    p1Score: Number(body.p1Score),
+    p2Score: Number(body.p2Score),
+    confirmCascadeReset: body.confirmCascadeReset === true
+  };
+  if (typeof body.reason === 'string' && body.reason.trim().length > 0) {
+    reqBody.reason = body.reason.trim();
+  }
+  if (typeof body.judgeId === 'string' && body.judgeId.trim().length > 0) {
+    reqBody.judgeId = body.judgeId.trim();
+  }
+  return requestApi({
+    method: 'PATCH',
+    path:
+      '/api/tournaments/' +
+      encodeURIComponent(cleanTournamentId) +
+      '/matches/' +
+      encodeURIComponent(cleanMatchId) +
+      '/score',
+    data: reqBody,
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
+function rollbackSwissRound(tournamentId, payload, options) {
+  const opts = options || {};
+  const cleanId = typeof tournamentId === 'string' ? tournamentId.trim() : '';
+  if (!cleanId) {
+    return Promise.reject(new Error('缺少賽事 ID'));
+  }
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const reqBody = {
+    confirm: body.confirm === true
+  };
+  if (typeof body.reason === 'string' && body.reason.trim().length > 0) {
+    reqBody.reason = body.reason.trim();
+  }
+  return requestApi({
+    method: 'POST',
+    path: '/api/tournaments/' + encodeURIComponent(cleanId) + '/swiss/rollback-round',
+    data: reqBody,
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
+function rollbackTopCutToSwiss(tournamentId, payload, options) {
+  const opts = options || {};
+  const cleanId = typeof tournamentId === 'string' ? tournamentId.trim() : '';
+  if (!cleanId) {
+    return Promise.reject(new Error('缺少賽事 ID'));
+  }
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const reqBody = {
+    confirm: body.confirm === true
+  };
+  if (typeof body.reason === 'string' && body.reason.trim().length > 0) {
+    reqBody.reason = body.reason.trim();
+  }
+  return requestApi({
+    method: 'POST',
+    path: '/api/tournaments/' + encodeURIComponent(cleanId) + '/topcut/rollback-to-swiss',
+    data: reqBody,
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
+function swapBracketSlots(tournamentId, payload, options) {
+  const opts = options || {};
+  const cleanId = typeof tournamentId === 'string' ? tournamentId.trim() : '';
+  if (!cleanId) {
+    return Promise.reject(new Error('缺少賽事 ID'));
+  }
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const from = body.from && typeof body.from === 'object' ? body.from : null;
+  const to = body.to && typeof body.to === 'object' ? body.to : null;
+  if (!from || !from.matchId || !from.side || !to || !to.matchId || !to.side) {
+    return Promise.reject(new Error('缺少互換對陣槽位資訊'));
+  }
+  const reqBody = {
+    from: {
+      matchId: String(from.matchId).trim(),
+      side: String(from.side).trim().toUpperCase()
+    },
+    to: {
+      matchId: String(to.matchId).trim(),
+      side: String(to.side).trim().toUpperCase()
+    },
+    confirmCascadeReset: body.confirmCascadeReset === true
+  };
+  if (typeof body.reason === 'string' && body.reason.trim().length > 0) {
+    reqBody.reason = body.reason.trim();
+  }
+  return requestApi({
+    method: 'POST',
+    path: '/api/tournaments/' + encodeURIComponent(cleanId) + '/bracket/swap-slots',
+    data: reqBody,
+    apiBaseUrl: opts.apiBaseUrl
+  });
+}
+
 function getLiveGlobePins(params, options) {
   const opts = options || {};
   const query = params && typeof params === 'object' ? params : {};
@@ -822,13 +1002,20 @@ module.exports = {
   wxLoginWithServer,
   demoLogin,
   ensureAuthenticated,
+  generateLinkCode,
+  claimLinkCode,
   getEventSquare,
   getMyTournaments,
   getTournament,
   createTournament,
   startTournament,
   submitMatchScore,
+  forfeitMatch,
+  editMatchScore,
   advanceRound,
+  rollbackSwissRound,
+  rollbackTopCutToSwiss,
+  swapBracketSlots,
   matchmakeTimedRanked,
   launchTopCut,
   lockTopCutDecks,

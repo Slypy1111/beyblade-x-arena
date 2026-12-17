@@ -11,6 +11,7 @@ import type {
   UgcReportDto,
 } from '@beyblade-x-arena/sync-protocol';
 import type {
+  AccountLinkCodeRecord,
   ArenaRepository,
   ArenaStoreSnapshot,
   ClubAnnouncementRecord,
@@ -51,7 +52,8 @@ type TrackedTableName =
   | 'club_join_requests'
   | 'referee_profiles'
   | 'witness_bookings'
-  | 'community_leaderboard';
+  | 'community_leaderboard'
+  | 'account_link_codes';
 
 const ALL_TABLES: readonly TrackedTableName[] = [
   'kv_meta',
@@ -72,6 +74,7 @@ const ALL_TABLES: readonly TrackedTableName[] = [
   'referee_profiles',
   'witness_bookings',
   'community_leaderboard',
+  'account_link_codes',
 ];
 
 const SCHEMA_SQL = `
@@ -85,6 +88,7 @@ CREATE TABLE IF NOT EXISTS users (
   blader_id TEXT PRIMARY KEY,
   email TEXT,
   handle TEXT,
+  wechat_open_id TEXT,
   updated_at TEXT,
   payload_json TEXT NOT NULL
 );
@@ -201,6 +205,14 @@ CREATE TABLE IF NOT EXISTS community_leaderboard (
   payload_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS account_link_codes (
+  code TEXT PRIMARY KEY,
+  issuer_blader_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed INTEGER NOT NULL,
+  payload_json TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_handle ON users(handle);
 CREATE INDEX IF NOT EXISTS idx_sessions_blader ON sessions(blader_id);
@@ -212,6 +224,7 @@ CREATE INDEX IF NOT EXISTS idx_conflicts_tournament ON conflicts(tournament_id, 
 CREATE INDEX IF NOT EXISTS idx_stores_region ON stores(region);
 CREATE INDEX IF NOT EXISTS idx_club_members_blader ON club_members(blader_id);
 CREATE INDEX IF NOT EXISTS idx_witness_bookings_referee ON witness_bookings(referee_blader_id);
+CREATE INDEX IF NOT EXISTS idx_account_link_codes_issuer ON account_link_codes(issuer_blader_id);
 `;
 
 export interface SqliteArenaRepositoryOptions {
@@ -305,6 +318,16 @@ export class SqliteArenaRepository implements ArenaRepository {
     `);
     this.db.exec(SCHEMA_SQL);
 
+    // Safe forward migration for pre-v9 SQLite databases missing users.wechat_open_id
+    const userColumns = this.db.prepare('PRAGMA table_info(users)').all();
+    const hasWechatCol = userColumns.some((col) => asString(col.name) === 'wechat_open_id');
+    if (!hasWechatCol) {
+      this.db.exec('ALTER TABLE users ADD COLUMN wechat_open_id TEXT');
+    }
+    this.db.exec(
+      'CREATE INDEX IF NOT EXISTS idx_users_wechat_open_id ON users(wechat_open_id)',
+    );
+
     this.tableCaches = {
       kv_meta: new Map(),
       users: new Map(),
@@ -324,6 +347,7 @@ export class SqliteArenaRepository implements ArenaRepository {
       referee_profiles: new Map(),
       witness_bookings: new Map(),
       community_leaderboard: new Map(),
+      account_link_codes: new Map(),
     };
 
     this.stmts = {
@@ -335,7 +359,7 @@ export class SqliteArenaRepository implements ArenaRepository {
       },
       users: {
         upsert: this.db.prepare(
-          'INSERT OR REPLACE INTO users (blader_id, email, handle, updated_at, payload_json) VALUES (?, ?, ?, ?, ?)',
+          'INSERT OR REPLACE INTO users (blader_id, email, handle, wechat_open_id, updated_at, payload_json) VALUES (?, ?, ?, ?, ?, ?)',
         ),
         del: this.db.prepare('DELETE FROM users WHERE blader_id = ?'),
       },
@@ -434,6 +458,12 @@ export class SqliteArenaRepository implements ArenaRepository {
           'INSERT OR REPLACE INTO community_leaderboard (handle, region, total_points, payload_json) VALUES (?, ?, ?, ?)',
         ),
         del: this.db.prepare('DELETE FROM community_leaderboard WHERE handle = ?'),
+      },
+      account_link_codes: {
+        upsert: this.db.prepare(
+          'INSERT OR REPLACE INTO account_link_codes (code, issuer_blader_id, expires_at, consumed, payload_json) VALUES (?, ?, ?, ?, ?)',
+        ),
+        del: this.db.prepare('DELETE FROM account_link_codes WHERE code = ?'),
       },
     };
   }
@@ -559,11 +589,21 @@ export class SqliteArenaRepository implements ArenaRepository {
       : [];
 
     const users: Record<string, UserAccount> = {};
-    for (const row of this.db.prepare('SELECT blader_id, payload_json FROM users').all()) {
+    for (const row of this.db
+      .prepare('SELECT blader_id, wechat_open_id, payload_json FROM users')
+      .all()) {
       const pk = asString(row.blader_id);
       const json = asString(row.payload_json);
       this.tableCaches.users.set(pk, json);
-      users[pk] = JSON.parse(json) as UserAccount;
+      const parsedUser = JSON.parse(json) as UserAccount;
+      if (
+        !parsedUser.wechatOpenId &&
+        typeof row.wechat_open_id === 'string' &&
+        row.wechat_open_id.length > 0
+      ) {
+        parsedUser.wechatOpenId = row.wechat_open_id;
+      }
+      users[pk] = parsedUser;
     }
 
     const sessions: Record<string, SessionRecord> = {};
@@ -721,6 +761,16 @@ export class SqliteArenaRepository implements ArenaRepository {
     }
     leaderboardEntries.sort((a, b) => a.rank - b.rank || b.totalPoints - a.totalPoints);
 
+    const accountLinkCodes: Record<string, AccountLinkCodeRecord> = {};
+    for (const row of this.db
+      .prepare('SELECT code, payload_json FROM account_link_codes')
+      .all()) {
+      const pk = asString(row.code);
+      const json = asString(row.payload_json);
+      this.tableCaches.account_link_codes.set(pk, json);
+      accountLinkCodes[pk] = JSON.parse(json) as AccountLinkCodeRecord;
+    }
+
     return {
       schemaVersion: 1,
       updatedAt,
@@ -745,6 +795,7 @@ export class SqliteArenaRepository implements ArenaRepository {
       clubJoinRequests,
       refereeProfiles,
       witnessBookings,
+      accountLinkCodes,
     };
   }
 
@@ -854,7 +905,7 @@ export class SqliteArenaRepository implements ArenaRepository {
       return {
         pk: u.bladerId,
         cacheValue: json,
-        params: [u.bladerId, u.email, u.handle, u.updatedAt, json],
+        params: [u.bladerId, u.email, u.handle, u.wechatOpenId ?? null, u.updatedAt, json],
       };
     });
 
@@ -1004,6 +1055,17 @@ export class SqliteArenaRepository implements ArenaRepository {
       };
     });
 
+    const accountLinkCodeEntries: DiffEntry[] = Object.values(
+      snapshot.accountLinkCodes ?? {},
+    ).map((c) => {
+      const json = JSON.stringify(c);
+      return {
+        pk: c.code,
+        cacheValue: json,
+        params: [c.code, c.issuerBladerId, c.expiresAt, c.consumedAt ? 1 : 0, json],
+      };
+    });
+
     this.db.exec('BEGIN IMMEDIATE');
     try {
       syncTable('kv_meta', kvMetaEntries);
@@ -1024,6 +1086,7 @@ export class SqliteArenaRepository implements ArenaRepository {
       syncTable('referee_profiles', refereeProfileEntries);
       syncTable('witness_bookings', witnessBookingEntries);
       syncTable('community_leaderboard', leaderboardEntries);
+      syncTable('account_link_codes', accountLinkCodeEntries);
       this.db.exec('COMMIT');
     } catch (err) {
       if (this.db.isTransaction) {

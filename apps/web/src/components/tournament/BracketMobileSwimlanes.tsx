@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
+  ArrowsLeftRight,
   ArrowUpLeft,
   Broadcast,
   Gavel,
   Medal,
   Trophy,
+  X,
 } from '@phosphor-icons/react';
 import type { BracketLane, BracketMatchNode, BracketState, StadiumUnit } from '@beyblade-x/domain';
 import type { MatchProjection } from '@beyblade-x-arena/sync-protocol';
-import type { EnrichedMatchState } from '../../lib/types.ts';
+import { extractForfeitMeta } from '../../lib/api.ts';
+import { useI18n } from '../../lib/i18n.tsx';
+import type { BracketSlotRef, EnrichedMatchState } from '../../lib/types.ts';
 import { ShieldBadge } from '../ShieldBadge.tsx';
+import { WoBadge } from './MatchOpsModals.tsx';
 
 interface BracketMobileSwimlanesProps {
   bracket: BracketState;
@@ -20,6 +25,10 @@ interface BracketMobileSwimlanesProps {
   projectionsByMatchId: ReadonlyMap<string, MatchProjection>;
   highlightedMatchIds: ReadonlySet<string>;
   selectedPlayerId: string | null;
+  editPairingsMode?: boolean;
+  selectedSwapSlot?: BracketSlotRef | null;
+  onSelectSwapSlot?: (slot: BracketSlotRef | null) => void;
+  onSwapSlots?: (from: BracketSlotRef, to: BracketSlotRef) => void;
   onOpenMatch: (node: BracketMatchNode) => void;
 }
 
@@ -92,8 +101,13 @@ export function BracketMobileSwimlanes({
   projectionsByMatchId,
   highlightedMatchIds,
   selectedPlayerId,
+  editPairingsMode = false,
+  selectedSwapSlot = null,
+  onSelectSwapSlot,
+  onSwapSlots,
   onOpenMatch,
 }: BracketMobileSwimlanesProps) {
+  const { t } = useI18n();
   const [activeLane, setActiveLane] = useState<BracketLane>('UPPER');
   const [flashedMatchId, setFlashedMatchId] = useState<string | null>(null);
 
@@ -187,8 +201,68 @@ export function BracketMobileSwimlanes({
     return formatSeedSource(source, bracket.matches, isBye);
   };
 
+  const selectedSlotDisplayName = useMemo(() => {
+    if (!selectedSwapSlot) return '';
+    const node = bracket.matches[selectedSwapSlot.matchId];
+    if (!node) return `${selectedSwapSlot.matchId} ${selectedSwapSlot.side}`;
+    const pid = selectedSwapSlot.side === 'P1' ? node.p1Id : node.p2Id;
+    if (pid) return playerNames.get(pid) ?? pid;
+    const src = selectedSwapSlot.side === 'P1' ? node.p1Source : node.p2Source;
+    const isBye = selectedSwapSlot.side === 'P1' ? node.p1Bye : node.p2Bye;
+    return formatSeedSource(src, bracket.matches, isBye);
+  }, [selectedSwapSlot, bracket.matches, playerNames]);
+
+  const handleTapSlot = (matchId: string, side: 'P1' | 'P2') => {
+    if (!editPairingsMode) return;
+    if (!selectedSwapSlot) {
+      onSelectSwapSlot?.({ matchId, side });
+      return;
+    }
+    if (selectedSwapSlot.matchId === matchId && selectedSwapSlot.side === side) {
+      onSelectSwapSlot?.(null);
+      return;
+    }
+    const from = selectedSwapSlot;
+    onSelectSwapSlot?.(null);
+    onSwapSlots?.(from, { matchId, side });
+  };
+
   return (
     <div className="space-y-4">
+      {/* v9 Tap-to-Swap Helper Pill */}
+      {editPairingsMode && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+            selectedSwapSlot
+              ? 'border-[#FFB020]/65 bg-[#FFB020]/16 text-[#FDE68A]'
+              : 'border-[#00D4FF]/45 bg-[#00D4FF]/12 text-[#BAE6FD]'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-bold">
+            <ArrowsLeftRight
+              size={15}
+              weight="bold"
+              className={selectedSwapSlot ? 'shrink-0 text-[#FFB020]' : 'shrink-0 text-[#00D4FF]'}
+            />
+            <span>
+              {selectedSwapSlot
+                ? t('ops.swapHintSelected', { name: selectedSlotDisplayName })
+                : t('ops.swapHintMobileIdle')}
+            </span>
+          </div>
+          {selectedSwapSlot && (
+            <button
+              type="button"
+              onClick={() => onSelectSwapSlot?.(null)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/50 bg-[#05070B] px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020]"
+            >
+              <X size={12} weight="bold" />
+              <span>{t('ops.swapClearBtn')}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Lane Switcher Tabs */}
       <div className={`grid gap-2 ${laneTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {laneTabs.map((tab) => {
@@ -247,6 +321,11 @@ export function BracketMobileSwimlanes({
                 const serverState = matchStates[node.matchId];
                 const p1Score = proj?.scoreP1 ?? serverState?.p1Score ?? 0;
                 const p2Score = proj?.scoreP2 ?? serverState?.p2Score ?? 0;
+                const nodeForfeit = extractForfeitMeta(node);
+                const stateForfeit = extractForfeitMeta(serverState);
+                const isForfeit = Boolean(nodeForfeit.isForfeit || stateForfeit.isForfeit);
+                const forfeitReasonText =
+                  nodeForfeit.forfeitReason ?? stateForfeit.forfeitReason ?? undefined;
 
                 const loserTarget = node.loserNextMatchId
                   ? bracket.matches[node.loserNextMatchId]
@@ -299,6 +378,7 @@ export function BracketMobileSwimlanes({
                       </div>
 
                       <div className="flex items-center gap-1.5">
+                        {isForfeit && <WoBadge compact title={forfeitReasonText} />}
                         {stadium && (
                           <span className="inline-flex items-center gap-1 rounded border border-[#FFB020]/45 bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
                             <Broadcast size={12} weight="bold" className="animate-pulse" />
@@ -343,17 +423,43 @@ export function BracketMobileSwimlanes({
                       ].map((slot) => {
                         const isMyPlayer =
                           selectedPlayerId !== null && slot.id === selectedPlayerId;
+                        const isSwapSelected =
+                          editPairingsMode &&
+                          selectedSwapSlot?.matchId === node.matchId &&
+                          selectedSwapSlot.side === slot.side;
+                        const canTapSwap = editPairingsMode && !isSkipped;
                         return (
                           <div
                             key={slot.side}
-                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 ${
-                              isMyPlayer
-                                ? 'border-[#00D4FF]/60 bg-[#00D4FF]/12'
-                                : slot.isWinner
-                                  ? isThirdPlace
-                                    ? 'border-[#D97706]/50 bg-[#D97706]/12'
-                                    : 'border-[#10B981]/35 bg-[#10B981]/8'
-                                  : 'border-white/6 bg-[#090C10]/80'
+                            role={canTapSwap ? 'button' : undefined}
+                            tabIndex={canTapSwap ? 0 : undefined}
+                            onClick={
+                              canTapSwap
+                                ? () => handleTapSlot(node.matchId, slot.side)
+                                : undefined
+                            }
+                            onKeyDown={
+                              canTapSwap
+                                ? (e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      handleTapSlot(node.matchId, slot.side);
+                                    }
+                                  }
+                                : undefined
+                            }
+                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition ${
+                              isSwapSelected
+                                ? 'cursor-pointer border-[#FFB020] bg-[#FFB020]/18 ring-2 ring-[#FFB020]/60 shadow-[0_0_20px_rgba(255,176,32,0.22)]'
+                                : canTapSwap
+                                  ? 'cursor-pointer border-dashed border-[#00D4FF]/45 bg-[#090C10]/90 hover:border-[#FFB020] hover:bg-[#FFB020]/10'
+                                  : isMyPlayer
+                                    ? 'border-[#00D4FF]/60 bg-[#00D4FF]/12'
+                                    : slot.isWinner
+                                      ? isThirdPlace
+                                        ? 'border-[#D97706]/50 bg-[#D97706]/12'
+                                        : 'border-[#10B981]/35 bg-[#10B981]/8'
+                                      : 'border-white/6 bg-[#090C10]/80'
                             }`}
                           >
                             <div className="min-w-0 flex-1">
@@ -395,6 +501,17 @@ export function BracketMobileSwimlanes({
                             </div>
 
                             <div className="flex items-center gap-1.5">
+                              {canTapSwap && (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                    isSwapSelected
+                                      ? 'bg-[#FFB020] text-[#05070B]'
+                                      : 'bg-[#00D4FF]/15 text-[#00D4FF]'
+                                  }`}
+                                >
+                                  <ArrowsLeftRight size={11} weight="bold" />
+                                </span>
+                              )}
                               {proj?.hasPendingLocalCommands && (
                                 <span className="rounded bg-[#FFB020]/20 px-1 py-0.5 text-[9px] font-bold text-[#FFB020]">
                                   待同步

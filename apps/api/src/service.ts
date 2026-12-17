@@ -3,6 +3,7 @@ import {
   advanceBracketMatch,
   adviseTournamentFormat,
   appendMatchEvent,
+  BracketOperationError,
   buildWizardRecommendation,
   canJudgeScoreTable,
   canManageClub,
@@ -10,6 +11,7 @@ import {
   canViewDeckSnapshot,
   checkRefereeSelfMatchConflict,
   checkWitnessBookingConflict,
+  collectDownstreamBracketMatchIds,
   COMMUNITY_TIER_POINTS,
   completeStadiumMatch,
   computeClubLeaderboard,
@@ -29,10 +31,12 @@ import {
   DEFAULT_TIMED_RANKED_OPTIONS,
   disambiguateDuplicateName,
   dispatchNextMatches,
+  editBracketMatchResult,
   estimateTournamentMakespan,
   evaluateRoundAdvanceGuard,
   extractPlayerMatchHistory,
   findNextTimedRankedAssignments,
+  forfeitBracketMatch,
   generateJoinCode,
   generateRoundRobinSchedule,
   getActiveDeckSnapshotForPhase,
@@ -63,6 +67,7 @@ import {
   startStadiumMatch,
   submitDraftDeck,
   submitPhase2Deck,
+  swapBracketSlots,
   updateGlicko2Ratings,
   validateClubSocialChannel,
   validateCombo,
@@ -74,6 +79,8 @@ import {
   type BeyComboInput,
   type BeyType,
   type BracketFormat,
+  type BracketMatchNode,
+  type BracketSlotRef,
   type ClubLeaderboardRow,
   type ClubRole,
   type ClubSocialChannel,
@@ -85,6 +92,7 @@ import {
   type DeckVisibilityPolicy,
   type DirectElimByeWarning,
   type FinishType,
+  type ForfeitSide,
   type Glicko2Rating,
   type GrandFinalsPolicy,
   type HardwareSlot,
@@ -100,6 +108,8 @@ import {
   type MatchLedgerConfig,
   type MatchSide,
   type MetagameTelemetryReport,
+  type OpsAuditEntry,
+  type OpsAuditEntryType,
   type PartCategory,
   type PartLine,
   type PlayerDeckRegistration,
@@ -115,6 +125,7 @@ import {
   type SegmentTelemetryReport,
   type SpinDirection,
   type SwissMatchResult,
+  type SwissPairing,
   type TelemetryMatchRecord,
   type TimedRankedAssignment,
   type TimedRankedMatchDelta,
@@ -162,13 +173,16 @@ import {
   type WeChatSecurityHookClient,
 } from '@beyblade-x-arena/sync-protocol';
 import {
+  ACCOUNT_LINK_CODE_TTL_MS,
   AuthRuntimeStore,
   createSessionRecord,
   deriveHandleFromEmail,
   dispatchOtpEmailViaResend,
   generateBladerId,
+  generateSixDigitOtp,
   HANDLE_PATTERN,
   hashSessionToken,
+  isWechatSyntheticEmail,
   normalizeEmail,
   normalizeHandleInput,
   OTP_TTL_SECONDS,
@@ -205,6 +219,7 @@ import {
   REFEREE_SETTLEMENT_DISCLAIMER,
 } from './v5-seed.js';
 import type {
+  AccountLinkCodeRecord,
   ArenaRepository,
   ArenaStoreSnapshot,
   AuthUserDto,
@@ -257,6 +272,7 @@ import type {
   StoreVerificationTier,
   SwissRoundRecord,
   TimedRankedActiveMatch,
+  TimedRankedMatchRecord,
   TimedRankedQueueEntry,
   TournamentDetailResponse,
   TournamentPatch,
@@ -468,6 +484,9 @@ export class ArenaService {
     }
     if (!this.store.sessions) {
       this.store.sessions = {};
+    }
+    if (!this.store.accountLinkCodes) {
+      this.store.accountLinkCodes = {};
     }
     if (!this.store.stores || this.store.stores.length === 0) {
       this.store.stores = build520OpenDataStores(nowUtc);
@@ -2419,6 +2438,13 @@ export class ArenaService {
       roundLabel: rec.roundLabel,
       stadiumId: hosting?.stadiumId ?? null,
       officiatedByBladerId: rec.officiatedByBladerId ?? null,
+      ...(rec.isForfeit
+        ? {
+            isForfeit: true,
+            forfeitSide: rec.forfeitSide,
+            forfeitReason: rec.forfeitReason ?? null,
+          }
+        : {}),
     };
   }
 
@@ -2596,6 +2622,13 @@ export class ArenaService {
         p2Points: m.p2Points,
         playedAt: m.playedAt,
         seq: m.sequence,
+        ...(m.isForfeit
+          ? {
+              isForfeit: true,
+              forfeitSide: m.forfeitSide,
+              forfeitReason: m.forfeitReason ?? null,
+            }
+          : {}),
       })),
       opts,
     );
@@ -2643,6 +2676,13 @@ export class ArenaService {
           p1Points: res?.p1Points ?? null,
           p2Points: res?.p2Points ?? null,
           isBye: pairing.isBye || pairing.p2Id === null,
+          ...(res?.isForfeit
+            ? {
+                isForfeit: true,
+                forfeitSide: res.forfeitSide,
+                forfeitReason: res.forfeitReason ?? null,
+              }
+            : {}),
           playedAt: lastTs,
           seq: roundRec.round * 1000 + pairing.tableNumber,
         });
@@ -2694,6 +2734,13 @@ export class ArenaService {
             p1Points: res?.p1Points ?? null,
             p2Points: res?.p2Points ?? null,
             isBye: false,
+            ...(res?.isForfeit
+              ? {
+                  isForfeit: true,
+                  forfeitSide: res.forfeitSide,
+                  forfeitReason: res.forfeitReason ?? null,
+                }
+              : {}),
             playedAt: lastTs,
             seq: rrRound.round * 1000 + pairing.tableNumber,
           });
@@ -2716,6 +2763,13 @@ export class ArenaService {
         p1Points: m.p1Points,
         p2Points: m.p2Points,
         isBye: false,
+        ...(m.isForfeit
+          ? {
+              isForfeit: true,
+              forfeitSide: m.forfeitSide,
+              forfeitReason: m.forfeitReason ?? null,
+            }
+          : {}),
         playedAt: m.playedAt,
         seq: m.sequence,
         p1RatingDelta: delta?.p1Delta ?? null,
@@ -2750,6 +2804,13 @@ export class ArenaService {
           p1Points: state ? state.p1Score : null,
           p2Points: state ? state.p2Score : null,
           isBye: Boolean(node.p1Bye || node.p2Bye),
+          ...(node.isForfeit
+            ? {
+                isForfeit: true,
+                forfeitSide: node.forfeitSide,
+                forfeitReason: node.forfeitReason ?? null,
+              }
+            : {}),
           playedAt: lastTs,
           seq: 100_000 + node.round * 100 + idx,
         });
@@ -2983,6 +3044,7 @@ export class ArenaService {
       timedRankedActiveMatches: t.timedRankedActiveMatches ?? [],
       judges,
       correctionRequests,
+      opsAuditLog: t.opsAuditLog ?? [],
       roundAdvanceGuard,
       unifiedFinalRankings,
       playerMatchHistories,
@@ -10351,6 +10413,1860 @@ export class ArenaService {
       booking,
       refereeProfile: refProfile ? this.toRefereeDirectoryEntry(refProfile) : null,
       boundJudge,
+    };
+  }
+
+  // ============================================================================
+  // v9 Cross-Platform Account Linking (Email <-> WeChat Unified bladerId)
+  // ============================================================================
+
+  private getAccountLinkCodesMap(): Record<string, AccountLinkCodeRecord> {
+    if (!this.store.accountLinkCodes) {
+      this.store.accountLinkCodes = {};
+    }
+    return this.store.accountLinkCodes;
+  }
+
+  generateAccountLinkCode(
+    user: UserAccount,
+    nowMs: number = Date.now(),
+  ): {
+    ok: true;
+    code: string;
+    expiresAt: string;
+    primaryBladerId: string;
+    primaryHandle: string;
+    primaryEmail: string;
+    hasWechatBound: boolean;
+  } {
+    const codes = this.getAccountLinkCodesMap();
+
+    // Invalidate any previous unused codes issued by this user
+    for (const [existingCode, rec] of Object.entries(codes)) {
+      if (rec.issuerBladerId === user.bladerId && !rec.consumedAt) {
+        delete codes[existingCode];
+      }
+    }
+
+    let code = generateSixDigitOtp();
+    let attempts = 0;
+    while (codes[code] && attempts < 20) {
+      code = generateSixDigitOtp();
+      attempts += 1;
+    }
+
+    const createdAt = new Date(nowMs).toISOString();
+    const expiresAtMs = nowMs + ACCOUNT_LINK_CODE_TTL_MS;
+    const expiresAt = new Date(expiresAtMs).toISOString();
+
+    codes[code] = {
+      code,
+      issuerBladerId: user.bladerId,
+      createdAt,
+      expiresAt,
+      expiresAtMs,
+      consumedAt: null,
+      consumedByBladerId: null,
+    };
+
+    this.persist();
+
+    return {
+      ok: true,
+      code,
+      expiresAt,
+      primaryBladerId: user.bladerId,
+      primaryHandle: user.handle,
+      primaryEmail: user.email,
+      hasWechatBound: Boolean(user.wechatOpenId),
+    };
+  }
+
+  claimAccountLinkCode(
+    claimant: UserAccount,
+    input: { code: string },
+    nowMs: number = Date.now(),
+  ): {
+    ok: true;
+    user: AuthUserDto;
+    mergedFromBladerId: string;
+    unified: true;
+  } {
+    const normalizedCode = input.code.trim();
+    const codes = this.getAccountLinkCodesMap();
+    const rec = codes[normalizedCode];
+    if (!rec || rec.consumedAt) {
+      throw new HttpServiceError(
+        404,
+        'INVALID_LINK_CODE',
+        'Account link code is invalid or has already been used.',
+      );
+    }
+
+    if (nowMs > rec.expiresAtMs) {
+      throw new HttpServiceError(
+        410,
+        'LINK_CODE_EXPIRED',
+        'Account link code has expired. Generate a fresh 6-digit code and try again.',
+      );
+    }
+
+    const users = this.getUsersMap();
+    const issuer = users[rec.issuerBladerId];
+    if (!issuer) {
+      throw new HttpServiceError(
+        404,
+        'INVALID_LINK_CODE',
+        'Account link code issuer no longer exists.',
+      );
+    }
+
+    if (issuer.bladerId === claimant.bladerId) {
+      throw new HttpServiceError(
+        409,
+        'CANNOT_LINK_SELF',
+        'Cannot link an account to itself. Sign in with your second platform account to claim this code.',
+      );
+    }
+
+    if (
+      issuer.wechatOpenId &&
+      claimant.wechatOpenId &&
+      issuer.wechatOpenId !== claimant.wechatOpenId
+    ) {
+      throw new HttpServiceError(
+        409,
+        'WECHAT_ALREADY_BOUND',
+        'Both accounts already have different WeChat identities bound.',
+      );
+    }
+
+    const issuerSynthetic = isWechatSyntheticEmail(issuer.email);
+    const claimantSynthetic = isWechatSyntheticEmail(claimant.email);
+
+    let primary: UserAccount;
+    let secondary: UserAccount;
+    if (!issuerSynthetic && claimantSynthetic) {
+      primary = issuer;
+      secondary = claimant;
+    } else if (issuerSynthetic && !claimantSynthetic) {
+      primary = claimant;
+      secondary = issuer;
+    } else {
+      // Both real emails (or both synthetic): code issuer survives
+      primary = issuer;
+      secondary = claimant;
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
+    const fromId = secondary.bladerId;
+    const toId = primary.bladerId;
+
+    // 1. Merge user account fields cleanly onto surviving primary account
+    primary.wechatOpenId = primary.wechatOpenId ?? secondary.wechatOpenId ?? null;
+    primary.linkedPlayerIds = [
+      ...new Set([...primary.linkedPlayerIds, ...secondary.linkedPlayerIds]),
+    ];
+
+    const hiddenMap = new Map<string, HiddenEventRef>();
+    for (const ref of [...(primary.hiddenEventRefs ?? []), ...(secondary.hiddenEventRefs ?? [])]) {
+      hiddenMap.set(`${ref.tournamentId}:${ref.scope}`, ref);
+    }
+    primary.hiddenEventRefs = [...hiddenMap.values()];
+
+    const garageById = new Map<string, SavedLoadout>();
+    for (const loadout of [...primary.garage, ...secondary.garage]) {
+      if (!garageById.has(loadout.loadoutId)) {
+        garageById.set(loadout.loadoutId, loadout);
+      }
+    }
+    primary.garage = [...garageById.values()];
+
+    const passkeyById = new Map(primary.passkeyCredentials.map((c) => [c.credentialId, c]));
+    for (const cred of secondary.passkeyCredentials) {
+      if (!passkeyById.has(cred.credentialId)) {
+        passkeyById.set(cred.credentialId, cred);
+      }
+    }
+    primary.passkeyCredentials = [...passkeyById.values()];
+
+    primary.glickoRatingHistory = [
+      ...primary.glickoRatingHistory,
+      ...secondary.glickoRatingHistory,
+    ].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+
+    const prevHandles = new Set<string>([
+      ...primary.previousHandles,
+      ...secondary.previousHandles,
+      secondary.handle,
+    ]);
+    prevHandles.delete(primary.handle);
+    primary.previousHandles = [...prevHandles];
+
+    primary.catalogContributorCount =
+      (primary.catalogContributorCount ?? 0) + (secondary.catalogContributorCount ?? 0);
+    primary.seasonalCommunityPoints =
+      (primary.seasonalCommunityPoints ?? 0) + (secondary.seasonalCommunityPoints ?? 0);
+    if (!primary.primaryClubId && secondary.primaryClubId) {
+      primary.primaryClubId = secondary.primaryClubId;
+      primary.primaryClubChangedAt = secondary.primaryClubChangedAt ?? null;
+    }
+    primary.updatedAt = nowIso;
+
+    // 2. Re-point all tournament organizer, player, waitlist, judge, officiation & ops audit refs
+    for (const t of Object.values(this.store.tournaments)) {
+      let touched = false;
+      if (t.organizerBladerId === fromId) {
+        t.organizerBladerId = toId;
+        touched = true;
+      }
+      for (const p of t.players) {
+        if (p.bladerId === fromId) {
+          p.bladerId = toId;
+          touched = true;
+        }
+        if (p.userId === fromId) {
+          p.userId = toId;
+          touched = true;
+        }
+      }
+      for (const w of t.waitlist ?? []) {
+        if (w.bladerId === fromId) {
+          w.bladerId = toId;
+          touched = true;
+        }
+      }
+      for (const j of t.judges ?? []) {
+        if (j.bladerId === fromId) {
+          j.bladerId = toId;
+          touched = true;
+        }
+      }
+      for (const ledger of Object.values(t.matchLedgers)) {
+        if (ledger.officiatedByBladerId === fromId) {
+          ledger.officiatedByBladerId = toId;
+          touched = true;
+        }
+      }
+      for (const trm of t.timedRankedMatches ?? []) {
+        if (trm.officiatedByBladerId === fromId) {
+          trm.officiatedByBladerId = toId;
+          touched = true;
+        }
+      }
+      for (const corr of t.correctionRequests ?? []) {
+        if (corr.originalScorerBladerId === fromId) {
+          corr.originalScorerBladerId = toId;
+          touched = true;
+        }
+      }
+      for (const audit of t.opsAuditLog ?? []) {
+        if (audit.actorBladerId === fromId) {
+          audit.actorBladerId = toId;
+          touched = true;
+        }
+      }
+      if (touched) {
+        t.updatedAt = nowIso;
+      }
+    }
+
+    // 3. Re-point club founder, memberships (deduplicating (clubId, bladerId) PK), announcements & join requests
+    for (const club of this.store.clubs ?? []) {
+      if (club.founderBladerId === fromId) {
+        club.founderBladerId = toId;
+        club.updatedAt = nowIso;
+      }
+    }
+    const clubMembers = this.store.clubMembers ?? [];
+    const rolePriority: Record<ClubRole, number> = {
+      FOUNDER: 3,
+      OFFICER: 2,
+      MEMBER: 1,
+    };
+    const mergedMembers: ClubMemberRecord[] = [];
+    const existingPrimaryClubs = new Map<string, ClubMemberRecord>();
+    for (const m of clubMembers) {
+      if (m.bladerId === toId) {
+        existingPrimaryClubs.set(m.clubId, m);
+      }
+    }
+    const primaryHasPrimaryClub = [...existingPrimaryClubs.values()].some((m) => m.isPrimaryClub);
+    for (const m of clubMembers) {
+      if (m.bladerId !== fromId) {
+        mergedMembers.push(m);
+        continue;
+      }
+      const existing = existingPrimaryClubs.get(m.clubId);
+      if (existing) {
+        if (rolePriority[m.role] > rolePriority[existing.role]) {
+          existing.role = m.role;
+        }
+        existing.activeEventsLast90d = Math.max(
+          existing.activeEventsLast90d,
+          m.activeEventsLast90d,
+        );
+        existing.isPrimaryClub = existing.isPrimaryClub || (!primaryHasPrimaryClub && m.isPrimaryClub);
+      } else {
+        const repointed: ClubMemberRecord = {
+          ...m,
+          bladerId: toId,
+          isPrimaryClub: primaryHasPrimaryClub ? false : m.isPrimaryClub,
+        };
+        existingPrimaryClubs.set(repointed.clubId, repointed);
+        mergedMembers.push(repointed);
+      }
+    }
+    this.store.clubMembers = mergedMembers;
+
+    for (const ann of this.store.clubAnnouncements ?? []) {
+      if (ann.authorBladerId === fromId) {
+        ann.authorBladerId = toId;
+      }
+    }
+    for (const req of this.store.clubJoinRequests ?? []) {
+      if (req.bladerId === fromId) {
+        req.bladerId = toId;
+      }
+      if (req.reviewedByBladerId === fromId) {
+        req.reviewedByBladerId = toId;
+      }
+    }
+
+    // 4. Re-point referee profiles (deduplicating bladerId PK) & witness bookings
+    const refProfiles = this.store.refereeProfiles ?? [];
+    const primaryRef = refProfiles.find((r) => r.bladerId === toId);
+    const secondaryRefIdx = refProfiles.findIndex((r) => r.bladerId === fromId);
+    if (secondaryRefIdx >= 0) {
+      const secondaryRef = refProfiles[secondaryRefIdx]!;
+      if (primaryRef) {
+        primaryRef.baseActivityStats = {
+          officiatedMatches:
+            primaryRef.baseActivityStats.officiatedMatches +
+            secondaryRef.baseActivityStats.officiatedMatches,
+          officiatedTournaments:
+            primaryRef.baseActivityStats.officiatedTournaments +
+            secondaryRef.baseActivityStats.officiatedTournaments,
+          headJudgeEvents:
+            primaryRef.baseActivityStats.headJudgeEvents +
+            secondaryRef.baseActivityStats.headJudgeEvents,
+          disputedMatches:
+            primaryRef.baseActivityStats.disputedMatches +
+            secondaryRef.baseActivityStats.disputedMatches,
+          quizScorePct: Math.max(
+            primaryRef.baseActivityStats.quizScorePct,
+            secondaryRef.baseActivityStats.quizScorePct,
+          ),
+          lastOfficiatedAtIso:
+            primaryRef.baseActivityStats.lastOfficiatedAtIso &&
+            secondaryRef.baseActivityStats.lastOfficiatedAtIso
+              ? primaryRef.baseActivityStats.lastOfficiatedAtIso >=
+                secondaryRef.baseActivityStats.lastOfficiatedAtIso
+                ? primaryRef.baseActivityStats.lastOfficiatedAtIso
+                : secondaryRef.baseActivityStats.lastOfficiatedAtIso
+              : (primaryRef.baseActivityStats.lastOfficiatedAtIso ??
+                secondaryRef.baseActivityStats.lastOfficiatedAtIso),
+        };
+        primaryRef.updatedAt = nowIso;
+        refProfiles.splice(secondaryRefIdx, 1);
+      } else {
+        secondaryRef.bladerId = toId;
+        secondaryRef.handle = primary.handle;
+        secondaryRef.displayName = primary.displayName;
+        secondaryRef.updatedAt = nowIso;
+      }
+    }
+
+    for (const booking of this.store.witnessBookings ?? []) {
+      if (booking.requesterBladerId === fromId) {
+        booking.requesterBladerId = toId;
+        booking.requesterHandle = primary.handle;
+        booking.requesterDisplayName = primary.displayName;
+      }
+      if (booking.refereeBladerId === fromId) {
+        booking.refereeBladerId = toId;
+        booking.refereeHandle = primary.handle;
+        booking.refereeDisplayName = primary.displayName;
+      }
+      if (booking.opponentBladerId === fromId) {
+        booking.opponentBladerId = toId;
+        booking.opponentHandle = primary.handle;
+      }
+    }
+
+    // 5. Re-point discussions, stores, sparring beacons, UGC records
+    for (const post of this.store.discussions) {
+      if (post.authorId === fromId) {
+        post.authorId = toId;
+      }
+    }
+    for (const store of this.store.stores ?? []) {
+      if (store.submittedByBladerId === fromId) {
+        store.submittedByBladerId = toId;
+      }
+    }
+    for (const beacon of this.store.sparringBeacons ?? []) {
+      if (beacon.hostBladerId === fromId) {
+        beacon.hostBladerId = toId;
+        beacon.hostHandle = primary.handle;
+        beacon.hostDisplayName = primary.displayName;
+      }
+    }
+
+    // 6. Re-point ALL active sessions of the merged secondary account to surviving primary bladerId
+    const sessions = this.getSessionsMap();
+    for (const session of Object.values(sessions)) {
+      if (session.bladerId === fromId) {
+        session.bladerId = toId;
+      }
+    }
+
+    // 7. Mark code consumed, remove other unused codes from merged account, delete secondary user
+    rec.consumedAt = nowIso;
+    rec.consumedByBladerId = claimant.bladerId;
+    for (const [otherCode, otherRec] of Object.entries(codes)) {
+      if (otherCode !== normalizedCode && otherRec.issuerBladerId === fromId && !otherRec.consumedAt) {
+        delete codes[otherCode];
+      }
+    }
+    delete users[fromId];
+
+    this.persist();
+
+    return {
+      ok: true,
+      user: toAuthUserDto(primary),
+      mergedFromBladerId: fromId,
+      unified: true,
+    };
+  }
+
+  // ============================================================================
+  // v9 Reversible Tournament Ops (Forfeit, Edit Score, Rollbacks, Bracket Swap)
+  // ============================================================================
+
+  private appendOpsAuditEntry(
+    t: TournamentRecord,
+    actor: UserAccount,
+    entry: {
+      type: OpsAuditEntryType;
+      summary: string;
+      matchId?: string | null;
+      affectedMatchIds?: string[];
+      reason?: string | null;
+      createdAt?: string;
+    },
+  ): OpsAuditEntry {
+    const record: OpsAuditEntry = {
+      auditId: `ops_${crypto.randomBytes(6).toString('hex')}`,
+      type: entry.type,
+      actorBladerId: actor.bladerId,
+      actorHandle: actor.handle,
+      summary: entry.summary,
+      matchId: entry.matchId ?? null,
+      ...(entry.affectedMatchIds !== undefined
+        ? { affectedMatchIds: entry.affectedMatchIds }
+        : {}),
+      reason: entry.reason ?? null,
+      createdAt: entry.createdAt ?? new Date().toISOString(),
+    };
+    if (!t.opsAuditLog) t.opsAuditLog = [];
+    t.opsAuditLog.push(record);
+    return record;
+  }
+
+  private resolveTournamentMatchTarget(
+    t: TournamentRecord,
+    matchId: string,
+  ):
+    | {
+        kind: 'SWISS';
+        roundRec: SwissRoundRecord;
+        pairing: SwissPairing;
+        existingResult: SwissMatchResult | null;
+        p1Id: string;
+        p2Id: string;
+        tableNumber: number;
+        roundLabel: string;
+        targetScore: number;
+      }
+    | {
+        kind: 'ROUND_ROBIN';
+        roundRec: RoundRobinRound;
+        pairing: RoundRobinRound['pairings'][number];
+        existingResult: RoundRobinMatchResult | null;
+        p1Id: string;
+        p2Id: string;
+        tableNumber: number;
+        roundLabel: string;
+        targetScore: number;
+      }
+    | {
+        kind: 'TIMED_RANKED';
+        activeMatch: TimedRankedActiveMatch | null;
+        completedMatch: TimedRankedMatchRecord | null;
+        p1Id: string;
+        p2Id: string;
+        tableNumber: number;
+        roundLabel: string;
+        targetScore: number;
+      }
+    | {
+        kind: 'TOPCUT';
+        node: BracketMatchNode;
+        p1Id: string;
+        p2Id: string;
+        tableNumber: number | undefined;
+        roundLabel: string;
+        targetScore: number;
+      } {
+    // 1. Swiss (searches ALL rounds including past rounds!)
+    for (const roundRec of t.swissRoundRecords) {
+      const pairing = roundRec.pairings.find((p) => p.matchId === matchId);
+      if (pairing) {
+        if (pairing.isBye || pairing.p2Id === null) {
+          throw new HttpServiceError(
+            409,
+            'CANNOT_MODIFY_BYE',
+            `Match "${matchId}" is a Swiss BYE and cannot be forfeited or score-edited.`,
+          );
+        }
+        const existingResult = roundRec.results.find((r) => r.matchId === matchId) ?? null;
+        const ledger = t.matchLedgers[matchId];
+        return {
+          kind: 'SWISS',
+          roundRec,
+          pairing,
+          existingResult,
+          p1Id: pairing.p1Id,
+          p2Id: pairing.p2Id,
+          tableNumber: pairing.tableNumber,
+          roundLabel: `Swiss Round ${roundRec.round} - Table ${pairing.tableNumber}`,
+          targetScore: resolvePhaseTargetScore(
+            t.matchFormat,
+            'SWISS',
+            ledger?.config.targetScore ?? 4,
+          ),
+        };
+      }
+    }
+
+    // 2. Round Robin
+    for (const roundRec of t.roundRobinRounds ?? []) {
+      const pairing = roundRec.pairings.find((p) => p.matchId === matchId);
+      if (pairing) {
+        const existingResult =
+          (t.roundRobinResults ?? []).find((r) => r.matchId === matchId) ?? null;
+        return {
+          kind: 'ROUND_ROBIN',
+          roundRec,
+          pairing,
+          existingResult,
+          p1Id: pairing.p1Id,
+          p2Id: pairing.p2Id,
+          tableNumber: pairing.tableNumber,
+          roundLabel: `單循環 第 ${roundRec.round} 輪 · 桌號 #${pairing.tableNumber}`,
+          targetScore: resolvePhaseTargetScore(
+            t.matchFormat,
+            'ROUND_ROBIN',
+            pairing.targetScore ?? 4,
+          ),
+        };
+      }
+    }
+
+    // 3. Timed Ranked (active or already recorded)
+    const activeMatch =
+      (t.timedRankedActiveMatches ?? []).find((m) => m.matchId === matchId) ?? null;
+    const completedMatch =
+      (t.timedRankedMatches ?? []).find((m) => m.matchId === matchId) ?? null;
+    if (activeMatch || completedMatch) {
+      const ledger = t.matchLedgers[matchId];
+      const p1Id = activeMatch?.p1Id ?? completedMatch!.p1Id;
+      const p2Id = activeMatch?.p2Id ?? completedMatch!.p2Id;
+      const tableNumber = activeMatch?.tableNumber ?? ledger?.tableNumber ?? 1;
+      return {
+        kind: 'TIMED_RANKED',
+        activeMatch,
+        completedMatch,
+        p1Id,
+        p2Id,
+        tableNumber,
+        roundLabel:
+          ledger?.roundLabel ??
+          (completedMatch ? `排位賽 #${completedMatch.sequence}` : `排位賽 · 桌號 #${tableNumber}`),
+        targetScore: resolvePhaseTargetScore(
+          t.matchFormat,
+          'TIMED_RANKED',
+          ledger?.config.targetScore ?? 4,
+        ),
+      };
+    }
+
+    // 4. Top Cut Bracket
+    const node = t.topCutBracket?.matches[matchId];
+    if (node) {
+      if (!node.p1Id || !node.p2Id || node.status === 'SKIPPED') {
+        throw new HttpServiceError(
+          409,
+          'MATCH_NOT_READY',
+          `Top Cut match "${matchId}" does not have two active participants assigned.`,
+        );
+      }
+      const ledger = t.matchLedgers[matchId];
+      const tableNumber = ledger ? this.resolveLedgerTableNumber(t, ledger) : undefined;
+      return {
+        kind: 'TOPCUT',
+        node,
+        p1Id: node.p1Id,
+        p2Id: node.p2Id,
+        tableNumber,
+        roundLabel: node.roundLabel,
+        targetScore: resolvePhaseTargetScore(
+          t.matchFormat,
+          'TOPCUT',
+          ledger?.config.targetScore ?? 4,
+        ),
+      };
+    }
+
+    throw new HttpServiceError(
+      404,
+      'MATCH_NOT_FOUND',
+      `Match "${matchId}" not found in tournament "${t.id}".`,
+    );
+  }
+
+  private ensureMatchLedger(
+    t: TournamentRecord,
+    params: {
+      matchId: string;
+      phase: 'SWISS' | 'TOPCUT' | 'TIMED_RANKED' | 'ROUND_ROBIN';
+      round: number;
+      roundLabel: string;
+      tableNumber?: number;
+      p1Id: string;
+      p2Id: string;
+      targetScore: number;
+    },
+  ): MatchLedgerRecord {
+    const existing = t.matchLedgers[params.matchId];
+    if (
+      existing &&
+      existing.config.p1Id === params.p1Id &&
+      existing.config.p2Id === params.p2Id
+    ) {
+      return existing;
+    }
+
+    const regMap = new Map(t.deckRegistrations.map((r) => [r.playerId, r]));
+    const p1Reg = regMap.get(params.p1Id);
+    const p2Reg = regMap.get(params.p2Id);
+    const p1SnapId =
+      params.phase === 'TOPCUT'
+        ? (p1Reg?.phase2Snapshot?.snapshotId ?? p1Reg?.phase1Snapshot?.snapshotId ?? `snap-${params.p1Id}`)
+        : (p1Reg?.phase1Snapshot?.snapshotId ?? `snap-${params.p1Id}`);
+    const p2SnapId =
+      params.phase === 'TOPCUT'
+        ? (p2Reg?.phase2Snapshot?.snapshotId ?? p2Reg?.phase1Snapshot?.snapshotId ?? `snap-${params.p2Id}`)
+        : (p2Reg?.phase1Snapshot?.snapshotId ?? `snap-${params.p2Id}`);
+
+    const ledger: MatchLedgerRecord = {
+      matchId: params.matchId,
+      phase: params.phase,
+      round: params.round,
+      roundLabel: params.roundLabel,
+      ...(params.tableNumber !== undefined ? { tableNumber: params.tableNumber } : {}),
+      config: {
+        matchId: params.matchId,
+        p1Id: params.p1Id,
+        p2Id: params.p2Id,
+        p1DeckSnapshotId: p1SnapId,
+        p2DeckSnapshotId: p2SnapId,
+        targetScore: params.targetScore,
+      },
+      events: [],
+    };
+    t.matchLedgers[params.matchId] = ledger;
+    return ledger;
+  }
+
+  private formatPlayerLabel(t: TournamentRecord, playerId: string): string {
+    const p = t.players.find((x) => x.playerId === playerId);
+    return p ? p.name : playerId;
+  }
+
+  forfeitTournamentMatch(
+    tournamentId: string,
+    matchId: string,
+    body: {
+      absentSide: ForfeitSide;
+      dropAbsentPlayer?: boolean;
+      reason?: string;
+      judgeId?: string;
+    },
+    sessionUser: UserAccount,
+  ): TournamentDetailResponse & {
+    ok: true;
+    matchId: string;
+    isForfeit: true;
+    absentSide: ForfeitSide;
+    droppedPlayerIds: string[];
+    auditEntry: OpsAuditEntry;
+  } {
+    const t = this.getTournamentOrThrow(tournamentId);
+    const resolved = this.resolveTournamentMatchTarget(t, matchId);
+
+    // 1. Self-match COI check first (always 403)
+    this.assertNoRefereeSelfMatchConflict(t, resolved.p1Id, resolved.p2Id, undefined, sessionUser);
+
+    // 2. Verify Organizer / Head Judge / authorized table judge permission
+    const effectiveJudge = this.resolveAndAssertJudgePermission(
+      t,
+      sessionUser,
+      body.judgeId,
+      resolved.tableNumber,
+    );
+
+    // 3. Re-check COI on effective judge binding
+    const officiatedByBladerId =
+      this.assertNoRefereeSelfMatchConflict(
+        t,
+        resolved.p1Id,
+        resolved.p2Id,
+        effectiveJudge.judgeId,
+        sessionUser,
+      ) ?? sessionUser.bladerId;
+
+    const cleanReason = body.reason
+      ? sanitizeDisplayText(body.reason, { maxLength: 500 }) || null
+      : null;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    const targetScore = resolved.targetScore;
+    let winnerId: string | null = null;
+    let winnerSide: MatchSide | null = null;
+    let p1Score = 0;
+    let p2Score = 0;
+    let absentPlayerIds: string[] = [];
+
+    if (body.absentSide === 'P1') {
+      winnerId = resolved.p2Id;
+      winnerSide = 'P2';
+      p1Score = 0;
+      p2Score = targetScore;
+      absentPlayerIds = [resolved.p1Id];
+    } else if (body.absentSide === 'P2') {
+      winnerId = resolved.p1Id;
+      winnerSide = 'P1';
+      p1Score = targetScore;
+      p2Score = 0;
+      absentPlayerIds = [resolved.p2Id];
+    } else {
+      winnerId = null;
+      winnerSide = null;
+      p1Score = 0;
+      p2Score = 0;
+      absentPlayerIds = [resolved.p1Id, resolved.p2Id];
+    }
+
+    // Validate Top Cut state before mutating player drop flags
+    if (resolved.kind === 'TOPCUT') {
+      if (resolved.node.status === 'COMPLETED') {
+        throw new HttpServiceError(
+          409,
+          'MATCH_ALREADY_COMPLETED',
+          `Top Cut match "${matchId}" is already completed; edit its score instead.`,
+        );
+      }
+      if (resolved.node.status !== 'READY' && resolved.node.status !== 'IN_PROGRESS') {
+        throw new HttpServiceError(
+          409,
+          'MATCH_NOT_READY',
+          `Top Cut match "${matchId}" cannot be forfeited in status "${resolved.node.status}".`,
+        );
+      }
+    }
+
+    // Drop absent player(s) when dropAbsentPlayer !== false (BEFORE Swiss auto-pairing!)
+    const shouldDrop = body.dropAbsentPlayer !== false;
+    const droppedPlayerIds: string[] = [];
+    if (shouldDrop) {
+      const dropRound =
+        resolved.kind === 'SWISS'
+          ? resolved.roundRec.round
+          : resolved.kind === 'TIMED_RANKED'
+            ? (t.timedRankedMatches?.length ?? 0)
+            : Math.max(0, t.currentSwissRound);
+
+      for (const pid of absentPlayerIds) {
+        const player = t.players.find((p) => p.playerId === pid);
+        if (!player) continue;
+        if (player.droppedAfterRound === null) {
+          player.droppedAfterRound = dropRound;
+          player.dropReason = cleanReason ?? 'Forfeit / No-show';
+        }
+        droppedPlayerIds.push(pid);
+
+        if (t.entryStage === 'TIMED_RANKED_TO_TOPCUT' || t.timedRankedQueue) {
+          if (!t.timedRankedQueue) t.timedRankedQueue = {};
+          t.timedRankedQueue[pid] = {
+            status: 'DROPPED',
+            queuedAtMs: null,
+            activeMatchId: null,
+            activeTableNumber: null,
+          };
+        }
+      }
+    }
+
+    // Record walkover in match ledger using JUDGE_OVERRIDE + MATCH_CONFIRMED (zero fake bouts, zero Glicko delta)
+    const roundNum =
+      resolved.kind === 'SWISS'
+        ? resolved.roundRec.round
+        : resolved.kind === 'ROUND_ROBIN'
+          ? resolved.roundRec.round
+          : resolved.kind === 'TOPCUT'
+            ? resolved.node.round
+            : (resolved.completedMatch?.sequence ??
+              (t.timedRankedMatches?.reduce((max, m) => Math.max(max, m.sequence), 0) ?? 0) + 1);
+
+    const ledger = this.ensureMatchLedger(t, {
+      matchId,
+      phase: resolved.kind,
+      round: roundNum,
+      roundLabel: resolved.roundLabel,
+      tableNumber: resolved.tableNumber,
+      p1Id: resolved.p1Id,
+      p2Id: resolved.p2Id,
+      targetScore,
+    });
+
+    ledger.events = [
+      {
+        eventId: `${matchId}-forfeit-${nowMs}`,
+        seq: 1,
+        matchId,
+        timestamp: nowIso,
+        actorId: effectiveJudge.judgeId,
+        type: 'JUDGE_OVERRIDE',
+        p1Score,
+        p2Score,
+        winnerSide,
+        reason: cleanReason ?? `Walkover / Forfeit (${body.absentSide} absent)`,
+      },
+      {
+        eventId: `${matchId}-forfeit-confirm-${nowMs}`,
+        seq: 2,
+        matchId,
+        timestamp: new Date(nowMs + 1).toISOString(),
+        actorId: effectiveJudge.judgeId,
+        type: 'MATCH_CONFIRMED',
+        confirmedByRole: effectiveJudge.role === 'HEAD_JUDGE' ? 'HEAD_JUDGE' : 'JUDGE',
+      },
+    ];
+    ledger.isForfeit = true;
+    ledger.forfeitSide = body.absentSide;
+    ledger.forfeitReason = cleanReason;
+    ledger.officiatedByBladerId = officiatedByBladerId;
+
+    // Apply phase-specific match result & advancement (NO applyGlickoMatchOutcome — FIDE walkover semantics!)
+    let bracketUpdated = false;
+    if (resolved.kind === 'SWISS') {
+      const resultObj: SwissMatchResult = {
+        matchId,
+        round: resolved.roundRec.round,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId,
+        p1Points: p1Score,
+        p2Points: p2Score,
+        isBye: false,
+        isForfeit: true,
+        forfeitSide: body.absentSide,
+        forfeitReason: cleanReason,
+      };
+      const existingIdx = resolved.roundRec.results.findIndex((r) => r.matchId === matchId);
+      if (existingIdx >= 0) {
+        resolved.roundRec.results[existingIdx] = resultObj;
+      } else {
+        resolved.roundRec.results.push(resultObj);
+      }
+
+      this.releaseStadiumForMatch(t, matchId);
+
+      const nonByePairings = resolved.roundRec.pairings.filter((p) => !p.isBye && p.p2Id !== null);
+      const completedIds = new Set(resolved.roundRec.results.map((r) => r.matchId));
+      const roundCompleted = nonByePairings.every((p) => completedIds.has(p.matchId));
+
+      if (roundCompleted) {
+        resolved.roundRec.status = 'COMPLETED';
+        if (
+          resolved.roundRec.round === t.currentSwissRound &&
+          t.currentSwissRound < t.swissRounds
+        ) {
+          this.pairAndDispatchNextSwissRound(t);
+        }
+      } else if (resolved.roundRec.round === t.currentSwissRound) {
+        const remaining = nonByePairings.filter((p) => !completedIds.has(p.matchId));
+        t.stadiums = dispatchNextMatches(
+          t.stadiums,
+          remaining.map((p) => ({
+            matchId: p.matchId,
+            p1Id: p.p1Id,
+            p2Id: p.p2Id!,
+            priority: 50 - p.tableNumber,
+            readySinceIso: nowIso,
+          })),
+          nowIso,
+        ).stadiums;
+      }
+    } else if (resolved.kind === 'ROUND_ROBIN') {
+      if (!t.roundRobinResults) t.roundRobinResults = [];
+      const rrObj: RoundRobinMatchResult = {
+        matchId,
+        round: resolved.roundRec.round,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId,
+        p1Points: p1Score,
+        p2Points: p2Score,
+        isForfeit: true,
+        forfeitSide: body.absentSide,
+        forfeitReason: cleanReason,
+      };
+      const existingIdx = t.roundRobinResults.findIndex((r) => r.matchId === matchId);
+      if (existingIdx >= 0) {
+        t.roundRobinResults[existingIdx] = rrObj;
+      } else {
+        t.roundRobinResults.push(rrObj);
+      }
+      this.releaseStadiumForMatch(t, matchId);
+      this.syncRoundRobinStateAndDispatch(t);
+    } else if (resolved.kind === 'TIMED_RANKED') {
+      const queueMap = this.ensureTimedRankedQueueMap(t);
+      const activeMatches = t.timedRankedActiveMatches!;
+      const activeIdx = activeMatches.findIndex((m) => m.matchId === matchId);
+      if (activeIdx >= 0) {
+        activeMatches.splice(activeIdx, 1);
+      }
+      if (!t.timedRankedMatches) t.timedRankedMatches = [];
+      const existingIdx = t.timedRankedMatches.findIndex((m) => m.matchId === matchId);
+      const recordObj: TimedRankedMatchRecord = {
+        matchId,
+        sequence:
+          existingIdx >= 0
+            ? t.timedRankedMatches[existingIdx]!.sequence
+            : t.timedRankedMatches.reduce((max, m) => Math.max(max, m.sequence), 0) + 1,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId,
+        p1Points: p1Score,
+        p2Points: p2Score,
+        playedAt: nowIso,
+        officiatedByBladerId,
+        isForfeit: true,
+        forfeitSide: body.absentSide,
+        forfeitReason: cleanReason,
+      };
+      if (existingIdx >= 0) {
+        t.timedRankedMatches[existingIdx] = recordObj;
+      } else {
+        t.timedRankedMatches.push(recordObj);
+      }
+      this.releaseStadiumForMatch(t, matchId);
+
+      const playerById = new Map(t.players.map((p) => [p.playerId, p]));
+      for (const pid of [resolved.p1Id, resolved.p2Id]) {
+        const isDropped = playerById.get(pid)?.droppedAfterRound !== null;
+        queueMap[pid] = {
+          status: isDropped ? 'DROPPED' : 'IDLE',
+          queuedAtMs: null,
+          activeMatchId: null,
+          activeTableNumber: null,
+        };
+      }
+    } else if (resolved.kind === 'TOPCUT' && t.topCutBracket) {
+      try {
+        t.topCutBracket = forfeitBracketMatch(
+          t.topCutBracket,
+          matchId,
+          body.absentSide,
+          cleanReason,
+        );
+      } catch (err) {
+        if (err instanceof BracketOperationError) {
+          throw new HttpServiceError(409, err.code, err.message, err.details);
+        }
+        throw err;
+      }
+      bracketUpdated = true;
+      this.releaseStadiumForMatch(t, matchId);
+      if (t.status === 'TOPCUT') {
+        this.ensureReadyTopCutLedgersAndDispatch(t);
+      }
+      if (t.topCutBracket.completed) {
+        t.status = 'COMPLETED';
+        t.currentPhase = 'COMPLETED';
+        if (t.pinId && this.store.globePins[t.pinId]) {
+          this.store.globePins[t.pinId] = {
+            ...this.store.globePins[t.pinId]!,
+            status: 'COMPLETED',
+          };
+        }
+      }
+    }
+
+    const p1Label = this.formatPlayerLabel(t, resolved.p1Id);
+    const p2Label = this.formatPlayerLabel(t, resolved.p2Id);
+    const summary =
+      body.absentSide === 'BOTH'
+        ? `Forfeit (W.O. 0:0): ${p1Label} & ${p2Label} both absent on ${matchId}`
+        : `Forfeit (W.O. ${p1Score}:${p2Score}): ${body.absentSide === 'P1' ? p1Label : p2Label} absent vs ${body.absentSide === 'P1' ? p2Label : p1Label} on ${matchId}`;
+
+    const auditEntry = this.appendOpsAuditEntry(t, sessionUser, {
+      type: 'MATCH_FORFEIT',
+      summary,
+      matchId,
+      affectedMatchIds: [matchId],
+      reason: cleanReason,
+      createdAt: nowIso,
+    });
+
+    t.updatedAt = nowIso;
+    this.persist();
+
+    const detail = this.getTournamentDetail(t.id, { sessionUser });
+    const matchState = detail.matchStates[matchId];
+
+    this.realtime.broadcast(t.id, {
+      type: 'TOURNAMENT_PATCH',
+      tournamentPatch: {
+        tournamentId: t.id,
+        latestEventSeq: this.processor.getLatestSeq(t.id),
+        tournamentStatus: t.status,
+        currentPhase: t.currentPhase,
+        matchId,
+        matchState,
+        bracketUpdated,
+        topCutBracket: bracketUpdated ? t.topCutBracket : undefined,
+        stadiums: t.stadiums,
+        currentSwissRound: t.currentSwissRound,
+        swissStandings: detail.swissStandings,
+        roundRobinStandings: detail.roundRobinStandings,
+        timedRankedStandings: detail.timedRankedStandings,
+        opsAuditLog: detail.opsAuditLog,
+      },
+      serverTs: Date.now(),
+    });
+
+    return {
+      ...detail,
+      ok: true,
+      matchId,
+      isForfeit: true,
+      absentSide: body.absentSide,
+      droppedPlayerIds,
+      auditEntry,
+    };
+  }
+
+  editTournamentMatchScore(
+    tournamentId: string,
+    matchId: string,
+    body: {
+      winnerId: string;
+      p1Score: number;
+      p2Score: number;
+      reason?: string;
+      confirmCascadeReset?: boolean;
+      judgeId?: string;
+    },
+    sessionUser: UserAccount,
+  ): TournamentDetailResponse & {
+    ok: true;
+    matchId: string;
+    cascadedResetMatchIds: string[];
+    auditEntry: OpsAuditEntry;
+  } {
+    const t = this.getTournamentOrThrow(tournamentId);
+    const resolved = this.resolveTournamentMatchTarget(t, matchId);
+
+    // 1. Self-match COI check on authenticated actor first
+    this.assertNoRefereeSelfMatchConflict(t, resolved.p1Id, resolved.p2Id, undefined, sessionUser);
+
+    const isOrgOrHead = this.isTournamentOrganizerOrHeadJudge(t, sessionUser);
+
+    // Past Swiss round edits strictly require Organizer / Head Judge
+    if (resolved.kind === 'SWISS' && resolved.roundRec.round < t.currentSwissRound) {
+      this.assertOrganizerOrHeadJudge(
+        t,
+        sessionUser,
+        'ORGANIZER_REQUIRED',
+        'Only the tournament organizer or Head Judge can edit scores from past Swiss rounds.',
+      );
+    }
+
+    // Top Cut cascade check (also enforce Organizer/Head Judge if cascade needed)
+    if (resolved.kind === 'TOPCUT' && t.topCutBracket) {
+      const node = resolved.node;
+      if (node.status === 'COMPLETED' && node.winnerId !== body.winnerId) {
+        const downstreamIds = collectDownstreamBracketMatchIds(t.topCutBracket, [matchId]);
+        const completedDownstream = downstreamIds.filter(
+          (id) => t.topCutBracket!.matches[id]!.status === 'COMPLETED',
+        );
+        if (completedDownstream.length > 0 && !isOrgOrHead) {
+          throw new HttpServiceError(
+            403,
+            'ORGANIZER_REQUIRED',
+            'Only the tournament organizer or Head Judge can perform Top Cut score edits that trigger a cascade reset.',
+          );
+        }
+      }
+    }
+
+    // Verify table/judge permission & COI on effective judge
+    const effectiveJudge = this.resolveAndAssertJudgePermission(
+      t,
+      sessionUser,
+      body.judgeId,
+      resolved.tableNumber,
+    );
+    const officiatedByBladerId =
+      this.assertNoRefereeSelfMatchConflict(
+        t,
+        resolved.p1Id,
+        resolved.p2Id,
+        effectiveJudge.judgeId,
+        sessionUser,
+      ) ?? sessionUser.bladerId;
+
+    // Validate score integrity using exact v6 rules
+    const targetScore = this.validateMatchScoreOrThrow({
+      tournament: t,
+      phase: resolved.kind,
+      p1Id: resolved.p1Id,
+      p2Id: resolved.p2Id,
+      winnerId: body.winnerId,
+      p1Score: body.p1Score,
+      p2Score: body.p2Score,
+      fallbackTarget: resolved.targetScore,
+    });
+
+    const cleanReason = body.reason
+      ? sanitizeDisplayText(body.reason, { maxLength: 500 }) || null
+      : null;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const winnerSide: MatchSide = body.winnerId === resolved.p1Id ? 'P1' : 'P2';
+
+    let cascadedResetMatchIds: string[] = [];
+    let bracketUpdated = false;
+
+    if (resolved.kind === 'TOPCUT' && t.topCutBracket) {
+      let editRes;
+      try {
+        editRes = editBracketMatchResult(t.topCutBracket, matchId, body.winnerId, {
+          confirmCascadeReset: body.confirmCascadeReset,
+        });
+      } catch (err) {
+        if (err instanceof BracketOperationError) {
+          const status = err.code === 'CASCADE_RESET_REQUIRED' ? 409 : 400;
+          throw new HttpServiceError(status, err.code, err.message, err.details);
+        }
+        throw err;
+      }
+
+      t.topCutBracket = editRes.bracket;
+      cascadedResetMatchIds = editRes.cascadedResetMatchIds;
+      bracketUpdated = true;
+
+      // Clear stale ledgers & release stadiums for all reset downstream nodes
+      this.releaseStadiumForMatch(t, matchId);
+      for (const resetId of editRes.resetNodeIds) {
+        this.releaseStadiumForMatch(t, resetId);
+        delete t.matchLedgers[resetId];
+      }
+
+      const ledger = this.ensureMatchLedger(t, {
+        matchId,
+        phase: 'TOPCUT',
+        round: resolved.node.round,
+        roundLabel: resolved.roundLabel,
+        tableNumber: resolved.tableNumber,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        targetScore,
+      });
+      ledger.events = buildSyntheticBoutsForScore({
+        config: ledger.config,
+        p1Score: body.p1Score,
+        p2Score: body.p2Score,
+        winnerSide,
+        actorId: effectiveJudge.judgeId,
+        baseTimeMs: nowMs,
+      });
+      delete ledger.isForfeit;
+      delete ledger.forfeitSide;
+      delete ledger.forfeitReason;
+      ledger.officiatedByBladerId = officiatedByBladerId;
+
+      if (t.topCutBracket.completed) {
+        t.status = 'COMPLETED';
+        t.currentPhase = 'COMPLETED';
+        if (t.pinId && this.store.globePins[t.pinId]) {
+          this.store.globePins[t.pinId] = {
+            ...this.store.globePins[t.pinId]!,
+            status: 'COMPLETED',
+          };
+        }
+      } else if (t.status === 'COMPLETED') {
+        t.status = 'TOPCUT';
+        t.currentPhase = 'PHASE_2_TOPCUT';
+        if (t.pinId && this.store.globePins[t.pinId]) {
+          this.store.globePins[t.pinId] = {
+            ...this.store.globePins[t.pinId]!,
+            status: 'LIVE_PULSING',
+            lastHeartbeatAtUtc: nowMs,
+          };
+        }
+      }
+
+      if (t.status === 'TOPCUT') {
+        this.ensureReadyTopCutLedgersAndDispatch(t);
+      }
+    } else if (resolved.kind === 'SWISS') {
+      const resultObj: SwissMatchResult = {
+        matchId,
+        round: resolved.roundRec.round,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId: body.winnerId,
+        p1Points: body.p1Score,
+        p2Points: body.p2Score,
+        isBye: false,
+      };
+      const existingIdx = resolved.roundRec.results.findIndex((r) => r.matchId === matchId);
+      if (existingIdx >= 0) {
+        resolved.roundRec.results[existingIdx] = resultObj;
+      } else {
+        resolved.roundRec.results.push(resultObj);
+      }
+
+      const ledger = this.ensureMatchLedger(t, {
+        matchId,
+        phase: 'SWISS',
+        round: resolved.roundRec.round,
+        roundLabel: resolved.roundLabel,
+        tableNumber: resolved.tableNumber,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        targetScore,
+      });
+      ledger.events = buildSyntheticBoutsForScore({
+        config: ledger.config,
+        p1Score: body.p1Score,
+        p2Score: body.p2Score,
+        winnerSide,
+        actorId: effectiveJudge.judgeId,
+        baseTimeMs: nowMs,
+      });
+      delete ledger.isForfeit;
+      delete ledger.forfeitSide;
+      delete ledger.forfeitReason;
+      ledger.officiatedByBladerId = officiatedByBladerId;
+
+      this.releaseStadiumForMatch(t, matchId);
+      if (resolved.roundRec.round === t.currentSwissRound) {
+        const nonByePairings = resolved.roundRec.pairings.filter(
+          (p) => !p.isBye && p.p2Id !== null,
+        );
+        const completedIds = new Set(resolved.roundRec.results.map((r) => r.matchId));
+        if (nonByePairings.every((p) => completedIds.has(p.matchId))) {
+          resolved.roundRec.status = 'COMPLETED';
+        }
+      }
+    } else if (resolved.kind === 'ROUND_ROBIN') {
+      if (!t.roundRobinResults) t.roundRobinResults = [];
+      const rrObj: RoundRobinMatchResult = {
+        matchId,
+        round: resolved.roundRec.round,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId: body.winnerId,
+        p1Points: body.p1Score,
+        p2Points: body.p2Score,
+      };
+      const existingIdx = t.roundRobinResults.findIndex((r) => r.matchId === matchId);
+      if (existingIdx >= 0) {
+        t.roundRobinResults[existingIdx] = rrObj;
+      } else {
+        t.roundRobinResults.push(rrObj);
+      }
+
+      const ledger = this.ensureMatchLedger(t, {
+        matchId,
+        phase: 'ROUND_ROBIN',
+        round: resolved.roundRec.round,
+        roundLabel: resolved.roundLabel,
+        tableNumber: resolved.tableNumber,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        targetScore,
+      });
+      ledger.events = buildSyntheticBoutsForScore({
+        config: ledger.config,
+        p1Score: body.p1Score,
+        p2Score: body.p2Score,
+        winnerSide,
+        actorId: effectiveJudge.judgeId,
+        baseTimeMs: nowMs,
+      });
+      delete ledger.isForfeit;
+      delete ledger.forfeitSide;
+      delete ledger.forfeitReason;
+      ledger.officiatedByBladerId = officiatedByBladerId;
+
+      this.releaseStadiumForMatch(t, matchId);
+      this.syncRoundRobinStateAndDispatch(t);
+    } else if (resolved.kind === 'TIMED_RANKED') {
+      const queueMap = this.ensureTimedRankedQueueMap(t);
+      const activeMatches = t.timedRankedActiveMatches!;
+      const activeIdx = activeMatches.findIndex((m) => m.matchId === matchId);
+      if (activeIdx >= 0) {
+        activeMatches.splice(activeIdx, 1);
+      }
+
+      if (!t.timedRankedMatches) t.timedRankedMatches = [];
+      const existingIdx = t.timedRankedMatches.findIndex((m) => m.matchId === matchId);
+      const seq =
+        existingIdx >= 0
+          ? t.timedRankedMatches[existingIdx]!.sequence
+          : t.timedRankedMatches.reduce((max, m) => Math.max(max, m.sequence), 0) + 1;
+      const updatedRecord: TimedRankedMatchRecord = {
+        matchId,
+        sequence: seq,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        winnerId: body.winnerId,
+        p1Points: body.p1Score,
+        p2Points: body.p2Score,
+        playedAt: existingIdx >= 0 ? t.timedRankedMatches[existingIdx]!.playedAt : nowIso,
+        officiatedByBladerId,
+      };
+      if (existingIdx >= 0) {
+        t.timedRankedMatches[existingIdx] = updatedRecord;
+      } else {
+        t.timedRankedMatches.push(updatedRecord);
+      }
+
+      const ledger = this.ensureMatchLedger(t, {
+        matchId,
+        phase: 'TIMED_RANKED',
+        round: seq,
+        roundLabel: resolved.roundLabel,
+        tableNumber: resolved.tableNumber,
+        p1Id: resolved.p1Id,
+        p2Id: resolved.p2Id,
+        targetScore,
+      });
+      ledger.events = buildSyntheticBoutsForScore({
+        config: ledger.config,
+        p1Score: body.p1Score,
+        p2Score: body.p2Score,
+        winnerSide,
+        actorId: effectiveJudge.judgeId,
+        baseTimeMs: nowMs,
+      });
+      delete ledger.isForfeit;
+      delete ledger.forfeitSide;
+      delete ledger.forfeitReason;
+      ledger.officiatedByBladerId = officiatedByBladerId;
+
+      this.releaseStadiumForMatch(t, matchId);
+      if (activeIdx >= 0) {
+        const playerById = new Map(t.players.map((p) => [p.playerId, p]));
+        for (const pid of [resolved.p1Id, resolved.p2Id]) {
+          const isDropped = playerById.get(pid)?.droppedAfterRound !== null;
+          queueMap[pid] = {
+            status: isDropped ? 'DROPPED' : 'IDLE',
+            queuedAtMs: null,
+            activeMatchId: null,
+            activeTableNumber: null,
+          };
+        }
+      }
+    }
+
+    const p1Label = this.formatPlayerLabel(t, resolved.p1Id);
+    const p2Label = this.formatPlayerLabel(t, resolved.p2Id);
+    const winnerLabel = this.formatPlayerLabel(t, body.winnerId);
+    const cascadeSuffix =
+      cascadedResetMatchIds.length > 0
+        ? ` (cascade-reset ${cascadedResetMatchIds.join(', ')})`
+        : '';
+    const auditEntry = this.appendOpsAuditEntry(t, sessionUser, {
+      type: 'SCORE_EDITED',
+      summary: `Edited ${matchId} (${p1Label} vs ${p2Label}) -> ${body.p1Score}:${body.p2Score} (Winner: ${winnerLabel})${cascadeSuffix}`,
+      matchId,
+      affectedMatchIds: cascadedResetMatchIds,
+      reason: cleanReason,
+      createdAt: nowIso,
+    });
+
+    t.updatedAt = nowIso;
+    this.persist();
+
+    const detail = this.getTournamentDetail(t.id, { sessionUser });
+    const matchState = detail.matchStates[matchId];
+
+    this.realtime.broadcast(t.id, {
+      type: 'TOURNAMENT_PATCH',
+      tournamentPatch: {
+        tournamentId: t.id,
+        latestEventSeq: this.processor.getLatestSeq(t.id),
+        tournamentStatus: t.status,
+        currentPhase: t.currentPhase,
+        matchId,
+        matchState,
+        bracketUpdated,
+        topCutBracket: bracketUpdated ? t.topCutBracket : undefined,
+        stadiums: t.stadiums,
+        currentSwissRound: t.currentSwissRound,
+        swissStandings: detail.swissStandings,
+        roundRobinStandings: detail.roundRobinStandings,
+        timedRankedStandings: detail.timedRankedStandings,
+        opsAuditLog: detail.opsAuditLog,
+      },
+      serverTs: Date.now(),
+    });
+
+    return {
+      ...detail,
+      ok: true,
+      matchId,
+      cascadedResetMatchIds,
+      auditEntry,
+    };
+  }
+
+  rollbackSwissRound(
+    tournamentId: string,
+    body: { confirm?: boolean; reason?: string } = {},
+    sessionUser: UserAccount,
+  ): TournamentDetailResponse & {
+    ok: true;
+    rolledBackFromRound: number;
+    currentSwissRound: number;
+    discardedResultCount: number;
+    auditEntry: OpsAuditEntry;
+  } {
+    const t = this.getTournamentOrThrow(tournamentId);
+    this.assertOrganizerOrHeadJudge(
+      t,
+      sessionUser,
+      'ORGANIZER_REQUIRED',
+      'Only the tournament organizer or Head Judge can roll back a Swiss round.',
+    );
+
+    if (
+      t.status === 'PHASE_2_UNLOCK_WINDOW' ||
+      t.status === 'TOPCUT' ||
+      (t.status === 'COMPLETED' && t.topCutBracket !== null)
+    ) {
+      throw new HttpServiceError(
+        409,
+        'ROLLBACK_TOPCUT_FIRST',
+        'Tournament is currently in Top Cut or Top Cut deck lock. Roll back Top Cut to Swiss first.',
+      );
+    }
+
+    if (t.swissRoundRecords.length === 0 || t.currentSwissRound <= 1) {
+      throw new HttpServiceError(
+        409,
+        'CANNOT_ROLLBACK_ROUND_1',
+        'Cannot roll back Swiss Round 1.',
+      );
+    }
+
+    const currentRound = t.currentSwissRound;
+    const targetRound = currentRound - 1;
+    const currentRecIdx = t.swissRoundRecords.findIndex((r) => r.round === currentRound);
+    const prevRec = t.swissRoundRecords.find((r) => r.round === targetRound);
+    if (currentRecIdx === -1 || !prevRec) {
+      throw new HttpServiceError(
+        409,
+        'CANNOT_ROLLBACK_ROUND_1',
+        `Cannot roll back from Round ${currentRound} to Round ${targetRound}.`,
+      );
+    }
+
+    const currentRec = t.swissRoundRecords[currentRecIdx]!;
+    const discardedResultCount = currentRec.results.filter((r) => !r.isBye).length;
+    if (discardedResultCount > 0 && body.confirm !== true) {
+      throw new HttpServiceError(
+        409,
+        'CONFIRM_ROLLBACK_REQUIRED',
+        `Rolling back Swiss Round ${currentRound} to Round ${targetRound} will discard ${discardedResultCount} recorded match result(s). Confirm to proceed.`,
+        {
+          currentRound,
+          targetRound,
+          discardedResultCount,
+        },
+      );
+    }
+
+    const cleanReason = body.reason
+      ? sanitizeDisplayText(body.reason, { maxLength: 500 }) || null
+      : null;
+    const nowIso = new Date().toISOString();
+
+    const discardedMatchIds = currentRec.pairings.map((p) => p.matchId);
+    for (const mId of discardedMatchIds) {
+      delete t.matchLedgers[mId];
+    }
+
+    t.swissRoundRecords = t.swissRoundRecords.filter((r) => r.round <= targetRound);
+    t.currentSwissRound = targetRound;
+    prevRec.status = 'IN_PROGRESS';
+    t.status = 'SWISS';
+    t.currentPhase = 'PHASE_1_SWISS';
+
+    // Refresh stadium pool cleanly and dispatch any unplayed pairings in restored round
+    t.stadiums = createStadiumPool(
+      t.stadiums.map((s) => ({ stadiumId: s.stadiumId, name: s.name })),
+    );
+    const completedPrevIds = new Set(prevRec.results.map((r) => r.matchId));
+    const unplayedPrev = prevRec.pairings.filter(
+      (p) => !p.isBye && p.p2Id !== null && !completedPrevIds.has(p.matchId),
+    );
+    if (unplayedPrev.length > 0) {
+      t.stadiums = dispatchNextMatches(
+        t.stadiums,
+        unplayedPrev.map((p) => ({
+          matchId: p.matchId,
+          p1Id: p.p1Id,
+          p2Id: p.p2Id!,
+          priority: 50 - p.tableNumber,
+          readySinceIso: nowIso,
+        })),
+        nowIso,
+      ).stadiums;
+    }
+
+    const auditEntry = this.appendOpsAuditEntry(t, sessionUser, {
+      type: 'SWISS_ROUND_ROLLED_BACK',
+      summary: `Rolled back Swiss Round ${currentRound} -> Round ${targetRound} (discarded ${discardedResultCount} result(s))`,
+      matchId: null,
+      affectedMatchIds: discardedMatchIds,
+      reason: cleanReason,
+      createdAt: nowIso,
+    });
+
+    t.updatedAt = nowIso;
+    this.persist();
+
+    const detail = this.getTournamentDetail(t.id, { sessionUser });
+
+    this.realtime.broadcast(t.id, {
+      type: 'TOURNAMENT_PATCH',
+      tournamentPatch: {
+        tournamentId: t.id,
+        latestEventSeq: this.processor.getLatestSeq(t.id),
+        tournamentStatus: t.status,
+        currentPhase: t.currentPhase,
+        stadiums: t.stadiums,
+        currentSwissRound: t.currentSwissRound,
+        swissStandings: detail.swissStandings,
+        opsAuditLog: detail.opsAuditLog,
+      },
+      serverTs: Date.now(),
+    });
+
+    return {
+      ...detail,
+      ok: true,
+      rolledBackFromRound: currentRound,
+      currentSwissRound: targetRound,
+      discardedResultCount,
+      auditEntry,
+    };
+  }
+
+  rollbackTopCutToSwiss(
+    tournamentId: string,
+    body: { confirm?: boolean; reason?: string } = {},
+    sessionUser: UserAccount,
+  ): TournamentDetailResponse & {
+    ok: true;
+    currentSwissRound: number;
+    discardedTopCutMatches: number;
+    auditEntry: OpsAuditEntry;
+  } {
+    const t = this.getTournamentOrThrow(tournamentId);
+    this.assertOrganizerOrHeadJudge(
+      t,
+      sessionUser,
+      'ORGANIZER_REQUIRED',
+      'Only the tournament organizer or Head Judge can roll back Top Cut to Swiss.',
+    );
+
+    const isInTopCut =
+      t.topCutBracket !== null &&
+      (t.status === 'PHASE_2_UNLOCK_WINDOW' ||
+        t.status === 'TOPCUT' ||
+        t.status === 'COMPLETED');
+
+    if (!isInTopCut || t.swissRoundRecords.length === 0) {
+      throw new HttpServiceError(
+        409,
+        'NOT_IN_TOPCUT',
+        'Tournament is not in Top Cut or has no Swiss rounds to roll back to.',
+      );
+    }
+
+    const bracket = t.topCutBracket!;
+    const completedTopCutIds = bracket.matchOrder.filter(
+      (id) => bracket.matches[id]!.status === 'COMPLETED',
+    );
+    const discardedTopCutMatches = completedTopCutIds.length;
+
+    if (discardedTopCutMatches > 0 && body.confirm !== true) {
+      throw new HttpServiceError(
+        409,
+        'CONFIRM_ROLLBACK_REQUIRED',
+        `Rolling back Top Cut to Swiss will discard ${discardedTopCutMatches} completed Top Cut match(es). Confirm to proceed.`,
+        {
+          discardedTopCutMatches,
+        },
+      );
+    }
+
+    const cleanReason = body.reason
+      ? sanitizeDisplayText(body.reason, { maxLength: 500 }) || null
+      : null;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    // Clear Top Cut bracket & Top Cut match ledgers
+    t.topCutBracket = null;
+    for (const [mId, ledger] of Object.entries(t.matchLedgers)) {
+      if (ledger.phase === 'TOPCUT') {
+        delete t.matchLedgers[mId];
+      }
+    }
+
+    // Restore Phase 2 deck registrations cleanly back to PHASE_1_LOCKED so re-advancing to Top Cut succeeds
+    t.deckRegistrations = t.deckRegistrations.map((reg) => {
+      if (reg.status === 'PHASE_2_UNLOCK_WINDOW' || reg.status === 'PHASE_2_LOCKED') {
+        return {
+          ...reg,
+          status: 'PHASE_1_LOCKED',
+          phase2DraftSlots: null,
+          phase2Snapshot: null,
+          phase2UnlockOpenedAt: null,
+          phase2UnlockDeadlineAt: null,
+        };
+      }
+      return reg;
+    });
+
+    // Restore Swiss phase & final Swiss round to IN_PROGRESS
+    const finalSwissRound = t.swissRoundRecords[t.swissRoundRecords.length - 1]!;
+    finalSwissRound.status = 'IN_PROGRESS';
+    t.currentSwissRound = finalSwissRound.round;
+    t.status = 'SWISS';
+    t.currentPhase = 'PHASE_1_SWISS';
+
+    if (t.pinId && this.store.globePins[t.pinId] && this.store.globePins[t.pinId]!.status === 'COMPLETED') {
+      this.store.globePins[t.pinId] = {
+        ...this.store.globePins[t.pinId]!,
+        status: 'LIVE_PULSING',
+        lastHeartbeatAtUtc: nowMs,
+      };
+    }
+
+    // Reset stadium pool cleanly & dispatch any unplayed pairings in final Swiss round
+    t.stadiums = createStadiumPool(
+      t.stadiums.map((s) => ({ stadiumId: s.stadiumId, name: s.name })),
+    );
+    const completedFinalIds = new Set(finalSwissRound.results.map((r) => r.matchId));
+    const unplayedFinal = finalSwissRound.pairings.filter(
+      (p) => !p.isBye && p.p2Id !== null && !completedFinalIds.has(p.matchId),
+    );
+    if (unplayedFinal.length > 0) {
+      t.stadiums = dispatchNextMatches(
+        t.stadiums,
+        unplayedFinal.map((p) => ({
+          matchId: p.matchId,
+          p1Id: p.p1Id,
+          p2Id: p.p2Id!,
+          priority: 50 - p.tableNumber,
+          readySinceIso: nowIso,
+        })),
+        nowIso,
+      ).stadiums;
+    }
+
+    const auditEntry = this.appendOpsAuditEntry(t, sessionUser, {
+      type: 'TOPCUT_ROLLED_BACK',
+      summary: `Rolled back Top Cut -> Swiss Round ${t.currentSwissRound} (discarded ${discardedTopCutMatches} Top Cut match(es))`,
+      matchId: null,
+      affectedMatchIds: completedTopCutIds,
+      reason: cleanReason,
+      createdAt: nowIso,
+    });
+
+    t.updatedAt = nowIso;
+    this.persist();
+
+    const detail = this.getTournamentDetail(t.id, { sessionUser });
+
+    this.realtime.broadcast(t.id, {
+      type: 'TOURNAMENT_PATCH',
+      tournamentPatch: {
+        tournamentId: t.id,
+        latestEventSeq: this.processor.getLatestSeq(t.id),
+        tournamentStatus: t.status,
+        currentPhase: t.currentPhase,
+        bracketUpdated: true,
+        topCutBracket: null,
+        stadiums: t.stadiums,
+        currentSwissRound: t.currentSwissRound,
+        swissStandings: detail.swissStandings,
+        opsAuditLog: detail.opsAuditLog,
+      },
+      serverTs: Date.now(),
+    });
+
+    return {
+      ...detail,
+      ok: true,
+      currentSwissRound: t.currentSwissRound,
+      discardedTopCutMatches,
+      auditEntry,
+    };
+  }
+
+  swapTournamentBracketSlots(
+    tournamentId: string,
+    body: {
+      from: BracketSlotRef;
+      to: BracketSlotRef;
+      confirmCascadeReset?: boolean;
+      reason?: string;
+    },
+    sessionUser: UserAccount,
+  ): TournamentDetailResponse & {
+    ok: true;
+    swapped: { from: BracketSlotRef; to: BracketSlotRef };
+    cascadedResetMatchIds: string[];
+    auditEntry: OpsAuditEntry;
+  } {
+    const t = this.getTournamentOrThrow(tournamentId);
+    this.assertOrganizerOrHeadJudge(
+      t,
+      sessionUser,
+      'ORGANIZER_REQUIRED',
+      'Only the tournament organizer or Head Judge can swap Top Cut bracket slots.',
+    );
+
+    if (!t.topCutBracket) {
+      throw new HttpServiceError(
+        409,
+        'NO_TOPCUT_BRACKET',
+        `Tournament "${tournamentId}" does not have an active Top Cut bracket.`,
+      );
+    }
+
+    let swapResult;
+    try {
+      swapResult = swapBracketSlots(t.topCutBracket, body.from, body.to, {
+        confirmCascadeReset: body.confirmCascadeReset,
+      });
+    } catch (err) {
+      if (err instanceof BracketOperationError) {
+        const status =
+          err.code === 'CASCADE_RESET_REQUIRED'
+            ? 409
+            : err.code === 'MATCH_NOT_FOUND'
+              ? 404
+              : 400;
+        throw new HttpServiceError(status, err.code, err.message, err.details);
+      }
+      throw err;
+    }
+
+    const cleanReason = body.reason
+      ? sanitizeDisplayText(body.reason, { maxLength: 500 }) || null
+      : null;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    t.topCutBracket = swapResult.bracket;
+
+    // Release stadiums & purge stale ledgers for swapped and downstream reset nodes
+    for (const resetId of swapResult.resetNodeIds) {
+      this.releaseStadiumForMatch(t, resetId);
+      delete t.matchLedgers[resetId];
+    }
+
+    if (!t.topCutBracket.completed && t.status === 'COMPLETED') {
+      t.status = 'TOPCUT';
+      t.currentPhase = 'PHASE_2_TOPCUT';
+      if (t.pinId && this.store.globePins[t.pinId]) {
+        this.store.globePins[t.pinId] = {
+          ...this.store.globePins[t.pinId]!,
+          status: 'LIVE_PULSING',
+          lastHeartbeatAtUtc: nowMs,
+        };
+      }
+    }
+
+    if (t.status === 'TOPCUT') {
+      this.ensureReadyTopCutLedgersAndDispatch(t);
+    }
+
+    const cascadeSuffix =
+      swapResult.cascadedResetMatchIds.length > 0
+        ? ` (cascade-reset ${swapResult.cascadedResetMatchIds.join(', ')})`
+        : '';
+    const auditEntry = this.appendOpsAuditEntry(t, sessionUser, {
+      type: 'BRACKET_SLOTS_SWAPPED',
+      summary: `Swapped bracket slots ${body.from.matchId}.${body.from.side} <-> ${body.to.matchId}.${body.to.side}${cascadeSuffix}`,
+      matchId: body.from.matchId,
+      affectedMatchIds: swapResult.cascadedResetMatchIds,
+      reason: cleanReason,
+      createdAt: nowIso,
+    });
+
+    t.updatedAt = nowIso;
+    this.persist();
+
+    const detail = this.getTournamentDetail(t.id, { sessionUser });
+
+    this.realtime.broadcast(t.id, {
+      type: 'TOURNAMENT_PATCH',
+      tournamentPatch: {
+        tournamentId: t.id,
+        latestEventSeq: this.processor.getLatestSeq(t.id),
+        tournamentStatus: t.status,
+        currentPhase: t.currentPhase,
+        bracketUpdated: true,
+        topCutBracket: t.topCutBracket,
+        stadiums: t.stadiums,
+        opsAuditLog: detail.opsAuditLog,
+      },
+      serverTs: Date.now(),
+    });
+
+    return {
+      ...detail,
+      ok: true,
+      swapped: { from: body.from, to: body.to },
+      cascadedResetMatchIds: swapResult.cascadedResetMatchIds,
+      auditEntry,
     };
   }
 }

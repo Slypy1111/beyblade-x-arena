@@ -7,6 +7,12 @@ export const SESSION_COOKIE_HTTP = 'bxa_sid';
 export const OTP_TTL_SECONDS = 600;
 export const OTP_MAX_ATTEMPTS = 5;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const ACCOUNT_LINK_CODE_TTL_MS = 10 * 60 * 1000;
+export const WECHAT_SYNTHETIC_EMAIL_SUFFIX = '@wechat.miniprogram.local';
+
+export function isWechatSyntheticEmail(email: string): boolean {
+  return email.trim().toLowerCase().endsWith(WECHAT_SYNTHETIC_EMAIL_SUFFIX);
+}
 
 /**
  * Strict CWE-601 relative-path allowlist for post-auth `returnTo` continuity.
@@ -271,6 +277,8 @@ export function toAuthUserDto(user: UserAccount): AuthUserDto {
     catalogContributorCount,
     contributorBadge: resolveContributorBadge(catalogContributorCount),
     primaryClubId: user.primaryClubId ?? null,
+    hasWechatBound: Boolean(user.wechatOpenId),
+    isWechatSyntheticEmail: isWechatSyntheticEmail(user.email),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
