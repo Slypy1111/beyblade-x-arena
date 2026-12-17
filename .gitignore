@@ -49,6 +49,7 @@ apps/web/ios/DerivedData/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+apps/miniprogram-spike/project.private.config.json
 
 # IDE
 .vscode/*

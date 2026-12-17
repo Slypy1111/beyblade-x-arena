@@ -71,7 +71,7 @@
     <view class="action-tile tile-globe" bindtap="openGlobe">
       <view class="tile-head">
         <text class="tile-icon">🌐</text>
-        <text class="pill">獨立分包 &lt;2MB</text>
+        <text class="pill">獨立分包 2MB內</text>
       </view>
       <text class="tile-title">3D 全球賽場地圖</text>
       <text class="tile-desc">WebGL 200+ 全球光點與 GCJ-02 原生導航</text>

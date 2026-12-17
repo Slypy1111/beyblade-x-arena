@@ -228,24 +228,97 @@ export function MobileHubView({ onNavigate }: MobileHubViewProps) {
               </span>
             </div>
 
-            {/* 2-Step Safari Guide */}
-            <ol className="space-y-2.5 text-xs leading-relaxed text-[#D8E2EE]">
-              <li className="flex items-start gap-2.5 rounded-xl border border-white/8 bg-[#05070B]/55 px-3 py-2.5">
+            {/* 3-Step Visual Illustrated Safari Guide */}
+            <div
+              data-testid="ios-visual-3step-guide"
+              className="rounded-2xl border border-[#00D4FF]/28 bg-[#05070B]/75 p-3"
+            >
+              <div className="mb-2.5 flex items-center justify-between text-[11px] font-extrabold text-[#00D4FF]">
+                <span>{t('mobile.iosVisualTitle')}</span>
+                <span className="font-mono-num text-[10px] text-[#8B97A8]">SAFARI · 3 TAPS</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {/* Step 1 SVG: Safari Address Bar */}
+                <div className="flex flex-col items-center rounded-xl border border-white/10 bg-[#0E1525] p-2 text-center">
+                  <svg viewBox="0 0 92 64" className="h-[54px] w-full" aria-hidden="true">
+                    <rect x="6" y="4" width="80" height="56" rx="10" fill="#070B14" stroke="#2A3950" strokeWidth="1.5" />
+                    <rect x="13" y="16" width="66" height="16" rx="6" fill="#13223A" stroke="#00D4FF" strokeWidth="1.5" />
+                    <circle cx="22" cy="24" r="4" fill="none" stroke="#00D4FF" strokeWidth="1.4" />
+                    <line x1="22" y1="21" x2="24" y2="24" stroke="#00D4FF" strokeWidth="1.4" />
+                    <text x="50" y="27" textAnchor="middle" fill="#E6F4FF" fontSize="6.5" fontWeight="700" fontFamily="monospace">
+                      beyblade...
+                    </text>
+                    <rect x="20" y="39" width="52" height="10" rx="4" fill="#172338" />
+                    <circle cx="46" cy="44" r="2.2" fill="#10B981" />
+                  </svg>
+                  <span className="mt-1 text-[10px] font-bold leading-tight text-[#D8E2EE]">
+                    {t('mobile.iosVisualCap1')}
+                  </span>
+                </div>
+
+                {/* Step 2 SVG: Safari Bottom Center Share Icon Highlighted */}
+                <div className="flex flex-col items-center rounded-xl border border-[#FF3B5C]/40 bg-[#0E1525] p-2 text-center">
+                  <svg viewBox="0 0 92 64" className="h-[54px] w-full" aria-hidden="true">
+                    <rect x="6" y="4" width="80" height="56" rx="10" fill="#070B14" stroke="#2A3950" strokeWidth="1.5" />
+                    <rect x="12" y="38" width="68" height="18" rx="5" fill="#121C2E" />
+                    <path d="M22 47 L18 47 M20 44 L17 47 L20 50" stroke="#6E7E94" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+                    <path d="M31 44 L34 47 L31 50" stroke="#6E7E94" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+                    {/* Highlighted Share Icon */}
+                    <circle cx="46" cy="47" r="10.5" fill="#FF3B5C" fillOpacity="0.22" stroke="#FF3B5C" strokeWidth="1.8" />
+                    <rect x="41.5" y="45" width="9" height="8" rx="1.5" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+                    <path d="M46 48.5 L46 40.5 M43.2 43.2 L46 40.2 L48.8 43.2" stroke="#FFFFFF" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                    {/* Downward Callout Arrow */}
+                    <path d="M46 14 L46 31 M42 27 L46 32 L50 27" stroke="#FF3B5C" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                    <rect x="62" y="44" width="6" height="6" rx="1" fill="none" stroke="#6E7E94" strokeWidth="1.3" />
+                    <rect x="71" y="44" width="6" height="6" rx="1" fill="none" stroke="#6E7E94" strokeWidth="1.3" />
+                  </svg>
+                  <span className="mt-1 text-[10px] font-extrabold leading-tight text-[#FF8CA0]">
+                    {t('mobile.iosVisualCap2')}
+                  </span>
+                </div>
+
+                {/* Step 3 SVG: Add to Home Screen Row Highlighted */}
+                <div className="flex flex-col items-center rounded-xl border border-[#10B981]/40 bg-[#0E1525] p-2 text-center">
+                  <svg viewBox="0 0 92 64" className="h-[54px] w-full" aria-hidden="true">
+                    <rect x="6" y="4" width="80" height="56" rx="10" fill="#070B14" stroke="#2A3950" strokeWidth="1.5" />
+                    <rect x="13" y="13" width="66" height="12" rx="4" fill="#131E30" />
+                    <rect x="13" y="30" width="66" height="20" rx="5" fill="#10B981" fillOpacity="0.2" stroke="#10B981" strokeWidth="1.6" />
+                    <rect x="19" y="35" width="10" height="10" rx="2.5" fill="none" stroke="#10B981" strokeWidth="1.5" />
+                    <path d="M24 37.5 L24 42.5 M21.5 40 L26.5 40" stroke="#10B981" strokeWidth="1.5" strokeLinecap="round" />
+                    <line x1="34" y1="38" x2="71" y2="38" stroke="#E6F4FF" strokeWidth="2" strokeLinecap="round" />
+                    <line x1="34" y1="43" x2="58" y2="43" stroke="#8FB8A8" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                  <span className="mt-1 text-[10px] font-extrabold leading-tight text-[#6EE7B7]">
+                    {t('mobile.iosVisualCap3')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 3-Step Safari Guide */}
+            <ol className="space-y-2 text-xs leading-relaxed text-[#D8E2EE]">
+              <li className="flex items-start gap-2.5 rounded-xl border border-white/8 bg-[#05070B]/55 px-3 py-2">
                 <span className="font-mono-num mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#00D4FF]/18 text-[11px] font-extrabold text-[#00D4FF]">
                   1
                 </span>
-                <span>
-                  <Export size={13} weight="bold" className="mr-1 inline -translate-y-[1px] text-[#00D4FF]" />
-                  {t('mobile.iosStep1')}
-                </span>
+                <span>{t('mobile.iosStep1')}</span>
               </li>
-              <li className="flex items-start gap-2.5 rounded-xl border border-white/8 bg-[#05070B]/55 px-3 py-2.5">
-                <span className="font-mono-num mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#00D4FF]/18 text-[11px] font-extrabold text-[#00D4FF]">
+              <li className="flex items-start gap-2.5 rounded-xl border border-[#FF3B5C]/25 bg-[#05070B]/55 px-3 py-2">
+                <span className="font-mono-num mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF3B5C]/20 text-[11px] font-extrabold text-[#FF8CA0]">
                   2
                 </span>
                 <span>
-                  <PlusSquare size={13} weight="bold" className="mr-1 inline -translate-y-[1px] text-[#10B981]" />
+                  <Export size={13} weight="bold" className="mr-1 inline -translate-y-[1px] text-[#FF8CA0]" />
                   {t('mobile.iosStep2')}
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5 rounded-xl border border-[#10B981]/25 bg-[#05070B]/55 px-3 py-2">
+                <span className="font-mono-num mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#10B981]/18 text-[11px] font-extrabold text-[#10B981]">
+                  3
+                </span>
+                <span>
+                  <PlusSquare size={13} weight="bold" className="mr-1 inline -translate-y-[1px] text-[#10B981]" />
+                  {t('mobile.iosStep3')}
                 </span>
               </li>
             </ol>
@@ -402,10 +475,15 @@ export function MobileHubView({ onNavigate }: MobileHubViewProps) {
               <span className="mt-2.5 text-center text-[11px] font-semibold text-[#A6B4C8]">
                 {t('mobile.wechatQrCaption')}
               </span>
-              {/* Live API Endpoint Badge */}
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#10B981]">
-                <Broadcast size={12} weight="bold" />
-                <span className="font-mono-num">{API_ENDPOINT_HOST}</span>
+              {/* Live API Endpoint & HK Overseas Entity Badge */}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#10B981]">
+                  <Broadcast size={12} weight="bold" />
+                  <span className="font-mono-num">{API_ENDPOINT_HOST}</span>
+                </div>
+                <span className="inline-flex items-center rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                  {t('mobile.wechatHkBadge')}
+                </span>
               </div>
             </div>
 
