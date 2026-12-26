@@ -1661,8 +1661,8 @@ export function StoresView() {
 
       {/* 1-Tap Stock & Stadium Verification Modal */}
       {verifyTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-          <div className="bezel-outer w-full max-w-md">
+        <div className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 backdrop-blur-md">
+          <div className="bezel-outer my-auto w-full max-w-md">
             <form onSubmit={handleSubmitVerify} className="bezel-inner p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -1803,11 +1803,11 @@ export function StoresView() {
 
       {/* Store Application Modal with Interactive Click/Drag Pin Picker Map */}
       {showStoreModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-          <div className="bezel-outer max-h-[92vh] w-full max-w-2xl overflow-hidden">
+        <div className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 backdrop-blur-md">
+          <div className="bezel-outer my-auto max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2rem)] w-full max-w-2xl overflow-hidden">
             <form
               onSubmit={handleSubmitStore}
-              className="bezel-inner max-h-[calc(92vh-12px)] overflow-y-auto p-6 space-y-4"
+              className="bezel-inner max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2.75rem)] overflow-y-auto p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div>
@@ -2010,8 +2010,8 @@ export function StoresView() {
 
       {/* Open Stadium Sparring Modal */}
       {showSparModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-          <div className="bezel-outer w-full max-w-lg">
+        <div className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 backdrop-blur-md">
+          <div className="bezel-outer my-auto w-full max-w-lg">
             <form onSubmit={handleSubmitSparring} className="bezel-inner p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-[#F4F7FA]">

@@ -12,7 +12,8 @@ import {
 import type { BracketLane, BracketMatchNode, BracketState, StadiumUnit } from '@beyblade-x/domain';
 import type { MatchProjection } from '@beyblade-x-arena/sync-protocol';
 import { extractForfeitMeta } from '../../lib/api.ts';
-import { useI18n } from '../../lib/i18n.tsx';
+import { useI18n, type AppLocale } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 import type { BracketSlotRef, EnrichedMatchState } from '../../lib/types.ts';
 import { ShieldBadge } from '../ShieldBadge.tsx';
 import { WoBadge } from './MatchOpsModals.tsx';
@@ -32,65 +33,73 @@ interface BracketMobileSwimlanesProps {
   onOpenMatch: (node: BracketMatchNode) => void;
 }
 
-function localizeRoundLabel(node: BracketMatchNode): string {
+function localizeRoundLabel(node: BracketMatchNode, locale: AppLocale): string {
+  const zh = makeZhText(locale);
   const id = node.matchId;
-  if (id === 'THIRD_PLACE') return '季軍賽（第 3 / 4 名決賽）';
-  if (id === 'GF_RESET') return '總決賽重置戰（復活甲加賽）';
+  if (id === 'THIRD_PLACE') return zh('季軍賽（第 3 / 4 名決賽）', '3rd Place Match (3rd / 4th)');
+  if (id === 'GF_RESET') return zh('總決賽重置戰（復活甲加賽）', 'Grand Final Reset');
   if (id === 'GF' || id === 'GF1') {
-    return node.roundLabel.includes('Set 1') ? '總決賽（首局）' : '總決賽';
+    return node.roundLabel.includes('Set 1')
+      ? zh('總決賽（首局）', 'Grand Final (Set 1)')
+      : zh('總決賽', 'Grand Final');
   }
-  if (id === 'UF') return '上位決賽';
-  if (id === 'LF') return '下位決賽';
-  if (id === 'LSF') return '下位準決賽';
+  if (id === 'UF') return zh('上位決賽', 'Upper Final');
+  if (id === 'LF') return zh('下位決賽', 'Lower Final');
+  if (id === 'LSF') return zh('下位準決賽', 'Lower Semifinal');
   const uqf = id.match(/^UQF(\d+)$/);
-  if (uqf) return `上位八強 第 ${uqf[1]} 場`;
+  if (uqf) return zh(`上位八強 第 ${uqf[1]} 場`, `Upper QF ${uqf[1]}`);
   const us = id.match(/^US(\d+)$/);
-  if (us) return `上位準決賽 第 ${us[1]} 場`;
+  if (us) return zh(`上位準決賽 第 ${us[1]} 場`, `Upper SF ${us[1]}`);
   const lr = id.match(/^LR(\d+)-(\d+)$/);
-  if (lr) return `下位第 ${lr[1]} 輪 · 場次 ${lr[2]}`;
-  if (id === 'LR1') return '下位首輪淘汰戰';
+  if (lr) return zh(`下位第 ${lr[1]} 輪 · 場次 ${lr[2]}`, `Lower R${lr[1]} · M${lr[2]}`);
+  if (id === 'LR1') return zh('下位首輪淘汰戰', 'Lower R1');
   const qf = id.match(/^QF(\d+)$/);
-  if (qf) return `上位資格賽 ${qf[1]}`;
+  if (qf) return zh(`上位資格賽 ${qf[1]}`, `Qualifying Final ${qf[1]}`);
   const ef = id.match(/^EF(\d+)$/);
-  if (ef) return `下位淘汰賽 ${ef[1]}`;
+  if (ef) return zh(`下位淘汰賽 ${ef[1]}`, `Elimination Final ${ef[1]}`);
   const sf = id.match(/^SF(\d+)$/);
-  if (sf) return `準決賽 ${sf[1]}`;
+  if (sf) return zh(`準決賽 ${sf[1]}`, `Semifinal ${sf[1]}`);
   const pf = id.match(/^PF(\d+)$/);
-  if (pf) return `預決賽 ${pf[1]}`;
+  if (pf) return zh(`預決賽 ${pf[1]}`, `Prelim Final ${pf[1]}`);
   const se = id.match(/^SE-R(\d+)-(\d+)$/);
-  if (se) return `第 ${se[1]} 輪 · 場次 ${se[2]}`;
+  if (se) return zh(`第 ${se[1]} 輪 · 場次 ${se[2]}`, `R${se[1]} · M${se[2]}`);
   const ur = id.match(/^U-R(\d+)-(\d+)$/);
-  if (ur) return `上位第 ${ur[1]} 輪 · 場次 ${ur[2]}`;
+  if (ur) return zh(`上位第 ${ur[1]} 輪 · 場次 ${ur[2]}`, `Upper R${ur[1]} · M${ur[2]}`);
   const lrFull = id.match(/^L-R(\d+)-(\d+)$/);
-  if (lrFull) return `下位第 ${lrFull[1]} 輪 · 場次 ${lrFull[2]}`;
-  return node.roundLabel;
+  if (lrFull) return zh(`下位第 ${lrFull[1]} 輪 · 場次 ${lrFull[2]}`, `Lower R${lrFull[1]} · M${lrFull[2]}`);
+  return zh(node.roundLabel);
 }
 
-function formatMatchStatusZh(status: BracketMatchNode['status']): string {
+function formatMatchStatusZh(status: BracketMatchNode['status'], locale: AppLocale): string {
+  const zh = makeZhText(locale);
   switch (status) {
     case 'COMPLETED':
-      return '已完賽';
+      return zh('已完賽', 'Completed');
     case 'IN_PROGRESS':
-      return '對戰中';
+      return zh('對戰中', 'Live');
     case 'READY':
-      return '待開賽';
+      return zh('待開賽', 'Ready');
     case 'SKIPPED':
-      return '輪空 / 跳過';
+      return zh('輪空 / 跳過', 'BYE / Skipped');
     case 'PENDING':
-      return '等待晉級';
+      return zh('等待晉級', 'Pending');
   }
 }
 
 function formatSeedSource(
   source: BracketMatchNode['p1Source'],
   matches: BracketState['matches'],
+  locale: AppLocale,
   isBye?: boolean,
 ): string {
-  if (isBye) return '首輪輪空';
-  if (source.type === 'SEED') return `預賽種子 #${source.seed}`;
+  const zh = makeZhText(locale);
+  if (isBye) return zh('首輪輪空', 'R1 BYE');
+  if (source.type === 'SEED') return zh(`預賽種子 #${source.seed}`, `Seed #${source.seed}`);
   const ref = matches[source.matchId];
-  const label = ref ? localizeRoundLabel(ref) : source.matchId;
-  return source.type === 'WINNER_OF' ? `勝者 · ${label}` : `敗者 · ${label}`;
+  const label = ref ? localizeRoundLabel(ref, locale) : source.matchId;
+  return source.type === 'WINNER_OF'
+    ? zh(`勝者 · ${label}`, `Winner · ${label}`)
+    : zh(`敗者 · ${label}`, `Loser · ${label}`);
 }
 
 export function BracketMobileSwimlanes({
@@ -107,7 +116,8 @@ export function BracketMobileSwimlanes({
   onSwapSlots,
   onOpenMatch,
 }: BracketMobileSwimlanesProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const [activeLane, setActiveLane] = useState<BracketLane>('UPPER');
   const [flashedMatchId, setFlashedMatchId] = useState<string | null>(null);
 
@@ -128,35 +138,38 @@ export function BracketMobileSwimlanes({
   const hasThirdPlace = Boolean(bracket.matches.THIRD_PLACE);
 
   const laneTabs = useMemo(() => {
+    const z = makeZhText(locale);
     const tabs: Array<{ lane: BracketLane; title: string; subtitle: string; color: string }> = [
       {
         lane: 'UPPER',
-        title: bracket.format === 'SINGLE_ELIM' ? '主賽程' : '上位組',
+        title: bracket.format === 'SINGLE_ELIM' ? z('主賽程', 'Main Bracket') : z('上位組', 'Upper Bracket'),
         subtitle:
           bracket.format === 'SINGLE_ELIM'
-            ? '單敗晉級對陣'
+            ? z('單敗晉級對陣', 'Single Elimination')
             : bracket.format === 'AFL_FINAL_EIGHT'
-              ? '🛡️ 首輪復活甲'
-              : '🛡️ 復活甲保護',
+              ? z('🛡️ 首輪復活甲', '🛡️ R1 Shield')
+              : z('🛡️ 復活甲保護', '🛡️ Shield Protected'),
         color: 'border-[#00D4FF] text-[#00D4FF] bg-[#00D4FF]/12',
       },
     ];
     if (hasLower) {
       tabs.push({
         lane: 'LOWER',
-        title: '下位組',
-        subtitle: '☠️ 單敗 / 敗部',
+        title: z('下位組', 'Lower Bracket'),
+        subtitle: z('☠️ 單敗 / 敗部', '☠️ Elimination Lane'),
         color: 'border-[#FF3B5C] text-[#FF3B5C] bg-[#FF3B5C]/12',
       });
     }
     tabs.push({
       lane: 'FINALS',
-      title: hasThirdPlace ? '總決賽與季軍賽' : '總決賽',
-      subtitle: hasThirdPlace ? '🏆 冠亞軍 · 🥉 季軍戰' : '🏆 冠軍決戰',
+      title: hasThirdPlace ? z('總決賽與季軍賽', 'Finals & 3rd Place') : z('總決賽', 'Grand Finals'),
+      subtitle: hasThirdPlace
+        ? z('🏆 冠亞軍 · 🥉 季軍戰', '🏆 Title · 🥉 3rd Place')
+        : z('🏆 冠軍決戰', '🏆 Championship'),
       color: 'border-[#FFB020] text-[#FFB020] bg-[#FFB020]/12',
     });
     return tabs;
-  }, [bracket.format, hasLower, hasThirdPlace]);
+  }, [bracket.format, hasLower, hasThirdPlace, locale]);
 
   // Ensure activeLane stays valid when switching between Single Elim and DE tournaments
   useEffect(() => {
@@ -198,7 +211,7 @@ export function BracketMobileSwimlanes({
     isBye?: boolean,
   ): string => {
     if (playerId) return playerNames.get(playerId) ?? playerId;
-    return formatSeedSource(source, bracket.matches, isBye);
+    return formatSeedSource(source, bracket.matches, locale, isBye);
   };
 
   const selectedSlotDisplayName = useMemo(() => {
@@ -209,8 +222,8 @@ export function BracketMobileSwimlanes({
     if (pid) return playerNames.get(pid) ?? pid;
     const src = selectedSwapSlot.side === 'P1' ? node.p1Source : node.p2Source;
     const isBye = selectedSwapSlot.side === 'P1' ? node.p1Bye : node.p2Bye;
-    return formatSeedSource(src, bracket.matches, isBye);
-  }, [selectedSwapSlot, bracket.matches, playerNames]);
+    return formatSeedSource(src, bracket.matches, locale, isBye);
+  }, [selectedSwapSlot, bracket.matches, playerNames, locale]);
 
   const handleTapSlot = (matchId: string, side: 'P1' | 'P2') => {
     if (!editPairingsMode) return;
@@ -281,7 +294,7 @@ export function BracketMobileSwimlanes({
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-bold sm:text-sm">{tab.title}</span>
-                <span className="font-mono-num text-[11px] opacity-80">{count} 場</span>
+                <span className="font-mono-num text-[11px] opacity-80">{zh(`${count} 場`, `${count}M`)}</span>
               </div>
               <div className="mt-0.5 text-[10px] opacity-80">{tab.subtitle}</div>
             </button>
@@ -297,7 +310,7 @@ export function BracketMobileSwimlanes({
               <div className="flex items-center gap-2 text-[11px] font-bold text-[#8B97A8]">
                 <span className="h-px flex-1 bg-white/8" />
                 <span>
-                  第 {roundNum} 輪（{roundNodes.length} 場）
+                  {zh(`第 ${roundNum} 輪（${roundNodes.length} 場）`, `Round ${roundNum} (${roundNodes.length})`)}
                 </span>
                 <span className="h-px flex-1 bg-white/8" />
               </div>
@@ -368,11 +381,11 @@ export function BracketMobileSwimlanes({
                             isThirdPlace ? 'text-[#F59E0B]' : 'text-[#F4F7FA]'
                           }`}
                         >
-                          {localizeRoundLabel(node)}
+                          {localizeRoundLabel(node, locale)}
                         </span>
                         {node.isConditionalReset && (
                           <span className="rounded border border-[#FFB020]/40 bg-[#FFB020]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                            復活甲重置局
+                            {zh('復活甲重置局', 'Reset Set')}
                           </span>
                         )}
                       </div>
@@ -382,7 +395,7 @@ export function BracketMobileSwimlanes({
                         {stadium && (
                           <span className="inline-flex items-center gap-1 rounded border border-[#FFB020]/45 bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
                             <Broadcast size={12} weight="bold" className="animate-pulse" />
-                            {stadium.name}
+                            {zh(stadium.name)}
                           </span>
                         )}
                         <span
@@ -394,7 +407,7 @@ export function BracketMobileSwimlanes({
                                 : 'bg-white/6 text-[#8B97A8]'
                           }`}
                         >
-                          {formatMatchStatusZh(node.status)}
+                          {formatMatchStatusZh(node.status, locale)}
                         </span>
                       </div>
                     </div>
@@ -489,7 +502,7 @@ export function BracketMobileSwimlanes({
                                         : 'bg-white/8 text-[#A6B4C8]'
                                     }`}
                                   >
-                                    {slot.isWinner ? '季軍' : '殿軍'}
+                                    {slot.isWinner ? zh('季軍', '3rd') : zh('殿軍', '4th')}
                                   </span>
                                 )}
                               </div>
@@ -514,7 +527,7 @@ export function BracketMobileSwimlanes({
                               )}
                               {proj?.hasPendingLocalCommands && (
                                 <span className="rounded bg-[#FFB020]/20 px-1 py-0.5 text-[9px] font-bold text-[#FFB020]">
-                                  待同步
+                                  {zh('待同步', 'Pending Sync')}
                                 </span>
                               )}
                               <span
@@ -551,7 +564,7 @@ export function BracketMobileSwimlanes({
                           >
                             <ArrowDownRight size={13} />
                             <span>
-                              負者 → {localizeRoundLabel(loserTarget)}
+                              {zh('負者 →', 'Loser →')} {localizeRoundLabel(loserTarget, locale)}
                             </span>
                           </button>
                         )}
@@ -566,13 +579,18 @@ export function BracketMobileSwimlanes({
                             >
                               <ArrowUpLeft size={13} />
                               <span>
-                                來自 {fromNode ? localizeRoundLabel(fromNode) : src.matchId} 敗者
+                                {zh(
+                                  `來自 ${fromNode ? localizeRoundLabel(fromNode, locale) : src.matchId} 敗者`,
+                                  `From ${fromNode ? localizeRoundLabel(fromNode, locale) : src.matchId} loser`,
+                                )}
                               </span>
                             </button>
                           );
                         })}
                         {!loserTarget && incomingSources.length === 0 && node.lane === 'LOWER' && (
-                          <span className="text-[11px] text-[#FF3B5C]/85">落敗即淘汰</span>
+                          <span className="text-[11px] text-[#FF3B5C]/85">
+                            {zh('落敗即淘汰', 'Loss eliminates')}
+                          </span>
                         )}
                       </div>
 
@@ -587,7 +605,11 @@ export function BracketMobileSwimlanes({
                           }`}
                         >
                           <Gavel size={14} weight="bold" />
-                          <span>{node.status === 'COMPLETED' ? '檢視記錄' : '裁判記分'}</span>
+                          <span>
+                            {node.status === 'COMPLETED'
+                              ? zh('檢視記錄', 'View Log')
+                              : zh('裁判記分', 'Score Match')}
+                          </span>
                         </button>
                       )}
                     </div>

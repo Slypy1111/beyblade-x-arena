@@ -114,12 +114,12 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={t('auth.dialogAria')}
     >
-      <div className="bezel-outer w-full max-w-md">
+      <div className="bezel-outer my-auto w-full max-w-md">
         <div className="bezel-inner p-6 sm:p-7">
           <div className="flex items-start justify-between gap-3">
             <div>

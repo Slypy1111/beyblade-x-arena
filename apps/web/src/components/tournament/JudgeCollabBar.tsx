@@ -16,6 +16,8 @@ import type {
   JudgeAssignment,
   ScoreCorrectionRequest,
 } from '@beyblade-x/domain';
+import { useI18n, type AppLocale } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 
 export interface ScoreCorrectionTarget {
   matchId: string;
@@ -55,10 +57,17 @@ interface JudgeCollabBarProps {
   ) => Promise<void>;
 }
 
-export function formatJudgeTablesLabel(assignedTables: JudgeAssignedTables): string {
-  if (assignedTables === 'ALL') return '全部桌位';
-  if (assignedTables.length === 0) return '未指派桌位';
-  return `桌位 ${assignedTables.map((t) => `#${t}`).join('、')}`;
+export function formatJudgeTablesLabel(
+  assignedTables: JudgeAssignedTables,
+  locale: AppLocale = 'zh-HK',
+): string {
+  const zh = makeZhText(locale);
+  if (assignedTables === 'ALL') return zh('全部桌位', 'All Tables');
+  if (assignedTables.length === 0) return zh('未指派桌位', 'No Tables');
+  return zh(
+    `桌位 ${assignedTables.map((t) => `#${t}`).join('、')}`,
+    `Tables ${assignedTables.map((t) => `#${t}`).join(', ')}`,
+  );
 }
 
 export function JudgeCollabBar({
@@ -74,6 +83,8 @@ export function JudgeCollabBar({
   onRemoveJudge,
   onReviewCorrection,
 }: JudgeCollabBarProps) {
+  const { locale } = useI18n();
+  const zh = makeZhText(locale);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
 
@@ -202,20 +213,23 @@ export function JudgeCollabBar({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#00D4FF]">
               <ShieldCheck size={16} weight="fill" />
-              <span>裁判協同工作台</span>
+              <span>{zh('裁判協同工作台', 'Judge Console')}</span>
             </span>
 
             <select
               value={activeJudge.judgeId}
               onChange={(e) => onSelectActiveJudge(e.target.value)}
-              aria-label="切換當前操作裁判身份"
+              aria-label={zh('切換當前操作裁判身份', 'Switch active judge role')}
               className="rounded-full border border-[#00D4FF]/45 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#F4F7FA] focus:border-[#00D4FF] focus:outline-none"
             >
               {effectiveJudges.map((j) => (
                 <option key={j.judgeId} value={j.judgeId}>
                   {j.role === 'HEAD_JUDGE'
-                    ? `主裁判 · ${j.displayName} (全部桌位)`
-                    : `協助裁判 · ${j.displayName} (授權${formatJudgeTablesLabel(j.assignedTables)})`}
+                    ? zh(`主裁判 · ${j.displayName} (全部桌位)`, `Head Judge · ${j.displayName} (All Tables)`)
+                    : zh(
+                        `協助裁判 · ${j.displayName} (授權${formatJudgeTablesLabel(j.assignedTables, locale)})`,
+                        `Asst. Judge · ${j.displayName} (${formatJudgeTablesLabel(j.assignedTables, locale)})`,
+                      )}
                 </option>
               ))}
             </select>
@@ -228,8 +242,11 @@ export function JudgeCollabBar({
               }`}
             >
               {isHeadJudge
-                ? '全部桌位記分 + 審批權限'
-                : `授權範圍：${formatJudgeTablesLabel(activeJudge.assignedTables)}`}
+                ? zh('全部桌位記分 + 審批權限', 'All Tables + Approvals')
+                : zh(
+                    `授權範圍：${formatJudgeTablesLabel(activeJudge.assignedTables, locale)}`,
+                    `Scope: ${formatJudgeTablesLabel(activeJudge.assignedTables, locale)}`,
+                  )}
             </span>
           </div>
 
@@ -244,7 +261,7 @@ export function JudgeCollabBar({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/14 px-3.5 py-1.5 text-xs font-bold text-[#00D4FF] transition hover:bg-[#00D4FF] hover:text-[#05070B]"
             >
               <UserPlus size={14} weight="bold" />
-              <span>+ 邀請協助裁判</span>
+              <span>{zh('+ 邀請協助裁判', '+ Invite Judge')}</span>
             </button>
 
             <button
@@ -256,7 +273,7 @@ export function JudgeCollabBar({
               className="inline-flex items-center gap-1.5 rounded-full border border-white/14 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/55 hover:text-[#00D4FF]"
             >
               <Key size={14} weight="bold" />
-              <span>輸入邀請碼加入</span>
+              <span>{zh('輸入邀請碼加入', 'Join via Code')}</span>
             </button>
           </div>
         </div>
@@ -268,11 +285,11 @@ export function JudgeCollabBar({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#FFB020]">
               <WarningCircle size={17} weight="fill" />
-              <span>待主裁審批更正申請 ({pendingCorrections.length} 筆)</span>
+              <span>{zh(`待主裁審批更正申請 (${pendingCorrections.length} 筆)`, `Pending Score Corrections (${pendingCorrections.length})`)}</span>
             </div>
             {!isHeadJudge && (
               <span className="text-[11px] text-[#FDE68A]">
-                目前為協助裁判身份 · 請切換回主裁判進行審批
+                {zh('目前為協助裁判身份 · 請切換回主裁判進行審批', 'Assistant Judge mode — switch to Head Judge to approve')}
               </span>
             )}
           </div>
@@ -288,20 +305,24 @@ export function JudgeCollabBar({
                   <div className="space-y-1 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono-num rounded bg-[#FFB020]/20 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                        {req.roundLabel}
+                        {zh(req.roundLabel)}
                       </span>
-                      <span className="text-[#A6B4C8]">申請人：{req.requestedByName}</span>
+                      <span className="text-[#A6B4C8]">
+                        {zh('申請人：', 'Requested by: ')}{req.requestedByName}
+                      </span>
                     </div>
                     <div className="font-mono-num text-sm font-bold text-[#F4F7FA]">
-                      原比分 {req.previousScoreP1} : {req.previousScoreP2} → 提議更正{' '}
+                      {zh('原比分', 'Was')} {req.previousScoreP1} : {req.previousScoreP2} → {zh('提議更正', 'Proposed')}{' '}
                       <span className="text-[#00D4FF]">
                         {req.proposedScoreP1} : {req.proposedScoreP2}
                       </span>
                       <span className="ml-2 text-xs font-normal text-[#10B981]">
-                        （勝者：{winnerName}）
+                        （{zh('勝者：', 'Winner: ')}{winnerName}）
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#CBD5E1]">更正原因：{req.reason}</div>
+                    <div className="text-[11px] text-[#CBD5E1]">
+                      {zh('更正原因：', 'Reason: ')}{req.reason}
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
@@ -311,7 +332,7 @@ export function JudgeCollabBar({
                       onClick={async () => {
                         setReviewBusyId(req.requestId);
                         try {
-                          await onReviewCorrection(req.requestId, 'APPROVE', '主裁核准更正並重算積分');
+                          await onReviewCorrection(req.requestId, 'APPROVE', zh('主裁核准更正並重算積分', 'Approved by head judge'));
                         } finally {
                           setReviewBusyId(null);
                         }
@@ -319,7 +340,7 @@ export function JudgeCollabBar({
                       className="inline-flex items-center gap-1 rounded-full bg-[#10B981] px-3.5 py-1.5 text-xs font-extrabold text-[#05070B] transition hover:bg-[#34D399] disabled:opacity-40"
                     >
                       <CheckCircle size={14} weight="fill" />
-                      <span>批准並重算</span>
+                      <span>{zh('批准並重算', 'Approve & Recalc')}</span>
                     </button>
                     <button
                       type="button"
@@ -327,7 +348,7 @@ export function JudgeCollabBar({
                       onClick={async () => {
                         setReviewBusyId(req.requestId);
                         try {
-                          await onReviewCorrection(req.requestId, 'REJECT', '維持原核定比分');
+                          await onReviewCorrection(req.requestId, 'REJECT', zh('維持原核定比分', 'Kept original score'));
                         } finally {
                           setReviewBusyId(null);
                         }
@@ -335,7 +356,7 @@ export function JudgeCollabBar({
                       className="inline-flex items-center gap-1 rounded-full border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3 py-1.5 text-xs font-bold text-[#FF8CA0] transition hover:bg-[#FF3B5C]/25 disabled:opacity-40"
                     >
                       <XCircle size={14} weight="bold" />
-                      <span>駁回</span>
+                      <span>{zh('駁回', 'Reject')}</span>
                     </button>
                   </div>
                 </div>
@@ -348,7 +369,7 @@ export function JudgeCollabBar({
       {/* Invite & Manage Assistant Judges Modal */}
       {showInviteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setShowInviteModal(false)}
         >
           <div
@@ -359,10 +380,13 @@ export function JudgeCollabBar({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">
-                    邀請與管理協助裁判
+                    {zh('邀請與管理協助裁判', 'Invite & Manage Assistant Judges')}
                   </h3>
                   <p className="mt-0.5 text-xs text-[#8B97A8]">
-                    分桌指派協助裁判僅能為其授權桌位記分，防止多人誤觸其他賽道比分。
+                    {zh(
+                      '分桌指派協助裁判僅能為其授權桌位記分，防止多人誤觸其他賽道比分。',
+                      'Assign specific tables to assistant judges to prevent accidental cross-table scoring.',
+                    )}
                   </p>
                 </div>
                 <button
@@ -378,7 +402,7 @@ export function JudgeCollabBar({
                 <div className="rounded-2xl border border-[#10B981]/45 bg-[#10B981]/10 p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#10B981]">
-                      已產生「{createdInvite.name}」的裁判邀請碼
+                      {zh(`已產生「${createdInvite.name}」的裁判邀請碼`, `Invite code generated for ${createdInvite.name}`)}
                     </span>
                     <span className="font-mono-num rounded-lg bg-[#05070B] px-3 py-1 text-base font-black text-[#00D4FF]">
                       {createdInvite.code}
@@ -394,13 +418,13 @@ export function JudgeCollabBar({
                       type="button"
                       onClick={() =>
                         void copyInviteText(
-                          `裁判邀請碼：${createdInvite.code}\n加入連結：${createdInvite.url}`,
+                          zh(`裁判邀請碼：${createdInvite.code}\n加入連結：${createdInvite.url}`),
                         )
                       }
                       className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#00D4FF] px-3 py-1.5 text-xs font-bold text-[#05070B]"
                     >
                       {copiedCode ? <Check size={13} /> : <Copy size={13} />}
-                      <span>{copiedCode ? '已複製' : '複製邀請'}</span>
+                      <span>{copiedCode ? zh('已複製', 'Copied') : zh('複製邀請', 'Copy Invite')}</span>
                     </button>
                   </div>
                 </div>
@@ -409,23 +433,27 @@ export function JudgeCollabBar({
               <form onSubmit={handleSubmitInvite} className="space-y-3.5">
                 {inviteError && (
                   <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF8CA0]">
-                    {inviteError}
+                    {zh(inviteError)}
                   </div>
                 )}
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#F4F7FA]">協助裁判名稱 *</label>
+                  <label className="text-xs font-semibold text-[#F4F7FA]">
+                    {zh('協助裁判名稱 *', 'Assistant Judge Name *')}
+                  </label>
                   <input
                     value={inviteName}
                     onChange={(e) => setInviteName(e.target.value)}
-                    placeholder="例如：阿明 (2號桌裁判)"
+                    placeholder={zh('例如：阿明 (2號桌裁判)', 'e.g. Alex (Table 2 Judge)')}
                     className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-xs text-white focus:border-[#00D4FF] focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#F4F7FA]">授權記分桌位</span>
+                    <span className="text-xs font-semibold text-[#F4F7FA]">
+                      {zh('授權記分桌位', 'Authorized Tables')}
+                    </span>
                     <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#00D4FF]">
                       <input
                         type="checkbox"
@@ -433,7 +461,7 @@ export function JudgeCollabBar({
                         onChange={(e) => setAssignAll(e.target.checked)}
                         className="accent-[#00D4FF]"
                       />
-                      <span>授權全部桌位</span>
+                      <span>{zh('授權全部桌位', 'All Tables')}</span>
                     </label>
                   </div>
 
@@ -452,7 +480,7 @@ export function JudgeCollabBar({
                                 : 'border-white/12 bg-[#05070B] text-[#A6B4C8] hover:text-white'
                             }`}
                           >
-                            #{t} 桌
+                            {zh(`#${t} 桌`, `Table #${t}`)}
                           </button>
                         );
                       })}
@@ -467,7 +495,7 @@ export function JudgeCollabBar({
                     onChange={(e) => setIsAlsoPlayer(e.target.checked)}
                     className="accent-[#00D4FF]"
                   />
-                  <span>此協助裁判同時參賽（於裁判名冊標示為選手兼裁判）</span>
+                  <span>{zh('此協助裁判同時參賽（於裁判名冊標示為選手兼裁判）', 'Also competing as a player')}</span>
                 </label>
 
                 <button
@@ -475,14 +503,16 @@ export function JudgeCollabBar({
                   disabled={inviteBusy}
                   className="w-full rounded-full bg-[#00D4FF] py-2.5 text-xs font-extrabold text-[#05070B] hover:bg-[#3CE0FF] disabled:opacity-50"
                 >
-                  {inviteBusy ? '產生邀請碼中...' : '生成協助裁判邀請碼 (JDG-XXXX)'}
+                  {inviteBusy
+                    ? zh('產生邀請碼中...', 'Generating...')
+                    : zh('生成協助裁判邀請碼 (JDG-XXXX)', 'Generate Judge Invite Code')}
                 </button>
               </form>
 
               {/* Existing Judges List */}
               <div className="border-t border-white/10 pt-4 space-y-2">
                 <div className="text-xs font-bold text-[#A6B4C8]">
-                  現有裁判名冊 ({effectiveJudges.length})
+                  {zh('現有裁判名冊', 'Active Judges')} ({effectiveJudges.length})
                 </div>
                 {effectiveJudges.map((j) => (
                   <div
@@ -497,12 +527,12 @@ export function JudgeCollabBar({
                         </span>
                         {j.isAlsoPlayer && (
                           <span className="rounded bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] text-[#FFB020]">
-                            同時參賽
+                            {zh('同時參賽', 'Player')}
                           </span>
                         )}
                       </div>
                       <div className="text-[11px] text-[#8B97A8]">
-                        {formatJudgeTablesLabel(j.assignedTables)}
+                        {formatJudgeTablesLabel(j.assignedTables, locale)}
                       </div>
                     </div>
 
@@ -518,13 +548,13 @@ export function JudgeCollabBar({
                           }
                           className="rounded-full border border-white/14 px-2.5 py-1 text-[10px] font-semibold text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
                         >
-                          {j.assignedTables === 'ALL' ? '改為 #1-#2 桌' : '授權全桌'}
+                          {j.assignedTables === 'ALL' ? zh('改為 #1-#2 桌', 'Set #1-#2') : zh('授權全桌', 'All Tables')}
                         </button>
                         <button
                           type="button"
                           onClick={() => void onRemoveJudge(j.judgeId)}
                           className="rounded-full border border-white/10 p-1.5 text-[#8B97A8] hover:text-[#FF3B5C]"
-                          title="移除此協助裁判"
+                          title={zh('移除此協助裁判', 'Remove judge')}
                         >
                           <Trash size={13} />
                         </button>
@@ -541,14 +571,14 @@ export function JudgeCollabBar({
       {/* Join as Assistant Judge Modal */}
       {showJoinModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setShowJoinModal(false)}
         >
           <div className="bezel-outer w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleSubmitJoin} className="bezel-inner p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">
-                  輸入邀請碼加入裁判組
+                  {zh('輸入邀請碼加入裁判組', 'Join Judge Team')}
                 </h3>
                 <button
                   type="button"
@@ -560,11 +590,13 @@ export function JudgeCollabBar({
               </div>
               {joinError && (
                 <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF8CA0]">
-                  {joinError}
+                  {zh(joinError)}
                 </div>
               )}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#F4F7FA]">裁判邀請碼 *</label>
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {zh('裁判邀請碼 *', 'Judge Invite Code *')}
+                </label>
                 <input
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value)}
@@ -574,12 +606,12 @@ export function JudgeCollabBar({
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#F4F7FA]">
-                  顯示名稱（選填，留空沿用主裁設定）
+                  {zh('顯示名稱（選填，留空沿用主裁設定）', 'Display Name (Optional)')}
                 </label>
                 <input
                   value={joinDisplayName}
                   onChange={(e) => setJoinDisplayName(e.target.value)}
-                  placeholder="現場裁判暱稱"
+                  placeholder={zh('現場裁判暱稱', 'Judge nickname')}
                   className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-xs text-white"
                 />
               </div>
@@ -588,7 +620,7 @@ export function JudgeCollabBar({
                 disabled={joinBusy}
                 className="w-full rounded-full bg-[#00D4FF] py-2.5 text-xs font-extrabold text-[#05070B] hover:bg-[#3CE0FF] disabled:opacity-50"
               >
-                {joinBusy ? '驗證加入中...' : '驗證並切換至此裁判身份'}
+                {joinBusy ? zh('驗證加入中...', 'Verifying...') : zh('驗證並切換至此裁判身份', 'Verify & Switch Role')}
               </button>
             </form>
           </div>
@@ -623,6 +655,8 @@ export function ScoreCorrectionModal({
   onClose,
   onSubmit,
 }: ScoreCorrectionModalProps) {
+  const { locale } = useI18n();
+  const zh = makeZhText(locale);
   const [scoreP1, setScoreP1] = useState(0);
   const [scoreP2, setScoreP2] = useState(0);
   const [reason, setReason] = useState('');
@@ -676,16 +710,18 @@ export function ScoreCorrectionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onClose}
     >
       <div className="bezel-outer w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <form onSubmit={handleSubmit} className="bezel-inner p-6 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">申請比分更正</h3>
+              <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">
+                {zh('申請比分更正', 'Request Score Correction')}
+              </h3>
               <p className="mt-0.5 text-xs text-[#8B97A8]">
-                {target.roundLabel} · 原比分 {target.currentScoreP1} : {target.currentScoreP2}
+                {zh(target.roundLabel)} · {zh('原比分', 'Current')} {target.currentScoreP1} : {target.currentScoreP2}
               </p>
             </div>
             <button
@@ -699,7 +735,7 @@ export function ScoreCorrectionModal({
 
           {error && (
             <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF8CA0]">
-              {error}
+              {zh(error)}
             </div>
           )}
 
@@ -733,19 +769,21 @@ export function ScoreCorrectionModal({
           </div>
 
           <div className="rounded-xl border border-white/8 bg-[#05070B] px-3 py-2 text-xs text-[#A6B4C8]">
-            更正後判定勝者：
+            {zh('更正後判定勝者：', 'Proposed Winner: ')}
             <strong className="ml-1 text-[#10B981]">
-              {scoreP1 === scoreP2 ? '請設定非平手比分' : proposedWinnerName}
+              {scoreP1 === scoreP2 ? zh('請設定非平手比分', 'Enter non-tie score') : proposedWinnerName}
             </strong>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-[#F4F7FA]">更正原因 *</label>
+            <label className="text-xs font-semibold text-[#F4F7FA]">
+              {zh('更正原因 *', 'Reason *')}
+            </label>
             <textarea
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="例如：尾局極限終結 +3 誤記為 +2，雙方選手確認為 5:2"
+              placeholder={zh('例如：尾局極限終結 +3 誤記為 +2，雙方選手確認為 5:2', 'e.g. Xtreme +3 logged as +2; both players confirmed 5:2')}
               className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3 py-2 text-xs text-white focus:border-[#00D4FF] focus:outline-none"
             />
           </div>
@@ -756,14 +794,14 @@ export function ScoreCorrectionModal({
               onClick={onClose}
               className="rounded-full border border-white/14 px-4 py-2 text-xs text-[#A6B4C8]"
             >
-              取消
+              {zh('取消', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={busy}
               className="rounded-full bg-[#FFB020] px-5 py-2 text-xs font-extrabold text-[#05070B] hover:bg-[#FFC24D] disabled:opacity-50"
             >
-              {busy ? '送出中...' : '送出主裁審批'}
+              {busy ? zh('送出中...', 'Sending...') : zh('送出主裁審批', 'Submit for Approval')}
             </button>
           </div>
         </form>

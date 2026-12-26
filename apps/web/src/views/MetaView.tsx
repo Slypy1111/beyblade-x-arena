@@ -157,14 +157,20 @@ export function MetaView({
   const loadMeta = useCallback(async () => {
     setLoading(true);
     try {
-      const [listRes, metaRes] = await Promise.all([
-        api.listTournaments(),
-        api.getMeta({ tournamentId, segment }),
-      ]);
+      const listRes = await api.listTournaments();
       setTournaments(listRes.tournaments);
+      const validId =
+        listRes.tournaments.find((tr) => tr.id === tournamentId)?.id ??
+        listRes.tournaments[0]?.id ??
+        null;
+      if (!validId) {
+        setMeta(null);
+        return;
+      }
+      const metaRes = await api.getMeta({ tournamentId: validId, segment });
       setMeta(metaRes);
     } catch {
-      // handled gracefully
+      setMeta(null);
     } finally {
       setLoading(false);
     }
@@ -372,12 +378,12 @@ export function MetaView({
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/8 pt-4">
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={tournamentId}
-                  onChange={(e) => onSelectTournament(e.target.value)}
+                  value={tournaments.some((tr) => tr.id === tournamentId) ? tournamentId : (tournaments[0]?.id ?? '')}
+                  onChange={(e) => e.target.value && onSelectTournament(e.target.value)}
                   aria-label={t('meta.tabAnalytics')}
                   className="rounded-full border border-white/12 bg-[#05070B] px-4 py-2 text-xs text-white focus:border-[#00D4FF] focus:outline-none"
                 >
-                  {tournaments.length === 0 && <option value={tournamentId}>{tournamentId}</option>}
+                  {tournaments.length === 0 && <option value="">—</option>}
                   {tournaments.map((tr) => (
                     <option key={tr.id} value={tr.id}>
                       {tr.name}

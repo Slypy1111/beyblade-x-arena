@@ -58,6 +58,7 @@ import {
 } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n, type AppLocale } from '../lib/i18n.tsx';
+import { makeZhText } from '../lib/zhText.ts';
 import {
   buildEffectiveMatchProjection,
   createTournamentOutbox,
@@ -146,20 +147,24 @@ const FALLBACK_TOURNAMENT_NAMES: Record<string, string> = {
   'kr-seoul-gp-32': '首爾 32人公開賽',
 };
 
-function formatTournamentStatusZh(status: TournamentStatus): string {
+function formatTournamentStatusZh(status: TournamentStatus, locale: AppLocale = 'zh-HK'): string {
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en';
+  const isJA = locale === 'ja';
+  const isTH = locale === 'th';
   switch (status) {
     case 'REGISTRATION_OPEN':
-      return '報名開放中';
+      return isEN ? 'Registration Open' : isJA ? 'エントリー受付中' : isTH ? 'เปิดรับสมัคร' : isCN ? '报名开放中' : '報名開放中';
     case 'CHECK_IN':
-      return '現場檢錄中';
+      return isEN ? 'Check-In Open' : isJA ? 'チェックイン中' : isTH ? 'กำลังเช็กอิน' : isCN ? '现场检录中' : '現場檢錄中';
     case 'SWISS':
-      return '預賽進行中';
+      return isEN ? 'Prelims Live' : isJA ? '予選進行中' : isTH ? 'รอบคัดเลือก' : isCN ? '预赛进行中' : '預賽進行中';
     case 'PHASE_2_UNLOCK_WINDOW':
-      return '淘汰賽換裝窗口';
+      return isEN ? 'Phase 2 Deck Unlock' : isJA ? 'Phase 2 デッキ変更期間' : isTH ? 'ปรับเด็ค Phase 2' : isCN ? '淘汰赛换装窗口' : '淘汰賽換裝窗口';
     case 'TOPCUT':
-      return '淘汰賽進行中';
+      return isEN ? 'Top Cut Live' : isJA ? '決勝T進行中' : isTH ? 'รอบ Top Cut' : isCN ? '淘汰赛进行中' : '淘汰賽進行中';
     case 'COMPLETED':
-      return '賽事已完結';
+      return isEN ? 'Completed' : isJA ? '大会終了' : isTH ? 'จบการแข่งขัน' : isCN ? '赛事已完结' : '賽事已完結';
   }
 }
 
@@ -168,94 +173,125 @@ function formatBracketFormatZh(
   upperCount: number,
   lowerCount: number,
   includeThirdPlace?: boolean,
+  locale: AppLocale = 'zh-HK',
 ): string {
   const total = format === 'AFL_FINAL_EIGHT' ? 8 : upperCount + lowerCount;
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
   switch (format) {
     case 'SPLIT_START_DE':
-      return `${total} 強分層雙敗復活甲 (${upperCount}上+${lowerCount}下)`;
+      if (isEN) return `Top ${total} Split-Start DE (${upperCount}U+${lowerCount}L)`;
+      return isCN
+        ? `${total} 强分层双败复活甲 (${upperCount}上+${lowerCount}下)`
+        : `${total} 強分層雙敗復活甲 (${upperCount}上+${lowerCount}下)`;
     case 'AFL_FINAL_EIGHT':
-      return '澳洲 AFL 八強賽 (4上+4下)';
+      if (isEN) return 'AFL Final Eight (4U+4L)';
+      return isCN ? '澳洲 AFL 八强赛 (4上+4下)' : '澳洲 AFL 八強賽 (4上+4下)';
     case 'DOUBLE_ELIM':
-      return `${total} 強標準雙敗淘汰`;
+      if (isEN) return `Top ${total} Double Elim`;
+      return isCN ? `${total} 强标准双败淘汰` : `${total} 強標準雙敗淘汰`;
     case 'SINGLE_ELIM':
-      return `${total} 強單敗淘汰${includeThirdPlace ? '（含季軍賽）' : ''}`;
+      if (isEN) return `Top ${total} Single Elim${includeThirdPlace ? ' (+ 3rd Place)' : ''}`;
+      return isCN
+        ? `${total} 强单败淘汰${includeThirdPlace ? '（含季军赛）' : ''}`
+        : `${total} 強單敗淘汰${includeThirdPlace ? '（含季軍賽）' : ''}`;
   }
 }
 
-function formatEntryStageZh(entryStage?: string, swissRounds?: number, isTimedRanked?: boolean): string {
+function formatEntryStageZh(
+  entryStage?: string,
+  swissRounds?: number,
+  isTimedRanked?: boolean,
+  locale: AppLocale = 'zh-HK',
+): string {
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
   if (isTimedRanked || entryStage === 'TIMED_RANKED_TO_TOPCUT') {
-    return '限時積分排位賽';
+    return isEN ? 'Timed Ranked' : isCN ? '限时积分排位赛' : '限時積分排位賽';
   }
   if (entryStage === 'DIRECT_ELIM') {
-    return '直接淘汰賽';
+    return isEN ? 'Direct Elimination' : isCN ? '直接淘汰赛' : '直接淘汰賽';
   }
   if (entryStage === 'ROUND_ROBIN') {
-    return '單循環積分賽';
+    return isEN ? 'Round Robin' : isCN ? '单循环积分赛' : '單循環積分賽';
   }
+  if (isEN) return swissRounds ? `${swissRounds}R Swiss` : 'Swiss Prelims';
+  if (isCN) return swissRounds ? `${swissRounds} 轮瑞士积分赛` : '瑞士积分赛';
   return swissRounds ? `${swissRounds} 輪瑞士積分賽` : '瑞士積分賽';
 }
 
-function formatStadiumStatusZh(status: StadiumStatus): string {
+function formatStadiumStatusZh(status: StadiumStatus, locale: AppLocale = 'zh-HK'): string {
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
   switch (status) {
     case 'IDLE':
-      return '待命中';
+      return isEN ? 'Idle' : '待命中';
     case 'CALLED':
-      return '已叫號';
+      return isEN ? 'Called' : isCN ? '已叫号' : '已叫號';
     case 'IN_PROGRESS':
-      return '對戰中';
+      return isEN ? 'In Progress' : isCN ? '对战中' : '對戰中';
     case 'DISPUTED':
-      return '爭議裁決中';
+      return isEN ? 'Disputed' : isCN ? '争议裁决中' : '爭議裁決中';
   }
 }
 
-function formatFinishTypeZh(finish: FinishType): string {
+function formatFinishTypeZh(finish: FinishType, locale: AppLocale = 'zh-HK'): string {
+  const zh = makeZhText(locale);
   switch (finish) {
     case 'XTREME':
-      return '極限 +3';
+      return zh('極限 +3', 'Xtreme +3');
     case 'BURST':
-      return '爆裂 +2';
+      return zh('爆裂 +2', 'Burst +2');
     case 'OVER':
-      return '擊飛 +2';
+      return zh('擊飛 +2', 'Over +2');
     case 'SPIN':
-      return '持久 +1';
+      return zh('持久 +1', 'Spin +1');
   }
 }
 
-function localizeMatchRoundLabel(matchId: string, rawLabel: string): string {
-  if (matchId === 'THIRD_PLACE') return '季軍賽（第 3 / 4 名）';
-  if (matchId === 'GF_RESET') return '總決賽重置戰';
+function localizeMatchRoundLabel(
+  matchId: string,
+  rawLabel: string,
+  locale: AppLocale = 'zh-HK',
+): string {
+  const zh = makeZhText(locale);
+  if (matchId === 'THIRD_PLACE') return zh('季軍賽（第 3 / 4 名）', '3rd Place Match');
+  if (matchId === 'GF_RESET') return zh('總決賽重置戰', 'Grand Final Reset');
   if (matchId === 'GF' || matchId === 'GF1') {
-    return rawLabel.includes('Set 1') ? '總決賽（首局）' : '總決賽';
+    return rawLabel.includes('Set 1')
+      ? zh('總決賽（首局）', 'Grand Final (Set 1)')
+      : zh('總決賽', 'Grand Final');
   }
-  if (matchId === 'UF') return '上位決賽';
-  if (matchId === 'LF') return '下位決賽';
-  if (matchId === 'LSF') return '下位準決賽';
+  if (matchId === 'UF') return zh('上位決賽', 'Upper Final');
+  if (matchId === 'LF') return zh('下位決賽', 'Lower Final');
+  if (matchId === 'LSF') return zh('下位準決賽', 'Lower Semifinal');
   const uqf = matchId.match(/^UQF(\d+)$/);
-  if (uqf) return `上位八強 ${uqf[1]}`;
+  if (uqf) return zh(`上位八強 ${uqf[1]}`, `Upper QF ${uqf[1]}`);
   const us = matchId.match(/^US(\d+)$/);
-  if (us) return `上位準決賽 ${us[1]}`;
+  if (us) return zh(`上位準決賽 ${us[1]}`, `Upper SF ${us[1]}`);
   const lr = matchId.match(/^LR(\d+)-(\d+)$/);
-  if (lr) return `下位第 ${lr[1]} 輪-${lr[2]}`;
+  if (lr) return zh(`下位第 ${lr[1]} 輪-${lr[2]}`, `Lower R${lr[1]}-${lr[2]}`);
   const qf = matchId.match(/^QF(\d+)$/);
-  if (qf) return `上位資格賽 ${qf[1]}`;
+  if (qf) return zh(`上位資格賽 ${qf[1]}`, `Qualifying Final ${qf[1]}`);
   const ef = matchId.match(/^EF(\d+)$/);
-  if (ef) return `下位淘汰賽 ${ef[1]}`;
+  if (ef) return zh(`下位淘汰賽 ${ef[1]}`, `Elimination Final ${ef[1]}`);
   const sf = matchId.match(/^SF(\d+)$/);
-  if (sf) return `準決賽 ${sf[1]}`;
+  if (sf) return zh(`準決賽 ${sf[1]}`, `Semifinal ${sf[1]}`);
   const pf = matchId.match(/^PF(\d+)$/);
-  if (pf) return `預決賽 ${pf[1]}`;
+  if (pf) return zh(`預決賽 ${pf[1]}`, `Prelim Final ${pf[1]}`);
   const se = matchId.match(/^SE-R(\d+)-(\d+)$/);
-  if (se) return `淘汰第 ${se[1]} 輪 · 場次 ${se[2]}`;
-  return rawLabel;
+  if (se) return zh(`淘汰第 ${se[1]} 輪 · 場次 ${se[2]}`, `Elim R${se[1]} · M${se[2]}`);
+  return zh(rawLabel);
 }
 
-function formatRankDisplayLabel(rankLabel: string): string {
-  if (rankLabel === '1') return '冠軍';
-  if (rankLabel === '2') return '亞軍';
-  if (rankLabel === '3') return '季軍';
-  if (rankLabel === '4') return '殿軍';
-  if (rankLabel.includes('-')) return `第 ${rankLabel} 名`;
-  return `第 ${rankLabel} 名`;
+function formatRankDisplayLabel(rankLabel: string, locale: AppLocale = 'zh-HK'): string {
+  const zh = makeZhText(locale);
+  if (rankLabel === '1') return zh('冠軍', 'Champion');
+  if (rankLabel === '2') return zh('亞軍', 'Runner-Up');
+  if (rankLabel === '3') return zh('季軍', '3rd Place');
+  if (rankLabel === '4') return zh('殿軍', '4th Place');
+  if (rankLabel.includes('-')) return zh(`第 ${rankLabel} 名`, `#${rankLabel}`);
+  return zh(`第 ${rankLabel} 名`, `#${rankLabel}`);
 }
 
 interface UnifiedMatchLogEntry {
@@ -382,6 +418,7 @@ export function TournamentView({
 }: TournamentViewProps) {
   const { user, openAuthModal } = useAuth();
   const { locale, t } = useI18n();
+  const zh = useMemo(() => makeZhText(locale), [locale]);
   const opsCopy = OPS_BAR_COPY[locale] ?? OPS_BAR_COPY['zh-HK'];
   const [tournamentsList, setTournamentsList] = useState<TournamentSummary[]>([]);
   const [detail, setDetail] = useState<TournamentDetailResponse | null>(null);
@@ -461,6 +498,7 @@ export function TournamentView({
   const [showPersonalCardModal, setShowPersonalCardModal] = useState(false);
   const [ticketInput, setTicketInput] = useState('');
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const lifecycleBusyRef = useRef(false);
 
   const outboxRef = useRef<LocalFirstCommandOutbox | null>(null);
   const transportRef = useRef<BrowserArenaSyncTransport | null>(null);
@@ -481,11 +519,11 @@ export function TournamentView({
       const res = await api.getTournament(tournamentId, { viewerRole });
       setDetail(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '無法讀取賽事資料');
+      setError(err instanceof Error ? zh(err.message) : zh('無法讀取賽事資料', 'Failed to load tournament'));
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, viewerRole]);
+  }, [tournamentId, viewerRole, zh]);
 
   useEffect(() => {
     void loadTournamentList();
@@ -559,29 +597,35 @@ export function TournamentView({
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         const msg =
           err.status === 401
-            ? '此操作需要先登入主辦方或授權裁判帳號。'
-            : `權限不足（HTTP 403）：${err.message || '僅本場賽事主辦方或授權裁判可執行此操作。'}`;
+            ? zh('此操作需要先登入主辦方或授權裁判帳號。', 'Organizer or authorized judge sign-in required.')
+            : zh(
+                `權限不足（HTTP 403）：${err.message || '僅本場賽事主辦方或授權裁判可執行此操作。'}`,
+                `Permission denied (HTTP 403): ${err.message || 'Organizer or authorized judge only.'}`,
+              );
         setAuthPromptBanner({ status: err.status, message: msg });
         setSyncToast(msg);
         return;
       }
-      const msg = err instanceof Error ? err.message : fallbackMessage;
+      const msg = err instanceof Error ? zh(err.message) : zh(fallbackMessage);
       setSyncToast(msg);
     },
-    [],
+    [zh],
   );
 
   const openOrganizerLoginPrompt = useCallback(() => {
     openAuthModal({
-      title: '切換主辦方 / 裁判登入',
-      subtitle: '登入賽事主辦方或授權裁判帳號後，即可進行檢錄、記分與推進賽程。',
+      title: zh('切換主辦方 / 裁判登入', 'Organizer / Judge Sign In'),
+      subtitle: zh(
+        '登入賽事主辦方或授權裁判帳號後，即可進行檢錄、記分與推進賽程。',
+        'Sign in as organizer or authorized judge to check in players, score matches, and advance rounds.',
+      ),
       onSuccess: () => {
         setAuthPromptBanner(null);
         viewerRoleManualRef.current = false;
         void loadDetail();
       },
     });
-  }, [openAuthModal, loadDetail]);
+  }, [openAuthModal, loadDetail, zh]);
 
   // Auto-join assistant judge if ?judgeInvite=JDG-XXXX is present in URL
   useEffect(() => {
@@ -593,13 +637,15 @@ export function TournamentView({
       .joinJudge(tournamentId, { inviteCode })
       .then((res) => {
         setActiveJudgeId(res.judge.judgeId);
-        setSyncToast(`已透過邀請碼 ${inviteCode} 加入為協助裁判：${res.judge.displayName}`);
+        setSyncToast(
+          zh(`已透過邀請碼 ${inviteCode} 加入為協助裁判：${res.judge.displayName}`),
+        );
         void loadDetail();
       })
       .catch(() => {
         // ignore stale invite query param
       });
-  }, [tournamentId, loadDetail]);
+  }, [tournamentId, loadDetail, zh]);
 
   // Ensure activeJudgeId matches an existing judge in detail.judges
   useEffect(() => {
@@ -794,18 +840,36 @@ export function TournamentView({
     transport.setOfflineSimulated(nextOffline);
 
     if (nextOffline) {
-      setSyncToast('已切換「飛行模式模擬」：所有記分將 0ms 寫入本地佇列，不丟失任何一局。');
+      setSyncToast(
+        zh(
+          '已切換「飛行模式模擬」：所有記分將 0ms 寫入本地佇列，不丟失任何一局。',
+          'Offline simulation active: scores queue locally at 0ms with zero bout loss.',
+        ),
+      );
     } else {
-      setSyncToast('網路恢復中：正在回補事件並重放離線記分紀錄...');
+      setSyncToast(
+        zh(
+          '網路恢復中：正在回補事件並重放離線記分紀錄...',
+          'Reconnecting: replaying queued offline bout records...',
+        ),
+      );
       try {
         const res = await outbox.handleAppShow(3);
         setOutboxRevision((r) => r + 1);
         await loadDetail();
         setSyncToast(
-          `同步完成！已重放 ${res.flush.synced} 筆（去重 ${res.flush.deduplicated} 筆，衝突 ${res.flush.conflicts} 筆，待發 ${res.flush.remainingPending} 筆）`,
+          zh(
+            `同步完成！已重放 ${res.flush.synced} 筆（去重 ${res.flush.deduplicated} 筆，衝突 ${res.flush.conflicts} 筆，待發 ${res.flush.remainingPending} 筆）`,
+            `Sync complete! Replayed ${res.flush.synced} (deduped ${res.flush.deduplicated}, conflicts ${res.flush.conflicts}, pending ${res.flush.remainingPending})`,
+          ),
         );
       } catch {
-        setSyncToast('重連同步遇到暫時錯誤，指令仍安全保留在本地佇列中。');
+        setSyncToast(
+          zh(
+            '重連同步遇到暫時錯誤，指令仍安全保留在本地佇列中。',
+            'Temporary reconnect error — commands remain safely queued locally.',
+          ),
+        );
       }
     }
     setTimeout(() => setSyncToast(null), 5000);
@@ -847,8 +911,8 @@ export function TournamentView({
         if (report.synced === 0 && report.remainingPending > 0 && (!user || !isTournamentStaff)) {
           const status = !user ? 401 : 403;
           const msg = !user
-            ? '即時裁判記分需要先登入主辦方或授權裁判帳號。'
-            : '僅本場賽事主辦方或授權裁判可同步記分結果（HTTP 403）。';
+            ? zh('即時裁判記分需要先登入主辦方或授權裁判帳號。', 'Live scoring requires organizer or judge login.')
+            : zh('僅本場賽事主辦方或授權裁判可同步記分結果（HTTP 403）。', 'Only organizer or authorized judges may sync scores (HTTP 403).');
           setAuthPromptBanner({ status, message: msg });
           setSyncToast(msg);
           return;
@@ -857,7 +921,7 @@ export function TournamentView({
           await loadDetail();
         }
       } catch (err) {
-        handleAuthOrMutationError(err, '記分同步失敗，請確認裁判登入權限');
+        handleAuthOrMutationError(err, zh('記分同步失敗，請確認裁判登入權限', 'Score sync failed — check judge permissions'));
         throw err;
       }
     }
@@ -868,6 +932,8 @@ export function TournamentView({
     body: Parameters<typeof api.checkInTournament>[1],
     msg: string,
   ) => {
+    if (lifecycleBusyRef.current) return;
+    lifecycleBusyRef.current = true;
     setLifecycleBusy(true);
     try {
       await api.checkInTournament(tournamentId, body);
@@ -878,11 +944,14 @@ export function TournamentView({
     } catch (err) {
       handleAuthOrMutationError(err, '操作失敗');
     } finally {
+      lifecycleBusyRef.current = false;
       setLifecycleBusy(false);
     }
   };
 
   const handleStartSwiss = async () => {
+    if (lifecycleBusyRef.current) return;
+    lifecycleBusyRef.current = true;
     setLifecycleBusy(true);
     try {
       const started = await api.startTournamentFromRegistration(tournamentId, {
@@ -890,7 +959,13 @@ export function TournamentView({
         autoFillMissingDecksForDemo: true,
       });
       setAuthPromptBanner(null);
-      setSyncToast('已鎖定報到名單與第一階段配置並正式開賽！');
+      setSyncToast(
+        locale === 'zh-CN'
+          ? '已锁定报到名单与第一阶段配置并正式开赛！'
+          : locale === 'en'
+            ? 'Roster & Phase 1 decks locked — tournament started!'
+            : '已鎖定報到名單與第一階段配置並正式開賽！',
+      );
       await loadDetail();
       if (started.tournament.entryStage === 'ROUND_ROBIN') {
         setSubTab('round-robin');
@@ -901,8 +976,16 @@ export function TournamentView({
       }
       setTimeout(() => setSyncToast(null), 5000);
     } catch (err) {
-      handleAuthOrMutationError(err, '開賽失敗，請確認至少有足夠報名選手');
+      handleAuthOrMutationError(
+        err,
+        locale === 'zh-CN'
+          ? '开赛失败，请确认至少有足够报名选手'
+          : locale === 'en'
+            ? 'Unable to start tournament — ensure enough players are registered'
+            : '開賽失敗，請確認至少有足夠報名選手',
+      );
     } finally {
+      lifecycleBusyRef.current = false;
       setLifecycleBusy(false);
     }
   };
@@ -1012,20 +1095,21 @@ export function TournamentView({
       list.find((j) => j.role === 'HEAD_JUDGE') ??
       list[0] ?? {
         judgeId: 'judge-head',
-        displayName: '主裁判',
+        displayName: zh('主裁判', 'Head Judge'),
         role: 'HEAD_JUDGE',
         assignedTables: 'ALL',
         joinedAt: new Date().toISOString(),
       }
     );
-  }, [detail?.judges, activeJudgeId]);
+  }, [detail?.judges, activeJudgeId, zh]);
 
   const showToast = useCallback((msg: string, ms = 4200) => {
-    setSyncToast(msg);
+    const localized = zh(msg);
+    setSyncToast(localized);
     window.setTimeout(() => {
-      setSyncToast((cur) => (cur === msg ? null : cur));
+      setSyncToast((cur) => (cur === localized ? null : cur));
     }, ms);
-  }, []);
+  }, [zh]);
 
   // v9 Derived Organizer / Head Judge capabilities & Reversible Ops handlers
   const canDirectEditScore =
@@ -1320,11 +1404,13 @@ export function TournamentView({
       );
       if (activeRanked) {
         activeSig = `ranked:${activeRanked.tableNumber}:${activeRanked.matchId}`;
-        tableLabel = `第 ${activeRanked.tableNumber} 桌`;
+        tableLabel = zh(`第 ${activeRanked.tableNumber} 桌`, `Table ${activeRanked.tableNumber}`);
         matchLabel = activeRanked.matchId;
       } else if (myPlayer.activeMatchId && myPlayer.playerStatus === 'PLAYING_TABLE') {
         activeSig = `player:${myPlayer.activeTableNumber ?? 'T'}:${myPlayer.activeMatchId}`;
-        tableLabel = myPlayer.activeTableNumber ? `第 ${myPlayer.activeTableNumber} 桌` : '指定對戰桌';
+        tableLabel = myPlayer.activeTableNumber
+          ? zh(`第 ${myPlayer.activeTableNumber} 桌`, `Table ${myPlayer.activeTableNumber}`)
+          : zh('指定對戰桌', 'Assigned Table');
         matchLabel = myPlayer.activeMatchId;
       }
     }
@@ -1339,12 +1425,18 @@ export function TournamentView({
       lastTableCallSigRef.current = activeSig;
       if (tableCallSoundEnabled) {
         playTableCallChime();
-        showToast(`🔔 叫號提醒：請前往 ${tableLabel} 報到出賽（${matchLabel}）！`, 6500);
+        showToast(
+          zh(
+            `🔔 叫號提醒：請前往 ${tableLabel} 報到出賽（${matchLabel}）！`,
+            `🔔 Table Call: Report to ${tableLabel} (${matchLabel})!`,
+          ),
+          6500,
+        );
       }
     } else if (!activeSig) {
       lastTableCallSigRef.current = null;
     }
-  }, [detail, user, tableCallSoundEnabled, showToast]);
+  }, [detail, user, tableCallSoundEnabled, showToast, zh]);
 
   // Full aggregated match log across Top Cut, Swiss, Round-Robin, and Timed Ranked
   const allMatchEntries = useMemo<UnifiedMatchLogEntry[]>(() => {
@@ -1355,21 +1447,21 @@ export function TournamentView({
     for (const [matchId, ms] of Object.entries(detail.matchStates)) {
       const stageLabelZh =
         ms.phase === 'TOPCUT'
-          ? '淘汰賽'
+          ? zh('淘汰賽', 'Top Cut')
           : ms.phase === 'TIMED_RANKED'
-            ? '排位賽'
+            ? zh('排位賽', 'Ranked')
             : ms.phase === 'ROUND_ROBIN'
-              ? '單循環'
-              : '瑞士輪';
+              ? zh('單循環', 'Round Robin')
+              : zh('瑞士輪', 'Swiss');
       const isTopCutNode = Boolean(detail.topCutBracket?.matches[matchId]);
-      const stadiumLabel = ms.stadiumId ? (stadiumNameById.get(ms.stadiumId) ?? ms.stadiumId) : null;
+      const stadiumLabel = ms.stadiumId ? zh(stadiumNameById.get(ms.stadiumId) ?? ms.stadiumId) : null;
       const msForfeit = extractForfeitMeta(ms);
       byId.set(matchId, {
         matchId,
         phase: ms.phase,
         stageLabelZh,
         round: ms.round,
-        roundLabel: localizeMatchRoundLabel(matchId, ms.roundLabel),
+        roundLabel: localizeMatchRoundLabel(matchId, ms.roundLabel, locale),
         p1Id: ms.p1Id,
         p2Id: ms.p2Id,
         p1Score: ms.p1Score,
@@ -1406,16 +1498,16 @@ export function TournamentView({
             existing.forfeitReason = existing.forfeitReason ?? nodeForfeit.forfeitReason;
           }
           const liveStadium = stadiumByMatchId.get(matchId);
-          if (liveStadium) existing.stadiumLabel = liveStadium.name;
+          if (liveStadium) existing.stadiumLabel = zh(liveStadium.name);
           continue;
         }
         const liveStadium = stadiumByMatchId.get(matchId);
         byId.set(matchId, {
           matchId,
           phase: 'TOPCUT',
-          stageLabelZh: '淘汰賽',
+          stageLabelZh: zh('淘汰賽', 'Top Cut'),
           round: node.round,
-          roundLabel: localizeMatchRoundLabel(matchId, node.roundLabel),
+          roundLabel: localizeMatchRoundLabel(matchId, node.roundLabel, locale),
           p1Id: node.p1Id ?? '',
           p2Id: node.p2Id,
           p1Score: null,
@@ -1425,7 +1517,7 @@ export function TournamentView({
           isForfeit: nodeForfeit.isForfeit,
           forfeitReason: nodeForfeit.forfeitReason,
           status: node.status,
-          stadiumLabel: liveStadium?.name ?? null,
+          stadiumLabel: liveStadium ? zh(liveStadium.name) : null,
           boutsSummary: [],
           isTopCutNode: true,
           sortWeight: 200_000 + node.round * 1000 + orderIdx,
@@ -1441,7 +1533,7 @@ export function TournamentView({
         const resForfeit = extractForfeitMeta(res);
         const existing = byId.get(p.matchId);
         if (existing) {
-          if (!existing.stadiumLabel) existing.stadiumLabel = `第 ${p.tableNumber} 桌`;
+          if (!existing.stadiumLabel) existing.stadiumLabel = zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`);
           if (resForfeit.isForfeit) {
             existing.isForfeit = true;
             existing.forfeitReason = existing.forfeitReason ?? resForfeit.forfeitReason;
@@ -1452,9 +1544,9 @@ export function TournamentView({
         byId.set(p.matchId, {
           matchId: p.matchId,
           phase: 'SWISS',
-          stageLabelZh: '瑞士輪',
+          stageLabelZh: zh('瑞士輪', 'Swiss'),
           round: r.round,
-          roundLabel: `瑞士輪 第 ${r.round} 輪`,
+          roundLabel: zh(`瑞士輪 第 ${r.round} 輪`, `Swiss R${r.round}`),
           p1Id: p.p1Id,
           p2Id: p.p2Id,
           p1Score: res?.p1Points ?? null,
@@ -1464,7 +1556,7 @@ export function TournamentView({
           isForfeit: resForfeit.isForfeit,
           forfeitReason: resForfeit.forfeitReason,
           status: res || p.isBye ? 'COMPLETED' : 'IN_PROGRESS',
-          stadiumLabel: `第 ${p.tableNumber} 桌`,
+          stadiumLabel: zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`),
           boutsSummary: [],
           isTopCutNode: false,
           sortWeight: 100_000 + r.round * 1000 + p.tableNumber,
@@ -1480,7 +1572,7 @@ export function TournamentView({
         const resForfeit = extractForfeitMeta(res);
         const existing = byId.get(p.matchId);
         if (existing) {
-          if (!existing.stadiumLabel) existing.stadiumLabel = `第 ${p.tableNumber} 桌`;
+          if (!existing.stadiumLabel) existing.stadiumLabel = zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`);
           if (resForfeit.isForfeit) {
             existing.isForfeit = true;
             existing.forfeitReason = existing.forfeitReason ?? resForfeit.forfeitReason;
@@ -1491,9 +1583,9 @@ export function TournamentView({
         byId.set(p.matchId, {
           matchId: p.matchId,
           phase: 'ROUND_ROBIN',
-          stageLabelZh: '單循環',
+          stageLabelZh: zh('單循環', 'Round Robin'),
           round: r.round,
-          roundLabel: `單循環 第 ${r.round} 輪`,
+          roundLabel: zh(`單循環 第 ${r.round} 輪`, `Round Robin R${r.round}`),
           p1Id: p.p1Id,
           p2Id: p.p2Id,
           p1Score: res?.p1Points ?? null,
@@ -1503,7 +1595,7 @@ export function TournamentView({
           isForfeit: resForfeit.isForfeit,
           forfeitReason: resForfeit.forfeitReason,
           status: res ? 'COMPLETED' : 'IN_PROGRESS',
-          stadiumLabel: `第 ${p.tableNumber} 桌`,
+          stadiumLabel: zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`),
           boutsSummary: [],
           isTopCutNode: false,
           sortWeight: 100_000 + r.round * 1000 + p.tableNumber,
@@ -1512,7 +1604,7 @@ export function TournamentView({
     }
 
     return Array.from(byId.values()).sort((a, b) => b.sortWeight - a.sortWeight);
-  }, [detail, stadiumByMatchId, stadiumNameById]);
+  }, [detail, stadiumByMatchId, stadiumNameById, locale, zh]);
 
   const allMatchCounts = useMemo(() => {
     const counts = {
@@ -1581,6 +1673,8 @@ export function TournamentView({
   const tournamentFormatLabelZh = useMemo(() => {
     if (!detail?.tournament) return '';
     if (isRoundRobin && !detail.topCutBracket) {
+      if (locale === 'zh-CN') return `单循环积分赛 (${detail.players.length}人)`;
+      if (locale === 'en' || locale === 'ja' || locale === 'th') return `Round Robin (${detail.players.length}P)`;
       return `單循環積分賽 (${detail.players.length}人)`;
     }
     const cfg = detail.tournament.topCutConfig;
@@ -1589,8 +1683,9 @@ export function TournamentView({
       cfg.upperCount,
       cfg.lowerCount,
       detail.topCutBracket?.includeThirdPlace ?? cfg.includeThirdPlace,
+      locale,
     );
-  }, [detail, isRoundRobin]);
+  }, [detail, isRoundRobin, locale]);
 
   const posterInput: InvitePosterInput | null = useMemo(() => {
     if (!detail?.tournament) return null;
@@ -1605,7 +1700,7 @@ export function TournamentView({
       city: t.city,
       venueAddress: t.venueAddress ?? null,
       startsAt: t.startsAt ?? null,
-      entryStageLabel: formatEntryStageZh(t.entryStage, t.swissRounds, isTimedRanked),
+      entryStageLabel: formatEntryStageZh(t.entryStage, t.swissRounds, isTimedRanked, locale),
       formatLabel: tournamentFormatLabelZh,
       stadiumCount: t.stadiumCount,
       seatCap: t.seatCap ?? t.playerCount,
@@ -1649,29 +1744,29 @@ export function TournamentView({
     const formattedRankings =
       rankingsSource.length > 0
         ? rankingsSource.slice(0, 8).map((row) => ({
-            rankLabel: formatRankDisplayLabel(row.rankLabel),
+            rankLabel: formatRankDisplayLabel(row.rankLabel, locale),
             playerName: row.playerName,
-            stageLabel: row.stageLabelZh,
+            stageLabel: zh(row.stageLabelZh),
             stageTag: row.stageTag,
             recordLabel:
               row.prelimRecordLabel && row.prelimScore !== null
                 ? isTimedRanked
                   ? `${row.prelimRecordLabel} · ELO ${Math.round(row.prelimScore)}`
                   : `${row.prelimRecordLabel} · ${row.prelimScore.toFixed(1)}`
-                : (row.eliminatedRoundLabel ?? '—'),
+                : (row.eliminatedRoundLabel ? zh(row.eliminatedRoundLabel) : '—'),
           }))
         : isTimedRanked && detail.timedRankedStandings
           ? detail.timedRankedStandings.slice(0, 8).map((row) => ({
-              rankLabel: `第 ${row.rank} 名`,
+              rankLabel: zh(`第 ${row.rank} 名`, `#${row.rank}`),
               playerName: row.playerName,
-              stageLabel: '排位賽',
+              stageLabel: zh('排位賽', 'Ranked'),
               stageTag: 'TIMED_RANKED',
               recordLabel: `${row.wins}-${row.losses} · ELO ${row.rating}`,
             }))
           : detail.swissStandings.slice(0, 8).map((row) => ({
-              rankLabel: `第 ${row.rank} 名`,
+              rankLabel: zh(`第 ${row.rank} 名`, `#${row.rank}`),
               playerName: row.playerName ?? playerNames.get(row.playerId) ?? row.playerId,
-              stageLabel: '瑞士輪',
+              stageLabel: zh('瑞士輪', 'Swiss'),
               stageTag: 'SWISS',
               recordLabel: `${row.wins}-${row.losses} · ${row.swissCompositeScore.toFixed(1)}`,
             }));
@@ -1681,7 +1776,7 @@ export function TournamentView({
       city: t.city,
       venueAddress: t.venueAddress ?? null,
       formatLabel: tournamentFormatLabelZh,
-      statusLabel: formatTournamentStatusZh(t.status),
+      statusLabel: formatTournamentStatusZh(t.status, locale),
       playerCount: detail.players.length || t.playerCount,
       totalMatches: allMatchEntries.length,
       championName,
@@ -1714,8 +1809,8 @@ export function TournamentView({
     const reg = deckRegistrations[historyPlayerId];
     const snap = reg?.phase2Snapshot ?? reg?.phase1Snapshot ?? null;
     if (!snap) return [];
-    return snap.slots.map((slot) => formatComboDisplay(slot.partIds));
-  }, [historyPlayerId, deckRegistrations]);
+    return snap.slots.map((slot) => formatComboDisplay(slot.partIds, locale));
+  }, [historyPlayerId, deckRegistrations, locale]);
 
   const personalCardShareUrl = useMemo(() => {
     if (!detail?.tournament) return '';
@@ -1741,26 +1836,27 @@ export function TournamentView({
               <select
                 value={tournamentId}
                 onChange={(e) => onSelectTournament(e.target.value)}
-                aria-label="切換賽事"
+                aria-label={zh('切換賽事', 'Switch Tournament')}
                 className="max-w-full rounded-full border border-white/14 bg-[#05070B] px-4 py-2 text-sm font-bold text-[#F4F7FA] focus:border-[#00D4FF] focus:outline-none"
               >
                 {!currentTournamentInList && (
                   <option value={tournamentId}>
                     {detail?.tournament.name ??
-                      FALLBACK_TOURNAMENT_NAMES[tournamentId] ??
-                      '載入賽事中...'}
+                      (FALLBACK_TOURNAMENT_NAMES[tournamentId]
+                        ? zh(FALLBACK_TOURNAMENT_NAMES[tournamentId])
+                        : zh('載入賽事中...', 'Loading tournament...'))}
                   </option>
                 )}
                 {tournamentsList.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}（{t.playerCount} 人）
+                    {t.name}（{t.playerCount} {zh('人', 'P')}）
                   </option>
                 ))}
               </select>
 
               {detail?.tournament && (
                 <span className="rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-3 py-1 text-xs font-semibold text-[#00D4FF]">
-                  {tournamentFormatLabelZh} · {formatTournamentStatusZh(detail.tournament.status)}
+                  {tournamentFormatLabelZh} · {formatTournamentStatusZh(detail.tournament.status, locale)}
                 </span>
               )}
 
@@ -1868,10 +1964,10 @@ export function TournamentView({
                 {offlineSimulated ? <CloudSlash size={14} /> : <WifiHigh size={14} />}
                 <span>
                   {offlineSimulated
-                    ? '離線暫存中'
+                    ? zh('離線暫存中', 'Offline Queue')
                     : connectionMode === 'WS_LIVE'
-                      ? '實時同步'
-                      : '同步連線'}
+                      ? zh('實時同步', 'Live Sync')
+                      : zh('同步連線', 'Syncing')}
                 </span>
                 <span className="opacity-70">· #{latestSeq}</span>
               </div>
@@ -1886,7 +1982,11 @@ export function TournamentView({
                 }`}
               >
                 <CloudSlash size={14} weight="bold" />
-                <span>{offlineSimulated ? '關閉飛行模式 (立即同步)' : '飛行模式模擬'}</span>
+                <span>
+                  {offlineSimulated
+                    ? zh('關閉飛行模式 (立即同步)', 'Exit Offline Mode (Sync Now)')
+                    : zh('飛行模式模擬', 'Offline Mode Sim')}
+                </span>
                 {pendingOutboxCount > 0 && (
                   <span className="rounded-full bg-[#05070B]/85 px-1.5 py-0.5 font-mono-num text-[10px] text-[#FFB020]">
                     {pendingOutboxCount}
@@ -1900,20 +2000,20 @@ export function TournamentView({
                   viewerRoleManualRef.current = true;
                   setViewerRole(e.target.value as ViewerRole);
                 }}
-                aria-label="檢視權限角色"
+                aria-label={zh('檢視權限角色', 'Viewer Role')}
                 className="rounded-full border border-white/12 bg-[#05070B] px-3 py-1.5 text-xs text-[#A6B4C8] focus:border-[#00D4FF] focus:outline-none"
               >
-                <option value="ORGANIZER">角色：組織者 / 裁判</option>
-                <option value="PLAYER">角色：參賽選手</option>
-                <option value="SPECTATOR">角色：現場觀眾</option>
+                <option value="ORGANIZER">{zh('角色：組織者 / 裁判', 'Role: Organizer / Judge')}</option>
+                <option value="PLAYER">{zh('角色：參賽選手', 'Role: Player')}</option>
+                <option value="SPECTATOR">{zh('角色：現場觀眾', 'Role: Spectator')}</option>
               </select>
 
               <button
                 type="button"
                 onClick={() => void loadDetail()}
                 className="rounded-full border border-white/12 bg-[#05070B] p-2 text-[#A6B4C8] hover:text-white"
-                title="重新整理賽事資料"
-                aria-label="重新整理賽事資料"
+                title={zh('重新整理賽事資料', 'Refresh Tournament')}
+                aria-label={zh('重新整理賽事資料', 'Refresh Tournament')}
               >
                 <ArrowsClockwise size={15} className={loading ? 'animate-spin' : ''} />
               </button>
@@ -1932,14 +2032,14 @@ export function TournamentView({
                   onClick={openOrganizerLoginPrompt}
                   className="rounded-full bg-[#FFB020] px-3.5 py-1.5 text-xs font-extrabold text-[#05070B] transition hover:bg-[#FFC24D]"
                 >
-                  切換主辦方/裁判登入
+                  {zh('切換主辦方/裁判登入', 'Organizer / Judge Sign In')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setAuthPromptBanner(null)}
                   className="rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-[#A6B4C8] hover:text-white"
                 >
-                  關閉
+                  {zh('關閉', 'Dismiss')}
                 </button>
               </div>
             </div>
@@ -2071,13 +2171,17 @@ export function TournamentView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-bold text-[#FFB020]">
-                    組織者檢錄與開賽控制台 · {detail.players.length} /{' '}
-                    {detail.tournament.seatCap ?? detail.players.length} 已報名 · 已簽到{' '}
-                    {detail.players.filter((p) => p.checkedIn).length} 人
-                    {(detail.waitlist?.length ?? 0) > 0 && ` · 候補 ${detail.waitlist?.length} 人`}
+                    {zh('組織者檢錄與開賽控制台', 'Organizer Check-In & Start Console')} · {detail.players.length} /{' '}
+                    {detail.tournament.seatCap ?? detail.players.length} {zh('已報名', 'Registered')} · {zh('已簽到', 'Checked In')}{' '}
+                    {detail.players.filter((p) => p.checkedIn).length} {zh('人', '')}
+                    {(detail.waitlist?.length ?? 0) > 0 &&
+                      ` · ${zh(`候補 ${detail.waitlist?.length} 人`, `Waitlist ${detail.waitlist?.length}`)}`}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#A6B4C8]">
-                    選手可透過掃描報名海報（/join/{detail.tournament.joinCode}）報名並出示檢錄碼，主辦方可於此簽到或一鍵啟動第一輪。
+                    {zh(
+                      `選手可透過掃描報名海報（/join/${detail.tournament.joinCode}）報名並出示檢錄碼，主辦方可於此簽到或一鍵啟動第一輪。`,
+                      `Players can scan the invite poster (/join/${detail.tournament.joinCode}) to register & present check-in codes. Start Round 1 when ready.`,
+                    )}
                   </p>
                 </div>
 
@@ -2087,11 +2191,14 @@ export function TournamentView({
                       type="button"
                       disabled={lifecycleBusy}
                       onClick={() =>
-                        void runCheckInAction({ action: 'OPEN_CHECK_IN' }, '已開放現場檢錄窗口！')
+                        void runCheckInAction(
+                          { action: 'OPEN_CHECK_IN' },
+                          zh('已開放現場檢錄窗口！', 'On-site check-in is now open!'),
+                        )
                       }
                       className="rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/14 px-4 py-2 text-xs font-bold text-[#00D4FF] hover:bg-[#00D4FF]/24"
                     >
-                      開放現場檢錄
+                      {zh('開放現場檢錄', 'Open Check-In')}
                     </button>
                   )}
 
@@ -2102,12 +2209,12 @@ export function TournamentView({
                       onClick={() =>
                         void runCheckInAction(
                           { action: 'DROP_NO_SHOWS_AND_PROMOTE' },
-                          '已清理缺席名單並依序遞補候補選手！',
+                          zh('已清理缺席名單並依序遞補候補選手！', 'Dropped no-shows and promoted waitlist!'),
                         )
                       }
                       className="rounded-full border border-[#FFB020]/45 bg-[#FFB020]/14 px-3.5 py-2 text-xs font-bold text-[#FFB020]"
                     >
-                      缺席遞補候補
+                      {zh('缺席遞補候補', 'Promote Waitlist')}
                     </button>
                   )}
 
@@ -2118,7 +2225,7 @@ export function TournamentView({
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-4 py-2 text-xs font-bold text-[#05070B] hover:bg-[#34D399] disabled:opacity-50"
                   >
                     <Play size={14} weight="fill" />
-                    <span>鎖定檢錄並開賽</span>
+                    <span>{zh('鎖定檢錄並開賽', 'Lock Check-In & Start')}</span>
                   </button>
                 </div>
               </div>
@@ -2130,7 +2237,7 @@ export function TournamentView({
                   <input
                     value={ticketInput}
                     onChange={(e) => setTicketInput(e.target.value)}
-                    placeholder="輸入檢錄碼 (如 CHK-...)"
+                    placeholder={zh('輸入檢錄碼 (如 CHK-...)', 'Check-in code (e.g. CHK-...)')}
                     className="font-mono-num rounded-full border border-white/14 bg-[#05070B] px-3 py-1 text-xs text-white"
                   />
                   <button
@@ -2141,12 +2248,12 @@ export function TournamentView({
                       setTicketInput('');
                       void runCheckInAction(
                         { action: 'CHECK_IN_PLAYER', checkInTicketCode: code },
-                        `檢錄碼 ${code} 已簽到！`,
+                        zh(`檢錄碼 ${code} 已簽到！`, `Code ${code} checked in!`),
                       );
                     }}
                     className="rounded-full bg-[#00D4FF] px-3 py-1 text-xs font-bold text-[#05070B] disabled:opacity-40"
                   >
-                    核銷簽到
+                    {zh('核銷簽到', 'Check In')}
                   </button>
                 </div>
 
@@ -2159,7 +2266,7 @@ export function TournamentView({
                       onClick={() =>
                         void runCheckInAction(
                           { action: 'CHECK_IN_PLAYER', playerId: p.playerId },
-                          `${p.name} 已完成現場檢錄！`,
+                          zh(`${p.name} 已完成現場檢錄！`, `${p.name} checked in!`),
                         )
                       }
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
@@ -2183,9 +2290,16 @@ export function TournamentView({
               <div className="mb-2.5 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-[#A6B4C8]">
                   <Broadcast size={15} weight="bold" className="text-[#FFB020]" />
-                  <span>賽道實時派單（{detail.stadiums.length} 座對戰盤）</span>
+                  <span>
+                    {zh(
+                      `賽道實時派單（${detail.stadiums.length} 座對戰盤）`,
+                      `Live Stadium Dispatch (${detail.stadiums.length} Stadiums)`,
+                    )}
+                  </span>
                 </span>
-                <span className="text-[11px] text-[#6E7E94]">點擊進行中賽道直接開啟單手裁判記分</span>
+                <span className="text-[11px] text-[#6E7E94]">
+                  {zh('點擊進行中賽道直接開啟單手裁判記分', 'Tap an active stadium to open 1-handed judge scorer')}
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 {detail.stadiums.slice(0, 8).map((st) => {
@@ -2208,9 +2322,9 @@ export function TournamentView({
                     st.activePlayerIds[1] ??
                     null;
                   const liveLabel = activeBracketMatch
-                    ? `${activeBracketMatch.matchId} · ${localizeMatchRoundLabel(activeBracketMatch.matchId, activeBracketMatch.roundLabel)}`
+                    ? `${activeBracketMatch.matchId} · ${localizeMatchRoundLabel(activeBracketMatch.matchId, activeBracketMatch.roundLabel, locale)}`
                     : activeMatchState
-                      ? activeMatchState.roundLabel
+                      ? zh(activeMatchState.roundLabel)
                       : st.currentMatchId;
                   return (
                     <button
@@ -2231,7 +2345,7 @@ export function TournamentView({
                       }`}
                     >
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-mono-num font-bold text-[#F4F7FA]">{st.name}</span>
+                        <span className="font-mono-num font-bold text-[#F4F7FA]">{zh(st.name)}</span>
                         <span
                           className={`inline-flex items-center gap-1 font-semibold ${
                             occupied ? 'text-[#FFB020]' : 'text-[#6E7E94]'
@@ -2240,7 +2354,7 @@ export function TournamentView({
                           {occupied && (
                             <Broadcast size={11} weight="bold" className="animate-pulse" />
                           )}
-                          {formatStadiumStatusZh(st.status)}
+                          {formatStadiumStatusZh(st.status, locale)}
                         </span>
                       </div>
                       {occupied && liveLabel ? (
@@ -2249,12 +2363,14 @@ export function TournamentView({
                             {liveLabel}
                           </div>
                           <div className="mt-0.5 truncate text-xs font-semibold text-[#F4F7FA]">
-                            {playerNames.get(liveP1Id ?? '') ?? liveP1Id ?? '待定'} vs{' '}
-                            {playerNames.get(liveP2Id ?? '') ?? liveP2Id ?? '待定'}
+                            {playerNames.get(liveP1Id ?? '') ?? liveP1Id ?? zh('待定', 'TBD')} vs{' '}
+                            {playerNames.get(liveP2Id ?? '') ?? liveP2Id ?? zh('待定', 'TBD')}
                           </div>
                         </div>
                       ) : (
-                        <div className="mt-2 text-[11px] text-[#6E7E94]">待命中（可自動派單）</div>
+                        <div className="mt-2 text-[11px] text-[#6E7E94]">
+                          {zh('待命中（可自動派單）', 'Idle (Auto-Dispatch Ready)')}
+                        </div>
                       )}
                     </button>
                   );
@@ -2266,8 +2382,26 @@ export function TournamentView({
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-[#FF3B5C]/40 bg-[#FF3B5C]/10 px-4 py-3 text-xs text-[#FF8CA0]">
-          {error}
+        <div className="rounded-2xl border border-[#FF3B5C]/40 bg-[#FF3B5C]/10 px-4 py-4 text-xs text-[#FF8CA0] space-y-3">
+          <div>{error}</div>
+          {!detail && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/events')}
+                className="rounded-full bg-[#00D4FF] px-4 py-1.5 text-xs font-bold text-[#05070B]"
+              >
+                {t('nav.events')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/host')}
+                className="rounded-full border border-white/15 bg-[#05070B] px-4 py-1.5 text-xs font-bold text-[#F4F7FA]"
+              >
+                {t('nav.host')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -2280,7 +2414,7 @@ export function TournamentView({
                 ? [
                     {
                       id: 'round-robin' as const,
-                      label: `單循環賽 (${detail?.players.length ?? 0}人)`,
+                      label: zh(`單循環賽 (${detail?.players.length ?? 0}人)`, `Round Robin (${detail?.players.length ?? 0}P)`),
                       icon: ListNumbers,
                     },
                   ]
@@ -2289,21 +2423,27 @@ export function TournamentView({
                 ? [
                     {
                       id: 'ranked-queue' as const,
-                      label: `排位排隊池 (${detail?.timedRankedActiveMatches?.length ?? 0}桌對戰)`,
+                      label: zh(
+                        `排位排隊池 (${detail?.timedRankedActiveMatches?.length ?? 0}桌對戰)`,
+                        `Ranked Queue (${detail?.timedRankedActiveMatches?.length ?? 0} Live)`,
+                      ),
                       icon: Lightning,
                     },
                   ]
                 : []),
-              { id: 'bracket' as const, label: '淘汰樹', icon: GitBranch },
+              { id: 'bracket' as const, label: zh('淘汰樹', 'Bracket'), icon: GitBranch },
               {
                 id: 'rankings' as const,
-                label: `最終排名 (${detail?.unifiedFinalRankings?.length ?? detail?.players.length ?? 0})`,
+                label: zh(
+                  `最終排名 (${detail?.unifiedFinalRankings?.length ?? detail?.players.length ?? 0})`,
+                  `Rankings (${detail?.unifiedFinalRankings?.length ?? detail?.players.length ?? 0})`,
+                ),
                 icon: Trophy,
               },
-              { id: 'my-history' as const, label: '我的對戰紀錄', icon: ClockCounterClockwise },
+              { id: 'my-history' as const, label: zh('我的對戰紀錄', 'My Matches'), icon: ClockCounterClockwise },
               {
                 id: 'all-matches' as const,
-                label: `完整比賽紀錄 (${allMatchEntries.length})`,
+                label: zh(`完整比賽紀錄 (${allMatchEntries.length})`, `All Matches (${allMatchEntries.length})`),
                 icon: ListBullets,
               },
               ...(!isRoundRobin
@@ -2311,14 +2451,14 @@ export function TournamentView({
                     {
                       id: 'swiss' as const,
                       label: isTimedRanked
-                        ? `排位賽積分 (${detail?.players.length ?? 0}人)`
-                        : `瑞士輪積分 (${detail?.players.length ?? 0}人)`,
+                        ? zh(`排位賽積分 (${detail?.players.length ?? 0}人)`, `Ranked Standings (${detail?.players.length ?? 0}P)`)
+                        : zh(`瑞士輪積分 (${detail?.players.length ?? 0}人)`, `Swiss Standings (${detail?.players.length ?? 0}P)`),
                       icon: ListNumbers,
                     },
                   ]
                 : []),
-              { id: 'players' as const, label: '選手與配置', icon: UsersThree },
-              { id: 'meta' as const, label: '環境數據', icon: ChartBar },
+              { id: 'players' as const, label: zh('選手與配置', 'Players & Decks'), icon: UsersThree },
+              { id: 'meta' as const, label: zh('環境數據', 'Meta Stats'), icon: ChartBar },
             ]
           ).map((tab) => {
             const Icon = tab.icon;
@@ -2372,13 +2512,13 @@ export function TournamentView({
             <select
               value={selectedPlayerId ?? ''}
               onChange={(e) => setSelectedPlayerId(e.target.value || null)}
-              aria-label="高亮我的晉級路線"
+              aria-label={zh('高亮我的晉級路線', 'Highlight Player Path')}
               className="rounded-full border border-[#00D4FF]/35 bg-[#05070B] px-3.5 py-1.5 text-xs text-[#F4F7FA] focus:border-[#00D4FF] focus:outline-none"
             >
-              <option value="">高亮選手晉級路線</option>
+              <option value="">{zh('高亮選手晉級路線', 'Highlight Player Path')}</option>
               {topCutPlayers.map((p) => (
                 <option key={p.id} value={p.id}>
-                  種子 #{p.seed} · {p.name}
+                  {zh(`種子 #${p.seed}`, `Seed #${p.seed}`)} · {p.name}
                 </option>
               ))}
             </select>
@@ -2394,7 +2534,7 @@ export function TournamentView({
                 }`}
               >
                 <DeviceMobile size={14} weight="bold" />
-                <span>選手泳道</span>
+                <span>{zh('選手泳道', 'Swimlanes')}</span>
               </button>
               <button
                 type="button"
@@ -2406,7 +2546,7 @@ export function TournamentView({
                 }`}
               >
                 <Stack size={14} weight="bold" />
-                <span>全局拓撲樹</span>
+                <span>{zh('全局拓撲樹', 'Topology Tree')}</span>
               </button>
             </div>
           </div>
@@ -2569,19 +2709,19 @@ export function TournamentView({
           <div className="bezel-card rounded-3xl p-8 text-center">
             <p className="text-sm font-bold text-[#F4F7FA]">
               {isPreStart
-                ? '賽事尚未開賽（目前處於報名 / 檢錄階段）'
+                ? zh('賽事尚未開賽（目前處於報名 / 檢錄階段）', 'Tournament has not started yet (Registration / Check-In)')
                 : isRoundRobin
-                  ? '本場為純單循環賽（無淘汰樹）'
-                  : '淘汰樹尚未生成（預賽進行中）'}
+                  ? zh('本場為純單循環賽（無淘汰樹）', 'Pure Round-Robin format (no Top Cut bracket)')
+                  : zh('淘汰樹尚未生成（預賽進行中）', 'Top Cut bracket not generated yet (Prelims live)')}
             </p>
             <p className="mt-1.5 text-xs text-[#8B97A8]">
               {isPreStart
-                ? '請於上方控制台點擊「鎖定檢錄並開賽」，或開啟報名海報邀請更多選手報名。'
+                ? zh('請於上方控制台點擊「鎖定檢錄並開賽」，或開啟報名海報邀請更多選手報名。', 'Click "Lock Check-In & Start" above, or open the join poster to invite more bladers.')
                 : isRoundRobin
-                  ? '請切換至單循環賽分頁檢視各輪賽程、記分與積分榜。'
+                  ? zh('請切換至單循環賽分頁檢視各輪賽程、記分與積分榜。', 'Switch to Round Robin tab for schedule, scoring, and standings.')
                   : isTimedRanked
-                    ? '請切換至排位排隊池分頁進行自動配對空桌與即時記分。'
-                    : '請切換至預賽積分分頁完成對局並推進淘汰賽階段。'}
+                    ? zh('請切換至排位排隊池分頁進行自動配對空桌與即時記分。', 'Switch to Ranked Queue tab for auto-matchmaking and live scoring.')
+                    : zh('請切換至預賽積分分頁完成對局並推進淘汰賽階段。', 'Switch to Standings tab to score prelims and advance to Top Cut.')}
             </p>
             <button
               type="button"
@@ -2597,12 +2737,12 @@ export function TournamentView({
               className="mt-4 rounded-full bg-[#00D4FF] px-5 py-2 text-xs font-bold text-[#05070B]"
             >
               {isPreStart
-                ? '開啟報名 QR 群組海報'
+                ? zh('開啟報名 QR 群組海報', 'Open Join QR Poster')
                 : isRoundRobin
-                  ? '前往單循環賽程與積分'
+                  ? zh('前往單循環賽程與積分', 'Go to Round Robin')
                   : isTimedRanked
-                    ? '前往限時排位排隊池'
-                    : '前往預賽積分榜'}
+                    ? zh('前往限時排位排隊池', 'Go to Ranked Queue')
+                    : zh('前往預賽積分榜', 'Go to Standings')}
             </button>
           </div>
         ))}
@@ -2614,30 +2754,30 @@ export function TournamentView({
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
               {
-                label: '冠軍',
+                label: zh('冠軍', 'Champion'),
                 rankTag: '1ST',
-                name: resultPosterInput?.championName ?? '待決出',
+                name: resultPosterInput?.championName ?? zh('待決出', 'TBD'),
                 border: 'border-[#FFB020]/50 bg-[#FFB020]/10',
                 accent: 'text-[#FFB020]',
               },
               {
-                label: '亞軍',
+                label: zh('亞軍', 'Runner-Up'),
                 rankTag: '2ND',
-                name: resultPosterInput?.runnerUpName ?? '待決出',
+                name: resultPosterInput?.runnerUpName ?? zh('待決出', 'TBD'),
                 border: 'border-[#00D4FF]/45 bg-[#00D4FF]/10',
                 accent: 'text-[#00D4FF]',
               },
               {
-                label: '季軍',
+                label: zh('季軍', '3rd Place'),
                 rankTag: '3RD',
-                name: resultPosterInput?.thirdPlaceName ?? '待決出',
+                name: resultPosterInput?.thirdPlaceName ?? zh('待決出', 'TBD'),
                 border: 'border-[#10B981]/45 bg-[#10B981]/10',
                 accent: 'text-[#10B981]',
               },
               {
-                label: '殿軍',
+                label: zh('殿軍', '4th Place'),
                 rankTag: '4TH',
-                name: resultPosterInput?.fourthPlaceName ?? '待決出',
+                name: resultPosterInput?.fourthPlaceName ?? zh('待決出', 'TBD'),
                 border: 'border-[#D97706]/45 bg-[#D97706]/10',
                 accent: 'text-[#F59E0B]',
               },
@@ -2662,10 +2802,16 @@ export function TournamentView({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-bold text-[#F4F7FA]">
-                  全場統一最終排名（共 {detail.unifiedFinalRankings?.length ?? 0} 位陀螺手）
+                  {zh(
+                    `全場統一最終排名（共 ${detail.unifiedFinalRankings?.length ?? 0} 位陀螺手）`,
+                    `Unified Final Rankings (${detail.unifiedFinalRankings?.length ?? 0} Bladers)`,
+                  )}
                 </h3>
                 <p className="mt-0.5 text-[11px] text-[#8B97A8]">
-                  整合淘汰賽最終名次與預賽止步順位，點擊選手可立即檢視完整對戰時間軸。
+                  {zh(
+                    '整合淘汰賽最終名次與預賽止步順位，點擊選手可立即檢視完整對戰時間軸。',
+                    'Combines Top Cut placements and prelim standings. Tap any blader for full match timeline.',
+                  )}
                 </p>
               </div>
               <button
@@ -2674,34 +2820,37 @@ export function TournamentView({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB020] px-3.5 py-1.5 text-xs font-bold text-[#05070B] transition hover:bg-[#FFC24D]"
               >
                 <Image size={14} weight="bold" />
-                <span>生成戰報海報</span>
+                <span>{opsCopy.resultPoster}</span>
               </button>
             </div>
 
             {!detail.unifiedFinalRankings || detail.unifiedFinalRankings.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#8B97A8]">
-                尚無可顯示的最終排名資料，完成預賽或淘汰賽對局後將自動計算。
+                {zh(
+                  '尚無可顯示的最終排名資料，完成預賽或淘汰賽對局後將自動計算。',
+                  'No final rankings yet — standings calculate automatically once matches complete.',
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/8 bg-[#090C10] text-[11px] font-semibold text-[#8B97A8]">
                     <tr>
-                      <th className="px-4 py-2.5">名次</th>
-                      <th className="px-4 py-2.5">選手</th>
-                      <th className="px-4 py-2.5">階段</th>
-                      <th className="px-4 py-2.5">止步輪次 / 榮譽</th>
-                      <th className="px-4 py-2.5 text-right">預賽戰績</th>
+                      <th className="px-4 py-2.5">{zh('名次', 'Rank')}</th>
+                      <th className="px-4 py-2.5">{zh('選手', 'Blader')}</th>
+                      <th className="px-4 py-2.5">{zh('階段', 'Stage')}</th>
+                      <th className="px-4 py-2.5">{zh('止步輪次 / 榮譽', 'Finish / Round')}</th>
+                      <th className="px-4 py-2.5 text-right">{zh('預賽戰績', 'Prelim Record')}</th>
                       <th className="px-4 py-2.5 text-right">
-                        {isTimedRanked ? '排位 ELO' : '瑞士綜合分'}
+                        {isTimedRanked ? zh('排位 ELO', 'Ranked ELO') : zh('瑞士綜合分', 'Swiss Score')}
                       </th>
-                      <th className="px-4 py-2.5 text-right">戰績紀錄</th>
+                      <th className="px-4 py-2.5 text-right">{zh('戰績紀錄', 'History')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/6">
                     {detail.unifiedFinalRankings.map((row) => {
                       const isTopCut = row.stageTag === 'TOPCUT';
-                      const rankTitle = formatRankDisplayLabel(row.rankLabel);
+                      const rankTitle = formatRankDisplayLabel(row.rankLabel, locale);
                       return (
                         <tr
                           key={row.playerId}
@@ -2739,11 +2888,11 @@ export function TournamentView({
                                   : 'border-white/12 bg-white/[0.06] text-[#CBD5E1]'
                               }`}
                             >
-                              {row.stageLabelZh}
+                              {zh(row.stageLabelZh)}
                             </span>
                           </td>
                           <td className="px-4 py-2.5 text-[#CBD5E1]">
-                            {row.eliminatedRoundLabel ?? '—'}
+                            {row.eliminatedRoundLabel ? zh(row.eliminatedRoundLabel) : '—'}
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono-num text-[#F4F7FA]">
                             {row.prelimRecordLabel ?? '—'}
@@ -2764,7 +2913,7 @@ export function TournamentView({
                               }}
                               className="rounded-full border border-white/12 bg-[#05070B] px-2.5 py-1 text-[11px] font-semibold text-[#A6B4C8] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
                             >
-                              對戰紀錄
+                              {zh('對戰紀錄', 'Matches')}
                             </button>
                           </td>
                         </tr>
@@ -2786,10 +2935,13 @@ export function TournamentView({
               <div>
                 <h3 className="flex items-center gap-2 text-base font-bold text-[#F4F7FA]">
                   <ClockCounterClockwise size={18} weight="bold" className="text-[#00D4FF]" />
-                  <span>我的對戰紀錄（最新對局置頂）</span>
+                  <span>{zh('我的對戰紀錄（最新對局置頂）', 'My Match History (Newest First)')}</span>
                 </h3>
                 <p className="mt-0.5 text-xs text-[#8B97A8]">
-                  可切換檢視任一參賽陀螺手於預賽及淘汰賽的完整勝負、實戰比分與排位積分變化。
+                  {zh(
+                    '可切換檢視任一參賽陀螺手於預賽及淘汰賽的完整勝負、實戰比分與排位積分變化。',
+                    'Inspect any blader’s full prelim and Top Cut results, bout scores, and rating delta.',
+                  )}
                 </p>
               </div>
 
@@ -2798,7 +2950,7 @@ export function TournamentView({
                   htmlFor="player-history-select"
                   className="text-xs font-semibold text-[#A6B4C8]"
                 >
-                  選擇選手：
+                  {zh('選擇選手：', 'Blader:')}
                 </label>
                 <select
                   id="player-history-select"
@@ -2811,7 +2963,7 @@ export function TournamentView({
                       (r) => r.playerId === p.playerId,
                     );
                     const suffix = rankRow
-                      ? `（${formatRankDisplayLabel(rankRow.rankLabel)}）`
+                      ? `（${formatRankDisplayLabel(rankRow.rankLabel, locale)}）`
                       : '';
                     return (
                       <option key={p.playerId} value={p.playerId}>
@@ -2829,7 +2981,7 @@ export function TournamentView({
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB020] px-4 py-2 text-xs font-extrabold text-[#05070B] transition hover:bg-[#FFC24D] active:scale-[0.98]"
                   >
                     <IdentificationCard size={15} weight="bold" />
-                    <span>生成我的個人榮譽卡 (4:5 / 9:16)</span>
+                    <span>{zh('生成我的個人榮譽卡 (4:5 / 9:16)', 'Generate Honor Card (4:5 / 9:16)')}</span>
                   </button>
                 )}
               </div>
@@ -2839,7 +2991,7 @@ export function TournamentView({
             {historyPlayerId && (
               <div className="grid grid-cols-2 gap-2.5 border-t border-white/8 pt-4 sm:grid-cols-5">
                 <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
-                  <div className="text-[11px] text-[#8B97A8]">選手</div>
+                  <div className="text-[11px] text-[#8B97A8]">{zh('選手', 'Blader')}</div>
                   <div className="mt-1 truncate text-sm font-bold text-[#F4F7FA]">
                     {playerNames.get(historyPlayerId) ?? historyPlayerId}
                   </div>
@@ -2850,35 +3002,42 @@ export function TournamentView({
                   )}
                 </div>
                 <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
-                  <div className="text-[11px] text-[#8B97A8]">最終名次</div>
+                  <div className="text-[11px] text-[#8B97A8]">{zh('最終名次', 'Placement')}</div>
                   <div className="mt-1 text-sm font-extrabold text-[#FFB020]">
                     {activeHistoryRanking
-                      ? formatRankDisplayLabel(activeHistoryRanking.rankLabel)
-                      : '進行中'}
+                      ? formatRankDisplayLabel(activeHistoryRanking.rankLabel, locale)
+                      : zh('進行中', 'Active')}
                   </div>
                   <div className="text-[10px] text-[#8B97A8]">
-                    {activeHistoryRanking?.eliminatedRoundLabel ?? '—'}
+                    {activeHistoryRanking?.eliminatedRoundLabel
+                      ? zh(activeHistoryRanking.eliminatedRoundLabel)
+                      : '—'}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
-                  <div className="text-[11px] text-[#8B97A8]">總戰績</div>
+                  <div className="text-[11px] text-[#8B97A8]">{zh('總戰績', 'Record')}</div>
                   <div className="font-mono-num mt-1 text-sm font-bold text-[#10B981]">
-                    {activeHistorySummary.wins} 勝 - {activeHistorySummary.losses} 負
+                    {zh(
+                      `${activeHistorySummary.wins} 勝 - ${activeHistorySummary.losses} 負`,
+                      `${activeHistorySummary.wins}W - ${activeHistorySummary.losses}L`,
+                    )}
                   </div>
                   <div className="text-[10px] text-[#8B97A8]">
-                    共 {activeHistorySummary.total} 場
-                    {activeHistorySummary.byes > 0 ? `（含 ${activeHistorySummary.byes} 輪空）` : ''}
+                    {zh(`共 ${activeHistorySummary.total} 場`, `${activeHistorySummary.total} matches`)}
+                    {activeHistorySummary.byes > 0
+                      ? zh(`（含 ${activeHistorySummary.byes} 輪空）`, ` (${activeHistorySummary.byes} BYE)`)
+                      : ''}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
-                  <div className="text-[11px] text-[#8B97A8]">得失總分</div>
+                  <div className="text-[11px] text-[#8B97A8]">{zh('得失總分', 'Points For / Against')}</div>
                   <div className="font-mono-num mt-1 text-sm font-bold text-[#F4F7FA]">
                     {activeHistorySummary.pointsFor} : {activeHistorySummary.pointsAgainst}
                   </div>
-                  <div className="text-[10px] text-[#8B97A8]">累計實戰得分</div>
+                  <div className="text-[10px] text-[#8B97A8]">{zh('累計實戰得分', 'Total Bout Points')}</div>
                 </div>
                 <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3">
-                  <div className="text-[11px] text-[#8B97A8]">淨勝分差</div>
+                  <div className="text-[11px] text-[#8B97A8]">{zh('淨勝分差', 'Point Diff')}</div>
                   <div
                     className={`font-mono-num mt-1 text-sm font-bold ${
                       activeHistorySummary.netPointDiff >= 0
@@ -2890,7 +3049,7 @@ export function TournamentView({
                       ? `+${activeHistorySummary.netPointDiff}`
                       : activeHistorySummary.netPointDiff}
                   </div>
-                  <div className="text-[10px] text-[#8B97A8]">含超額擊飛分數</div>
+                  <div className="text-[10px] text-[#8B97A8]">{zh('含超額擊飛分數', 'Includes Overkill Pts')}</div>
                 </div>
               </div>
             )}
@@ -2899,11 +3058,11 @@ export function TournamentView({
           {/* Newest-first Match Cards */}
           {historyLoading ? (
             <div className="bezel-card rounded-3xl p-8 text-center text-xs text-[#8B97A8]">
-              正在載入選手對戰時間軸...
+              {zh('正在載入選手對戰時間軸...', 'Loading match timeline...')}
             </div>
           ) : activePlayerHistoryCards.length === 0 ? (
             <div className="bezel-card rounded-3xl p-8 text-center text-xs text-[#8B97A8]">
-              此選手目前尚未有對戰紀錄。
+              {zh('此選手目前尚未有對戰紀錄。', 'No matches recorded for this blader yet.')}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -2913,26 +3072,26 @@ export function TournamentView({
                 const isBye = card.outcome === 'BYE';
                 const outcomeBadge = isWin
                   ? {
-                      text: '這場你拿下了',
+                      text: zh('這場你拿下了', 'Victory'),
                       cls: 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]',
                     }
                   : isLoss
                     ? {
-                        text: '這場惜敗',
+                        text: zh('這場惜敗', 'Defeat'),
                         cls: 'border-[#FF3B5C]/50 bg-[#FF3B5C]/14 text-[#FF8CA0]',
                       }
                     : isBye
                       ? {
-                          text: '輪空',
+                          text: zh('輪空', 'BYE'),
                           cls: 'border-white/15 bg-white/8 text-[#CBD5E1]',
                         }
                       : {
-                          text: '待開賽',
+                          text: zh('待開賽', 'Upcoming'),
                           cls: 'border-[#00D4FF]/40 bg-[#00D4FF]/12 text-[#00D4FF]',
                         };
 
                 const displayScore = card.isBye
-                  ? '輪空勝'
+                  ? zh('輪空勝', 'BYE Win')
                   : card.playerPoints !== null && card.opponentPoints !== null
                     ? `${card.playerPoints} : ${card.opponentPoints}`
                     : card.scoreLabel.replace(/\s*\(BYE\)/i, '');
@@ -2964,10 +3123,10 @@ export function TournamentView({
                                 : 'bg-white/8 text-[#CBD5E1]'
                           }`}
                         >
-                          {card.stageLabelZh}
+                          {zh(card.stageLabelZh)}
                         </span>
                         <span className="text-xs font-semibold text-[#CBD5E1]">
-                          {localizeMatchRoundLabel(card.matchId, card.roundLabel)}
+                          {localizeMatchRoundLabel(card.matchId, card.roundLabel, locale)}
                         </span>
                         {extractForfeitMeta(card).isForfeit && (
                           <WoBadge
@@ -2977,7 +3136,7 @@ export function TournamentView({
                         )}
                         {card.tableNumber !== null && (
                           <span className="font-mono-num text-[10px] text-[#6E7E94]">
-                            · 第 {card.tableNumber} 桌
+                            · {zh(`第 ${card.tableNumber} 桌`, `Table ${card.tableNumber}`)}
                           </span>
                         )}
                       </div>
@@ -2999,10 +3158,10 @@ export function TournamentView({
 
                     <div className="mt-3 flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] text-[#8B97A8]">對戰對手</div>
+                        <div className="text-[11px] text-[#8B97A8]">{zh('對戰對手', 'Opponent')}</div>
                         {card.isBye ? (
                           <div className="mt-0.5 text-sm font-semibold italic text-[#8B97A8]">
-                            本輪輪空自動晉級
+                            {zh('本輪輪空自動晉級', 'BYE — Automatic Advance')}
                           </div>
                         ) : (
                           <button
@@ -3012,13 +3171,13 @@ export function TournamentView({
                             }
                             className="mt-0.5 truncate text-left text-sm font-bold text-[#F4F7FA] transition hover:text-[#00D4FF]"
                           >
-                            vs {card.opponentName ?? card.opponentId ?? '待定'}
+                            vs {card.opponentName ?? card.opponentId ?? zh('待定', 'TBD')}
                           </button>
                         )}
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <div className="text-[10px] text-[#8B97A8]">實戰比分</div>
+                        <div className="text-[10px] text-[#8B97A8]">{zh('實戰比分', 'Score')}</div>
                         <div
                           className={`font-mono-num text-xl font-extrabold ${
                             isWin
@@ -3046,10 +3205,13 @@ export function TournamentView({
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-white/8 pb-4">
             <div>
               <h3 className="text-base font-bold text-[#F4F7FA]">
-                完整比賽紀錄（共 {allMatchEntries.length} 場）
+                {zh(`完整比賽紀錄（共 ${allMatchEntries.length} 場）`, `All Matches (${allMatchEntries.length})`)}
               </h3>
               <p className="mt-0.5 text-xs text-[#8B97A8]">
-                收錄本場賽事所有淘汰賽、瑞士輪與限時排位對局比分、賽道與終結方式。
+                {zh(
+                  '收錄本場賽事所有淘汰賽、瑞士輪與限時排位對局比分、賽道與終結方式。',
+                  'All Top Cut, Swiss, Round Robin, and Timed Ranked scores, stadiums, and finishes.',
+                )}
               </p>
             </div>
 
@@ -3057,16 +3219,16 @@ export function TournamentView({
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: 'ALL' as const, label: `全部 (${allMatchCounts.ALL})` },
-                    { id: 'TOPCUT' as const, label: `淘汰賽 (${allMatchCounts.TOPCUT})` },
+                    { id: 'ALL' as const, label: zh(`全部 (${allMatchCounts.ALL})`, `All (${allMatchCounts.ALL})`) },
+                    { id: 'TOPCUT' as const, label: zh(`淘汰賽 (${allMatchCounts.TOPCUT})`, `Top Cut (${allMatchCounts.TOPCUT})`) },
                     ...(allMatchCounts.SWISS > 0
-                      ? [{ id: 'SWISS' as const, label: `瑞士輪 (${allMatchCounts.SWISS})` }]
+                      ? [{ id: 'SWISS' as const, label: zh(`瑞士輪 (${allMatchCounts.SWISS})`, `Swiss (${allMatchCounts.SWISS})`) }]
                       : []),
                     ...(allMatchCounts.ROUND_ROBIN > 0
                       ? [
                           {
                             id: 'ROUND_ROBIN' as const,
-                            label: `單循環 (${allMatchCounts.ROUND_ROBIN})`,
+                            label: zh(`單循環 (${allMatchCounts.ROUND_ROBIN})`, `Round Robin (${allMatchCounts.ROUND_ROBIN})`),
                           },
                         ]
                       : []),
@@ -3074,7 +3236,7 @@ export function TournamentView({
                       ? [
                           {
                             id: 'TIMED_RANKED' as const,
-                            label: `排位賽 (${allMatchCounts.TIMED_RANKED})`,
+                            label: zh(`排位賽 (${allMatchCounts.TIMED_RANKED})`, `Ranked (${allMatchCounts.TIMED_RANKED})`),
                           },
                         ]
                       : []),
@@ -3103,7 +3265,7 @@ export function TournamentView({
                 <input
                   value={allMatchQuery}
                   onChange={(e) => setAllMatchQuery(e.target.value)}
-                  placeholder="搜尋選手或場次..."
+                  placeholder={zh('搜尋選手或場次...', 'Search player or match...')}
                   className="rounded-full border border-white/14 bg-[#05070B] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
                 />
               </div>
@@ -3112,17 +3274,17 @@ export function TournamentView({
 
           {filteredAllMatches.length === 0 ? (
             <div className="py-8 text-center text-xs text-[#8B97A8]">
-              沒有符合篩選條件的比賽紀錄。
+              {zh('沒有符合篩選條件的比賽紀錄。', 'No matches match this filter.')}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {filteredAllMatches.map((m) => {
-                const p1Name = playerNames.get(m.p1Id) ?? m.p1Id ?? '待定';
+                const p1Name = playerNames.get(m.p1Id) ?? m.p1Id ?? zh('待定', 'TBD');
                 const p2Name = m.isBye
-                  ? '輪空'
+                  ? zh('輪空', 'BYE')
                   : m.p2Id
                     ? (playerNames.get(m.p2Id) ?? m.p2Id)
-                    : '待定';
+                    : zh('待定', 'TBD');
                 const p1Win = m.winnerId !== null && m.winnerId === m.p1Id;
                 const p2Win = m.winnerId !== null && m.winnerId === m.p2Id;
 
@@ -3185,7 +3347,7 @@ export function TournamentView({
                             onClick={() => setActiveJudgeMatchId(m.matchId)}
                             className="rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
                           >
-                            檢視細節
+                            {zh('檢視細節', 'Details')}
                           </button>
                         )}
                       </div>
@@ -3222,7 +3384,7 @@ export function TournamentView({
                       <div className="shrink-0 text-right font-mono-num">
                         {m.isBye ? (
                           <span className="rounded bg-white/8 px-2 py-1 text-[11px] font-bold text-[#CBD5E1]">
-                            輪空勝
+                            {zh('輪空勝', 'BYE')}
                           </span>
                         ) : m.p1Score !== null && m.p2Score !== null ? (
                           <div className="flex flex-col items-end">
@@ -3262,7 +3424,7 @@ export function TournamentView({
                                     : 'bg-white/6 text-[#A6B4C8]'
                             }`}
                           >
-                            B{b.boutNumber} {formatFinishTypeZh(b.finishType)}
+                            B{b.boutNumber} {formatFinishTypeZh(b.finishType, locale)}
                           </span>
                         ))}
                       </div>
@@ -3459,10 +3621,14 @@ export function TournamentView({
         <div className="bezel-card rounded-3xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-[#F4F7FA]">本場賽事即時環境統計摘要</h3>
+              <h3 className="text-base font-bold text-[#F4F7FA]">
+                {zh('本場賽事即時環境統計摘要', 'Live Tournament Metagame Summary')}
+              </h3>
               <p className="text-xs text-[#8B97A8]">
-                共 {detail.metagame.all.totalMatches} 場比賽 · {detail.metagame.all.totalBouts}{' '}
-                局終結數據
+                {zh(
+                  `共 ${detail.metagame.all.totalMatches} 場比賽 · ${detail.metagame.all.totalBouts} 局終結數據`,
+                  `${detail.metagame.all.totalMatches} matches · ${detail.metagame.all.totalBouts} bouts logged`,
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -3471,14 +3637,14 @@ export function TournamentView({
                 onClick={() => onNavigate('/leaderboard')}
                 className="rounded-full border border-white/14 bg-[#05070B] px-4 py-2 text-xs font-bold text-[#F4F7FA] hover:border-[#00D4FF]/60 hover:text-[#00D4FF]"
               >
-                民間積分總榜
+                {zh('民間積分總榜', 'Community Leaderboard')}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenFullMeta(tournamentId)}
                 className="rounded-full bg-[#00D4FF] px-4 py-2 text-xs font-bold text-[#05070B]"
               >
-                開啟完整環境分析與強度排位
+                {zh('開啟完整環境分析與強度排位', 'Open Full Meta Analytics')}
               </button>
             </div>
           </div>
@@ -3490,18 +3656,18 @@ export function TournamentView({
                 className="rounded-2xl border border-white/8 bg-[#05070B] p-4"
               >
                 <div className="truncate text-xs font-bold text-[#F4F7FA]">
-                  {formatSignatureDisplay(c.canonicalSignature)}
+                  {formatSignatureDisplay(c.canonicalSignature, locale)}
                 </div>
                 <div className="mt-2 flex items-center justify-between font-mono-num text-[11px]">
                   <span className="text-[#00D4FF]">
-                    信賴勝率下界：{(c.wilsonLower95 * 100).toFixed(1)}%
+                    {zh('信賴勝率下界：', 'Wilson LB: ')}{(c.wilsonLower95 * 100).toFixed(1)}%
                   </span>
                   <span className="text-[#10B981]">
-                    勝率 {(c.winRate * 100).toFixed(0)}% ({c.boutWins}勝-{c.boutLosses}負)
+                    {zh('勝率', 'WR')} {(c.winRate * 100).toFixed(0)}% ({c.boutWins}{zh('勝', 'W')}-{c.boutLosses}{zh('負', 'L')})
                   </span>
                 </div>
                 <div className="mt-1 font-mono-num text-[10px] text-[#8B97A8]">
-                  淘汰賽轉換率：{(c.topCutConversionRate * 100).toFixed(0)}% · 使用份額{' '}
+                  {zh('淘汰賽轉換率：', 'Top Cut Conv: ')}{(c.topCutConversionRate * 100).toFixed(0)}% · {zh('使用份額', 'Share')}{' '}
                   {(c.usageShare * 100).toFixed(1)}%
                 </div>
               </div>
@@ -3589,12 +3755,12 @@ export function TournamentView({
       {detail && deckEditorPlayerId && (
         <TextDeckEditorModal
           open
-          title={`3on3 配置單 · ${playerNames.get(deckEditorPlayerId) ?? deckEditorPlayerId}`}
+          title={`${zh('3on3 配置單', '3on3 Deck')} · ${playerNames.get(deckEditorPlayerId) ?? deckEditorPlayerId}`}
           subtitle={detail.tournament.name}
           phaseBadge={
             detail.tournament.status === 'PHASE_2_UNLOCK_WINDOW'
-              ? 'Phase 2 · 淘汰賽換裝窗口'
-              : 'Phase 1 · 預賽配置'
+              ? zh('Phase 2 · 淘汰賽換裝窗口', 'Phase 2 · Top Cut Deck Unlock')
+              : zh('Phase 1 · 預賽配置', 'Phase 1 · Prelim Deck')
           }
           initialSlots={
             deckRegistrations[deckEditorPlayerId]?.phase2DraftSlots ??
@@ -3604,8 +3770,8 @@ export function TournamentView({
           }
           confirmLabel={
             detail.tournament.status === 'PHASE_2_UNLOCK_WINDOW'
-              ? '提交 Phase 2 淘汰賽配置'
-              : '儲存 Phase 1 3on3 配置'
+              ? zh('提交 Phase 2 淘汰賽配置', 'Submit Phase 2 Top Cut Deck')
+              : zh('儲存 Phase 1 3on3 配置', 'Save Phase 1 3on3 Deck')
           }
           onClose={() => setDeckEditorPlayerId(null)}
           onSave={async ({ slots }) => {
@@ -3618,11 +3784,13 @@ export function TournamentView({
               });
               setAuthPromptBanner(null);
               showToast(
-                `已儲存 ${playerNames.get(deckEditorPlayerId) ?? deckEditorPlayerId} 的 ${phase === 'PHASE_2' ? 'Phase 2 淘汰賽' : 'Phase 1'} 3on3 配置！`,
+                zh(
+                  `已儲存 ${playerNames.get(deckEditorPlayerId) ?? deckEditorPlayerId} 的 ${phase === 'PHASE_2' ? 'Phase 2 淘汰賽' : 'Phase 1'} 3on3 配置！`,
+                ),
               );
               await loadDetail();
             } catch (err) {
-              handleAuthOrMutationError(err, '儲存 3on3 配置失敗');
+              handleAuthOrMutationError(err, zh('儲存 3on3 配置失敗', 'Failed to save 3on3 deck'));
               throw err;
             }
           }}
@@ -3676,8 +3844,8 @@ export function TournamentView({
           tournamentName={detail.tournament.name}
           placementLabel={
             activeHistoryRanking
-              ? formatRankDisplayLabel(activeHistoryRanking.rankLabel)
-              : formatTournamentStatusZh(detail.tournament.status)
+              ? formatRankDisplayLabel(activeHistoryRanking.rankLabel, locale)
+              : formatTournamentStatusZh(detail.tournament.status, locale)
           }
           recordLabel={`${activeHistorySummary.wins}W - ${activeHistorySummary.losses}L`}
           pointDiffLabel={`${activeHistorySummary.netPointDiff >= 0 ? '+' : ''}${activeHistorySummary.netPointDiff}`}

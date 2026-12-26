@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookmarkSimple,
@@ -16,7 +16,7 @@ import {
 import type { BeyComboInput } from '@beyblade-x/domain';
 import { api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
-import { useI18n } from '../lib/i18n.tsx';
+import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import { generateWhiteBackedQrDataUrl } from '../lib/posterGenerator.ts';
 import { formatComboDisplay } from '../lib/partsHelpers.ts';
 import type { JoinPreviewResponse, SavedLoadout } from '../lib/types.ts';
@@ -34,9 +34,51 @@ const QUICK_STARTER_DECK: [BeyComboInput, BeyComboInput, BeyComboInput] = [
   { partIds: ['ux14-shark-scale', 'bit-tr'] },
 ];
 
+const JOIN_EXTRA_COPY: Record<
+  AppLocale,
+  {
+    notFoundErr: string;
+    authTitlePrefix: string;
+    authSubtitle: string;
+    submitFailed: string;
+  }
+> = {
+  'zh-HK': {
+    notFoundErr: '找不到此報名邀請碼對應的賽事',
+    authTitlePrefix: '報名：',
+    authSubtitle: '驗證你的電郵後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先搶席位。',
+    submitFailed: '報名提交失敗，請檢查欄位後再試。',
+  },
+  'zh-CN': {
+    notFoundErr: '未找到此报名邀请码对应的赛事',
+    authTitlePrefix: '报名：',
+    authSubtitle: '验证你的邮箱后将直接回到本页，填写纯文字 3on3 配置、套用车库或先占席位。',
+    submitFailed: '报名提交失败，请检查后重试。',
+  },
+  en: {
+    notFoundErr: 'No tournament matches this invite code.',
+    authTitlePrefix: 'Join: ',
+    authSubtitle: 'Verify your email once to return here and submit your 3on3 deck or reserve your seat.',
+    submitFailed: 'Registration failed. Please check your details and try again.',
+  },
+  ja: {
+    notFoundErr: 'この招待コードに一致する大会が見つかりません。',
+    authTitlePrefix: 'エントリー：',
+    authSubtitle: 'メール認証後にこの画面へ戻り、3on3デッキ登録または席予約を完了できます。',
+    submitFailed: 'エントリー送信に失敗しました。内容を確認して再試行してください。',
+  },
+  th: {
+    notFoundErr: 'ไม่พบการแข่งขันสำหรับรหัสเชิญนี้',
+    authTitlePrefix: 'สมัครแข่ง: ',
+    authSubtitle: 'ยืนยันอีเมลเพื่อกลับมาส่งเด็ค 3on3 หรือจองที่นั่งในรายการนี้ทันที',
+    submitFailed: 'ส่งใบสมัครไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองใหม่',
+  },
+};
+
 export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps) {
   const { user, requireAuth } = useAuth();
-  const { locale, t, formatNumber } = useI18n();
+  const { locale, t, formatNumber, formatDate } = useI18n();
+  const extraCopy = JOIN_EXTRA_COPY[locale] ?? JOIN_EXTRA_COPY['zh-HK'];
   const [preview, setPreview] = useState<JoinPreviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +96,7 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
 
   const [displayName, setDisplayName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [regError, setRegError] = useState<string | null>(null);
   const [ticketQr, setTicketQr] = useState<string>('');
 
@@ -68,11 +111,11 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
         setTicketQr(qr);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '找不到此報名邀請碼對應的賽事');
+      setError(err instanceof Error ? err.message : extraCopy.notFoundErr);
     } finally {
       setLoading(false);
     }
-  }, [code]);
+  }, [code, extraCopy.notFoundErr]);
 
   useEffect(() => {
     void loadPreview();
@@ -100,11 +143,12 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
   const handleStartRegister = () => {
     requireAuth(
       () => {
+        setRegError(null);
         setShowRegisterPanel(true);
       },
       {
-        title: `報名：${preview?.name ?? code}`,
-        subtitle: '驗證你的電郵後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先搶席位。',
+        title: `${extraCopy.authTitlePrefix}${preview?.name ?? code}`,
+        subtitle: extraCopy.authSubtitle,
         returnTo: `/join/${code}`,
       },
     );
@@ -112,6 +156,8 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
 
   const handleConfirmRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || submitting) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setRegError(null);
     try {
@@ -132,8 +178,9 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
       setShowRegisterPanel(false);
       await loadPreview();
     } catch (err) {
-      setRegError(err instanceof Error ? err.message : '報名提交失敗');
+      setRegError(err instanceof Error ? err.message : extraCopy.submitFailed);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -287,7 +334,17 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
             <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3.5">
               <div className="text-[#6E7E94]">{t('join.infoStartCheckIn')}</div>
               <div className="mt-1 font-semibold text-[#F4F7FA]">
-                {preview.startsAt || preview.checkInDeadline || t('join.onsiteAnnounce')}
+                {preview.startsAt
+                  ? formatDate(preview.startsAt, {
+                      year: 'numeric',
+                      month: 'numeric',
+                      day: 'numeric',
+                      weekday: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: false,
+                    })
+                  : preview.checkInDeadline || t('join.onsiteAnnounce')}
               </div>
             </div>
             <div className="rounded-2xl border border-white/8 bg-[#05070B] p-3.5">
@@ -419,7 +476,10 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
                     </label>
                     <input
                       value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
+                      onChange={(e) => {
+                        setRegError(null);
+                        setDisplayName(e.target.value);
+                      }}
                       placeholder={t('join.displayNamePlaceholder')}
                       className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white"
                     />
@@ -649,6 +709,7 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
         confirmLabel={t('join.deckEditorConfirm')}
         onClose={() => setShowDeckEditor(false)}
         onSave={({ slots }) => {
+          setRegError(null);
           setCustomSlots(slots);
           setRegisterMode('custom');
         }}

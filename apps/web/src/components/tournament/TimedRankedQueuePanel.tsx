@@ -19,6 +19,7 @@ import {
 } from '@beyblade-x/domain';
 import { extractForfeitMeta } from '../../lib/api.ts';
 import { useI18n } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 import type {
   EnrichedMatchState,
   TimedRankedActiveMatch,
@@ -101,7 +102,8 @@ export function TimedRankedQueuePanel({
   onOpenForfeit,
   onOpenEditScore,
 }: TimedRankedQueuePanelProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const [allowRematches, setAllowRematches] = useState(false);
   const [matchmaking, setMatchmaking] = useState(false);
   const [busyPlayerId, setBusyPlayerId] = useState<string | null>(null);
@@ -211,14 +213,20 @@ export function TimedRankedQueuePanel({
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="flex items-center gap-2 text-base font-bold text-[#F4F7FA]">
                 <Lightning size={18} weight="fill" className="text-[#FFB020]" />
-                <span>限時排位賽 · 即時賽道與自動派桌</span>
+                <span>{zh('限時排位賽 · 即時賽道與自動派桌', 'Timed Ranked · Live Tables & Auto-Matchmake')}</span>
               </h3>
               <span className="font-mono-num rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/14 px-2.5 py-0.5 text-[11px] font-bold text-[#00D4FF]">
-                排隊中 {counts.QUEUED} 人 · 空桌 {freeTablesCount}/{stadiumCount}
+                {zh(
+                  `排隊中 ${counts.QUEUED} 人 · 空桌 ${freeTablesCount}/${stadiumCount}`,
+                  `Queued ${counts.QUEUED} · Free Tables ${freeTablesCount}/${stadiumCount}`,
+                )}
               </span>
             </div>
             <p className="mt-1 text-xs text-[#8B97A8]">
-              依等待時長、已賽場數與 ELO 接近度優先配對非重複對手；完賽後雙方自動釋放回待命池。
+              {zh(
+                '依等待時長、已賽場數與 ELO 接近度優先配對非重複對手；完賽後雙方自動釋放回待命池。',
+                'Matches waiting players by wait time, match count, and ELO; players return to idle pool after scoring.',
+              )}
             </p>
           </div>
 
@@ -230,7 +238,7 @@ export function TimedRankedQueuePanel({
                 onChange={(e) => setAllowRematches(e.target.checked)}
                 className="accent-[#00D4FF]"
               />
-              <span>允許重複對戰</span>
+              <span>{zh('允許重複對戰', 'Allow Rematches')}</span>
             </label>
 
             <button
@@ -240,14 +248,14 @@ export function TimedRankedQueuePanel({
               className="inline-flex items-center gap-2 rounded-full bg-[#00D4FF] px-5 py-2.5 text-xs font-extrabold text-[#05070B] shadow-[0_8px_24px_rgba(0,212,255,0.28)] transition hover:bg-[#3CE0FF] active:scale-[0.98] disabled:opacity-45"
             >
               <Play size={14} weight="fill" />
-              <span>{matchmaking ? '派桌配對中...' : '自動配對空桌'}</span>
+              <span>{matchmaking ? zh('派桌配對中...', 'Matchmaking...') : zh('自動配對空桌', 'Auto-Assign Free Tables')}</span>
             </button>
           </div>
         </div>
 
         {panelError && (
           <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3.5 py-2 text-xs text-[#FF8CA0]">
-            {panelError}
+            {zh(panelError)}
           </div>
         )}
 
@@ -265,14 +273,14 @@ export function TimedRankedQueuePanel({
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-mono-num font-bold text-[#CBD5E1]">
-                      第 {tableNum} 桌
+                      {zh(`第 ${tableNum} 桌`, `Table ${tableNum}`)}
                     </span>
                     <span className="rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[10px] font-bold text-[#10B981]">
-                      空閒桌位
+                      {zh('空閒桌位', 'Free')}
                     </span>
                   </div>
                   <div className="py-6 text-center text-[11px] text-[#6E7E94]">
-                    等待「自動配對空桌」派發對局
+                    {zh('等待「自動配對空桌」派發對局', 'Waiting for Auto-Assign')}
                   </div>
                 </div>
               );
@@ -290,10 +298,10 @@ export function TimedRankedQueuePanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-num font-extrabold text-[#00D4FF]">
-                    第 {tableNum} 桌
+                    {zh(`第 ${tableNum} 桌`, `Table ${tableNum}`)}
                   </span>
                   <span className="rounded-full border border-[#FFB020]/45 bg-[#FFB020]/15 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                    對戰中 LIVE
+                    {zh('對戰中 LIVE', 'LIVE')}
                   </span>
                 </div>
 
@@ -306,7 +314,7 @@ export function TimedRankedQueuePanel({
                 {!authorized ? (
                   <div className="flex items-center gap-1.5 rounded-xl border border-[#FFB020]/35 bg-[#FFB020]/8 px-2.5 py-1.5 text-[11px] font-semibold text-[#FFB020]">
                     <Lock size={12} weight="fill" />
-                    <span>僅主裁或該桌授權裁判可記分</span>
+                    <span>{zh('僅主裁或該桌授權裁判可記分', 'Head judge or table judge only')}</span>
                   </div>
                 ) : (
                   <div className="space-y-2 border-t border-white/8 pt-2.5">
@@ -351,7 +359,7 @@ export function TimedRankedQueuePanel({
                         className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#10B981] px-3 py-1 text-[11px] font-extrabold text-[#05070B] hover:bg-[#34D399] disabled:opacity-45"
                       >
                         <CheckCircle size={12} weight="fill" />
-                        <span>結算</span>
+                        <span>{zh('結算', 'Save')}</span>
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -379,7 +387,7 @@ export function TimedRankedQueuePanel({
                           onClick={() =>
                             onOpenForfeit({
                               matchId: am.matchId,
-                              roundLabel: `排位賽 · 第 ${tableNum} 桌`,
+                              roundLabel: zh(`排位賽 · 第 ${tableNum} 桌`, `Ranked · Table ${tableNum}`),
                               p1Id: am.p1Id,
                               p2Id: am.p2Id,
                               p1Name,
@@ -406,17 +414,17 @@ export function TimedRankedQueuePanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
           <div className="flex items-center gap-2 text-sm font-bold text-[#F4F7FA]">
             <UsersThree size={17} className="text-[#00D4FF]" />
-            <span>排位賽排隊池 ({players.length} 人)</span>
+            <span>{zh(`排位賽排隊池 (${players.length} 人)`, `Ranked Queue Pool (${players.length}P)`)}</span>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: 'ALL', label: `全部 (${players.length})` },
-                { id: 'QUEUED', label: `排隊中 (${counts.QUEUED})` },
-                { id: 'IN_MATCH', label: `對戰中 (${counts.IN_MATCH})` },
-                { id: 'RESTING', label: `休息中 (${counts.RESTING})` },
-                { id: 'IDLE', label: `未入隊 (${counts.IDLE})` },
+                { id: 'ALL', label: zh(`全部 (${players.length})`, `All (${players.length})`) },
+                { id: 'QUEUED', label: zh(`排隊中 (${counts.QUEUED})`, `Queued (${counts.QUEUED})`) },
+                { id: 'IN_MATCH', label: zh(`對戰中 (${counts.IN_MATCH})`, `In Match (${counts.IN_MATCH})`) },
+                { id: 'RESTING', label: zh(`休息中 (${counts.RESTING})`, `Resting (${counts.RESTING})`) },
+                { id: 'IDLE', label: zh(`未入隊 (${counts.IDLE})`, `Idle (${counts.IDLE})`) },
               ] as const
             ).map((tab) => (
               <button
@@ -451,13 +459,13 @@ export function TimedRankedQueuePanel({
                     <div className="truncate font-bold text-[#F4F7FA]">{player.name}</div>
                     <div className="font-mono-num text-[10px] text-[#6E7E94]">
                       @{player.handle}
-                      {activeTableNumber ? ` · 第 ${activeTableNumber} 桌` : ''}
+                      {activeTableNumber ? ` · ${zh(`第 ${activeTableNumber} 桌`, `Table ${activeTableNumber}`)}` : ''}
                     </div>
                   </div>
                   <span
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
                   >
-                    {meta.label}
+                    {zh(meta.label)}
                   </span>
                 </div>
 
@@ -477,7 +485,7 @@ export function TimedRankedQueuePanel({
                       className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/12 px-2.5 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF] hover:text-[#05070B] disabled:opacity-35"
                     >
                       <Queue size={12} weight="bold" />
-                      <span>加入排隊</span>
+                      <span>{zh('加入排隊', 'Queue')}</span>
                     </button>
 
                     <button
@@ -494,7 +502,7 @@ export function TimedRankedQueuePanel({
                       className="inline-flex items-center gap-1 rounded-full border border-purple-400/35 bg-purple-500/10 px-2.5 py-1 text-[11px] font-bold text-purple-300 hover:bg-purple-500/20 disabled:opacity-35"
                     >
                       <Coffee size={12} weight="bold" />
-                      <span>休息</span>
+                      <span>{zh('休息', 'Rest')}</span>
                     </button>
 
                     <button
@@ -511,7 +519,7 @@ export function TimedRankedQueuePanel({
                       className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-[#A6B4C8] hover:text-white disabled:opacity-35"
                     >
                       <SignOut size={12} />
-                      <span>離隊</span>
+                      <span>{zh('離隊', 'Leave')}</span>
                     </button>
                   </div>
                 )}
@@ -526,7 +534,7 @@ export function TimedRankedQueuePanel({
         <div className="bezel-card rounded-3xl p-5 space-y-3">
           <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
             <span className="text-sm font-bold text-[#F4F7FA]">
-              已完成排位對局 ({completedMatches.length})
+              {zh(`已完成排位對局 (${completedMatches.length})`, `Completed Ranked Matches (${completedMatches.length})`)}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">

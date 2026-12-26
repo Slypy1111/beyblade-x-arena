@@ -157,7 +157,7 @@ const CreateTournamentBodySchema = z.object({
   lat: z.number().min(-90).max(90).default(22.3193),
   lng: z.number().min(-180).max(180).default(114.1694),
   stadiumCount: z.number().int().min(1).max(32).default(4),
-  playerCount: z.number().int().min(2).max(256).optional(),
+  playerCount: z.number().int().min(3).max(256).optional(),
   seatCap: z.number().int().min(2).max(256).optional(),
   swissRounds: z.number().int().min(0).max(10).default(5),
   topCutFormat: BracketFormatSchema.optional(),
@@ -658,6 +658,7 @@ export interface BuildAppOptions {
   repository?: ArenaRepository;
   storePath?: string;
   sqlitePath?: string;
+  storageEngine?: 'sqlite' | 'json' | 'memory';
   legacyJsonPath?: string | null;
   inMemory?: boolean;
   webDistDir?: string | null;
@@ -676,7 +677,7 @@ function resolveRepository(options: BuildAppOptions): ArenaRepository {
   if (options.repository) {
     return options.repository;
   }
-  if (options.inMemory) {
+  if (options.inMemory || options.storageEngine === 'memory') {
     return new MemoryArenaRepository();
   }
   if (options.sqlitePath) {
@@ -693,7 +694,9 @@ function resolveRepository(options: BuildAppOptions): ArenaRepository {
     });
   }
 
-  const engine = (process.env.DATA_STORE_ENGINE ?? 'sqlite').trim().toLowerCase();
+  const engine = (options.storageEngine ?? process.env.DATA_STORE_ENGINE ?? 'sqlite')
+    .trim()
+    .toLowerCase();
   if (engine === 'memory') {
     return new MemoryArenaRepository();
   }

@@ -15,6 +15,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useAuth } from '../lib/auth.tsx';
+import { useI18n } from '../lib/i18n.tsx';
 import {
   downloadDataUrlPng,
   generatePersonalFlexCardDataUrl,
@@ -63,7 +64,8 @@ export function PersonalCardSheet({
   locale,
 }: PersonalCardSheetProps): JSX.Element | null {
   const { user } = useAuth();
-  const activeLocale: ShareLocale = resolveActiveLocale(locale);
+  const { locale: i18nLocale } = useI18n();
+  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? i18nLocale);
   const copy = LOCALE_SHARE_CONFIG[activeLocale];
 
   const [aspect, setAspect] = useState<PosterAspect>('4:5');
@@ -312,7 +314,7 @@ export function PersonalCardSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={modeBadge.label}

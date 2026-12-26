@@ -1,7 +1,61 @@
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { Camera, QrCode, X } from '@phosphor-icons/react';
+import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import { triggerSuccessHaptic } from '../lib/venueFeedback.ts';
+
+const QR_SCANNER_COPY: Record<
+  AppLocale,
+  {
+    title: string;
+    cameraUnavailable: string;
+    cameraDenied: string;
+    placeholder: string;
+    joinBtn: string;
+    closeAria: string;
+  }
+> = {
+  'zh-HK': {
+    title: '掃碼報名賽事',
+    cameraUnavailable: '此裝置無法啟用相機，請於下方直接輸入賽事邀請碼。',
+    cameraDenied: '未授與相機權限，請允許相機存取或於下方手動輸入邀請碼。',
+    placeholder: '輸入邀請碼（例如 BX26-OPEN）',
+    joinBtn: '進入',
+    closeAria: '關閉掃碼視窗',
+  },
+  'zh-CN': {
+    title: '扫码报名赛事',
+    cameraUnavailable: '当前设备无法启用相机，请在下方直接输入赛事邀请码。',
+    cameraDenied: '未授予相机权限，请允许相机访问或在下方手动输入邀请码。',
+    placeholder: '输入邀请码（例如 BX26-OPEN）',
+    joinBtn: '进入',
+    closeAria: '关闭扫码弹窗',
+  },
+  en: {
+    title: 'Scan Tournament QR',
+    cameraUnavailable: 'Camera unavailable on this device — enter the tournament invite code below.',
+    cameraDenied: 'Camera permission denied — allow camera access or enter the invite code below.',
+    placeholder: 'Invite code (e.g. BX26-OPEN)',
+    joinBtn: 'Join',
+    closeAria: 'Close QR scanner',
+  },
+  ja: {
+    title: '大会QRをスキャン',
+    cameraUnavailable: 'この端末ではカメラを利用できません。下に招待コードを入力してください。',
+    cameraDenied: 'カメラ権限が拒否されました。権限を許可するか下に招待コードを入力してください。',
+    placeholder: '招待コード（例: BX26-OPEN）',
+    joinBtn: '参加',
+    closeAria: 'QRスキャナーを閉じる',
+  },
+  th: {
+    title: 'สแกน QR สมัครแข่ง',
+    cameraUnavailable: 'อุปกรณ์นี้ไม่รองรับกล้อง กรุณากรอกรหัสเชิญด้านล่าง',
+    cameraDenied: 'ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาอนุญาตหรือกรอกรหัสเชิญด้านล่าง',
+    placeholder: 'รหัสเชิญ (เช่น BX26-OPEN)',
+    joinBtn: 'เข้าร่วม',
+    closeAria: 'ปิดตัวสแกน QR',
+  },
+};
 
 interface QrCameraScannerModalProps {
   open: boolean;
@@ -37,14 +91,16 @@ export function QrCameraScannerModal({
   onClose,
   onDetectedPath,
 }: QrCameraScannerModalProps) {
+  const { locale } = useI18n();
+  const copy = QR_SCANNER_COPY[locale] ?? QR_SCANNER_COPY['zh-HK'];
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<'unavailable' | 'denied' | null>(null);
   const [manualCode, setManualCode] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setErrorMsg(null);
+    setErrorKind(null);
 
     let active = true;
     let stream: MediaStream | null = null;
@@ -81,7 +137,7 @@ export function QrCameraScannerModal({
 
     const startCamera = async () => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setErrorMsg('Camera unavailable on this device — enter the tournament invite code below.');
+        setErrorKind('unavailable');
         return;
       }
       try {
@@ -99,7 +155,7 @@ export function QrCameraScannerModal({
         }
         rafId = window.requestAnimationFrame(scanFrame);
       } catch {
-        setErrorMsg('Camera permission denied — allow camera access or enter the invite code below.');
+        setErrorKind('denied');
       }
     };
 
@@ -116,24 +172,32 @@ export function QrCameraScannerModal({
 
   if (!open) return null;
 
+  const errorMsg =
+    errorKind === 'unavailable'
+      ? copy.cameraUnavailable
+      : errorKind === 'denied'
+        ? copy.cameraDenied
+        : null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="Scan Tournament QR"
+      aria-label={copy.title}
       onClick={onClose}
     >
-      <div className="bezel-outer w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="bezel-outer my-auto w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
         <div className="bezel-inner p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="inline-flex items-center gap-2 text-sm font-extrabold text-[#F4F7FA]">
               <Camera size={17} weight="fill" className="text-[#00D4FF]" />
-              <span>Scan Tournament QR</span>
+              <span>{copy.title}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
+              aria-label={copy.closeAria}
               className="rounded-full border border-white/12 p-1.5 text-[#A6B4C8] hover:text-white"
             >
               <X size={15} weight="bold" />
@@ -178,7 +242,7 @@ export function QrCameraScannerModal({
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
-                placeholder="MK35-X9A2"
+                placeholder={copy.placeholder}
                 className="w-full rounded-xl border border-white/12 bg-[#05070B] py-2 pl-9 pr-3 font-mono-num text-xs uppercase text-[#F4F7FA] placeholder-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
               />
             </div>
@@ -187,7 +251,7 @@ export function QrCameraScannerModal({
               disabled={!manualCode.trim()}
               className="rounded-xl bg-[#00D4FF] px-4 py-2 text-xs font-extrabold text-[#05070B] disabled:opacity-40"
             >
-              Join
+              {copy.joinBtn}
             </button>
           </form>
         </div>

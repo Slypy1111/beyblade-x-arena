@@ -24,7 +24,7 @@ import {
   type LeaderboardVerificationLevel,
 } from '@beyblade-x/domain';
 import { api } from '../lib/api.ts';
-import { useI18n } from '../lib/i18n.tsx';
+import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import {
   v5Api,
   type ClubLeaderboardResponse,
@@ -106,8 +106,40 @@ function getRegionLabel(code: string): string {
   return (REGION_LABELS as Record<string, string>)[code] ?? code;
 }
 
+function formatRegionLabelLocalized(
+  id: 'ALL' | LeaderboardRegionCode,
+  locale: AppLocale,
+): string {
+  if (id === 'ALL') {
+    if (locale === 'zh-CN') return '全部地区';
+    if (locale === 'en') return 'All Regions';
+    if (locale === 'ja') return '全地域';
+    if (locale === 'th') return 'ทุกภูมิภาค';
+    return '全部地區';
+  }
+  const map: Record<AppLocale, Record<LeaderboardRegionCode, string>> = {
+    'zh-HK': { HK: '香港 HK', TW: '台灣 TW', JP: '日本 JP', SEA: '東南亞 SEA', CN: '大陸 CN' },
+    'zh-CN': { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '东南亚 SEA', CN: '大陆 CN' },
+    en: { HK: 'Hong Kong', TW: 'Taiwan', JP: 'Japan', SEA: 'SE Asia', CN: 'Mainland CN' },
+    ja: { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '東南アジア SEA', CN: '中国本土 CN' },
+    th: { HK: 'ฮ่องกง HK', TW: 'ไต้หวัน TW', JP: 'ญี่ปุ่น JP', SEA: 'เอเชียตะวันออกเฉียงใต้', CN: 'จีน CN' },
+  };
+  return (map[locale] ?? map['zh-HK'])[id];
+}
+
+function formatTierOptionLocalized(id: CommunityEventTier, locale: AppLocale): string {
+  const map: Record<AppLocale, Record<CommunityEventTier, string>> = {
+    'zh-HK': { GP: 'GP 大獎賽', G1: 'G1 區域大賽', G2: 'G2 公開賽', G3: 'G3 門店賽', S1: 'S1 社群賽' },
+    'zh-CN': { GP: 'GP 大奖赛', G1: 'G1 区域大赛', G2: 'G2 公开赛', G3: 'G3 门店赛', S1: 'S1 社群赛' },
+    en: { GP: 'GP Major', G1: 'G1 Regional', G2: 'G2 Open', G3: 'G3 Shop', S1: 'S1 Community' },
+    ja: { GP: 'GP グランプリ', G1: 'G1 地域大会', G2: 'G2 オープン', G3: 'G3 店舗戦', S1: 'S1 コミュニティ' },
+    th: { GP: 'GP Major', G1: 'G1 ภูมิภาค', G2: 'G2 โอเพ่น', G3: 'G3 ร้านค้า', S1: 'S1 คอมมูนิตี้' },
+  };
+  return (map[locale] ?? map['zh-HK'])[id];
+}
+
 export function LeaderboardView({ initialTab, onNavigate }: LeaderboardViewProps) {
-  const { t, formatNumber } = useI18n();
+  const { locale, t, formatNumber } = useI18n();
   const [activeTab, setActiveTab] = useState<'players' | 'clubs'>(initialTab ?? 'players');
 
   useEffect(() => {
@@ -243,8 +275,15 @@ export function LeaderboardView({ initialTab, onNavigate }: LeaderboardViewProps
 
   const handleSubmitResult = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!form.playerName.trim() || !form.eventName.trim()) {
-      setSubmitError('請填寫選手名稱與賽事名稱。');
+      setSubmitError(
+        locale === 'en'
+          ? 'Please enter both player name and event name.'
+          : locale === 'zh-CN'
+            ? '请填写选手名称与赛事名称。'
+            : '請填寫選手名稱與賽事名稱。',
+      );
       return;
     }
     setSubmitting(true);
@@ -503,7 +542,7 @@ export function LeaderboardView({ initialTab, onNavigate }: LeaderboardViewProps
                         : 'border-white/12 bg-[#05070B] text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-[#F4F7FA]'
                     }`}
                   >
-                    {opt.label}
+                    {formatRegionLabelLocalized(opt.id, locale)}
                   </button>
                 ))}
               </div>
@@ -540,7 +579,7 @@ export function LeaderboardView({ initialTab, onNavigate }: LeaderboardViewProps
                         : 'border-white/10 bg-[#05070B] text-[#8B97A8] hover:text-[#F4F7FA]'
                     }`}
                   >
-                    {opt.id === 'ALL' ? t('ranks.allTiers') : opt.label}
+                    {opt.id === 'ALL' ? t('ranks.allTiers') : formatTierOptionLocalized(opt.id, locale)}
                   </button>
                 ))}
               </div>
@@ -1174,11 +1213,11 @@ export function LeaderboardView({ initialTab, onNavigate }: LeaderboardViewProps
       {/* Submit Verified Result Modal */}
       {showSubmitModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setShowSubmitModal(false)}
         >
           <div
-            className="bezel-outer max-h-[92vh] w-full max-w-lg overflow-y-auto"
+            className="bezel-outer my-auto max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2rem)] w-full max-w-lg overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <form onSubmit={handleSubmitResult} className="bezel-inner p-6 space-y-4">

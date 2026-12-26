@@ -19,6 +19,7 @@ import {
 } from '@beyblade-x/domain';
 import { extractForfeitMeta } from '../../lib/api.ts';
 import { useI18n } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 import type { EnrichedRoundRobinStandingRow, ForfeitMetadata } from '../../lib/types.ts';
 import type { ScoreCorrectionTarget } from './JudgeCollabBar.tsx';
 import {
@@ -67,7 +68,8 @@ export function RoundRobinTab({
   onOpenEditScore,
   onSelectPlayerHistory,
 }: RoundRobinTabProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const resultsByMatchId = useMemo(
     () => new Map(results.map((r) => [r.matchId, r])),
     [results],
@@ -167,14 +169,20 @@ export function RoundRobinTab({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-5 py-3.5">
           <div>
             <h3 className="text-sm font-bold text-[#F4F7FA]">
-              單循環即時積分榜（{standings.length} 人 · 已完成 {completedCount}/{totalMatches} 場）
+              {zh(
+                `單循環即時積分榜（${standings.length} 人 · 已完成 ${completedCount}/${totalMatches} 場）`,
+                `Round-Robin Standings (${standings.length}P · ${completedCount}/${totalMatches} Matches)`,
+              )}
             </h3>
             <p className="mt-0.5 text-[11px] text-[#8B97A8]">
-              同分序：勝場 → 兩人直接勝負 (H2H) → 淨分差 (PF-PA) → 總得分 (PF)
+              {zh(
+                '同分序：勝場 → 兩人直接勝負 (H2H) → 淨分差 (PF-PA) → 總得分 (PF)',
+                'Tiebreaks: Wins → Head-to-Head → Point Diff (PF-PA) → Points For (PF)',
+              )}
             </p>
           </div>
           <span className="font-mono-num rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-3 py-1 text-xs font-bold text-[#00D4FF]">
-            進度 {totalMatches > 0 ? Math.round((completedCount / totalMatches) * 100) : 0}%
+            {zh('進度', 'Progress')} {totalMatches > 0 ? Math.round((completedCount / totalMatches) * 100) : 0}%
           </span>
         </div>
 
@@ -182,14 +190,14 @@ export function RoundRobinTab({
           <table className="w-full text-left text-xs">
             <thead className="border-b border-white/8 bg-[#090C10] text-[11px] font-semibold text-[#8B97A8]">
               <tr>
-                <th className="px-4 py-2.5">名次</th>
-                <th className="px-4 py-2.5">選手</th>
-                <th className="px-4 py-2.5 text-right">勝 - 負</th>
-                <th className="px-4 py-2.5 text-right">已賽</th>
-                <th className="px-4 py-2.5 text-right text-[#00D4FF]">淨分差 (PF-PA)</th>
-                <th className="px-4 py-2.5 text-right">總得分 (PF)</th>
-                <th className="px-4 py-2.5 text-right">失分 (PA)</th>
-                <th className="px-4 py-2.5">狀態</th>
+                <th className="px-4 py-2.5">{zh('名次', 'Rank')}</th>
+                <th className="px-4 py-2.5">{zh('選手', 'Blader')}</th>
+                <th className="px-4 py-2.5 text-right">{zh('勝 - 負', 'W - L')}</th>
+                <th className="px-4 py-2.5 text-right">{zh('已賽', 'Played')}</th>
+                <th className="px-4 py-2.5 text-right text-[#00D4FF]">{zh('淨分差 (PF-PA)', 'Diff')}</th>
+                <th className="px-4 py-2.5 text-right">{zh('總得分 (PF)', 'PF')}</th>
+                <th className="px-4 py-2.5 text-right">{zh('失分 (PA)', 'PA')}</th>
+                <th className="px-4 py-2.5">{zh('狀態', 'Status')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/6">
@@ -222,7 +230,7 @@ export function RoundRobinTab({
                     {row.wins}-{row.losses}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono-num text-[#A6B4C8]">
-                    {row.matchesPlayed} 場
+                    {row.matchesPlayed} {zh('場', '')}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono-num font-extrabold text-[#00D4FF]">
                     {row.pointDiff >= 0 ? `+${row.pointDiff}` : row.pointDiff}
@@ -236,11 +244,11 @@ export function RoundRobinTab({
                   <td className="px-4 py-2.5">
                     {row.dropped ? (
                       <span className="rounded-full border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-2 py-0.5 text-[10px] font-bold text-[#FF8CA0]">
-                        已退賽 (保留歷史)
+                        {zh('已退賽 (保留歷史)', 'Dropped')}
                       </span>
                     ) : (
                       <span className="rounded-full border border-[#10B981]/35 bg-[#10B981]/10 px-2 py-0.5 text-[10px] font-bold text-[#10B981]">
-                        參賽中
+                        {zh('參賽中', 'Active')}
                       </span>
                     )}
                   </td>
@@ -255,9 +263,14 @@ export function RoundRobinTab({
       <div className="bezel-card rounded-3xl p-5 space-y-4">
         <div className="flex flex-col gap-3 border-b border-white/8 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h3 className="text-sm font-bold text-[#F4F7FA]">單循環各輪對陣與記分</h3>
+            <h3 className="text-sm font-bold text-[#F4F7FA]">
+              {zh('單循環各輪對陣與記分', 'Round-Robin Schedule & Scoring')}
+            </h3>
             <p className="mt-0.5 text-[11px] text-[#8B97A8]">
-              支援超額比分（如 5:0 / 6:0）極速輸入、一鍵撤銷與申請主裁更正。
+              {zh(
+                '支援超額比分（如 5:0 / 6:0）極速輸入、一鍵撤銷與申請主裁更正。',
+                'Supports overkill scores (e.g. 5:0 / 6:0), 1-tap undo, and head-judge correction requests.',
+              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -274,7 +287,7 @@ export function RoundRobinTab({
                       : 'border-white/10 bg-[#05070B] text-[#8B97A8] hover:text-white'
                   }`}
                 >
-                  第 {r.round} 輪 ({rDone}/{r.pairings.length})
+                  {zh(`第 ${r.round} 輪`, `R${r.round}`)} ({rDone}/{r.pairings.length})
                 </button>
               );
             })}
@@ -286,10 +299,10 @@ export function RoundRobinTab({
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: 'ALL', label: '全部' },
-                { id: 'ODD', label: '單數桌' },
-                { id: 'EVEN', label: '雙數桌' },
-                { id: 'PENDING', label: '待提交' },
+                { id: 'ALL', label: zh('全部', 'All') },
+                { id: 'ODD', label: zh('單數桌', 'Odd Tables') },
+                { id: 'EVEN', label: zh('雙數桌', 'Even Tables') },
+                { id: 'PENDING', label: zh('待提交', 'Pending') },
               ] as const
             ).map((f) => (
               <button
@@ -306,7 +319,7 @@ export function RoundRobinTab({
               </button>
             ))}
             <span className="ml-1 text-[10px] text-[#6E7E94]">
-              篩選僅過濾顯示，不擴大裁判權限
+              {zh('篩選僅過濾顯示，不擴大裁判權限', 'Filter is view-only; judge table permissions still apply')}
             </span>
           </div>
 
@@ -318,7 +331,7 @@ export function RoundRobinTab({
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜尋桌號或選手名稱..."
+              placeholder={zh('搜尋桌號或選手名稱...', 'Search table or blader...')}
               className="w-full rounded-full border border-white/14 bg-[#05070B] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
             />
           </div>
@@ -326,14 +339,14 @@ export function RoundRobinTab({
 
         {errorMsg && (
           <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3.5 py-2 text-xs text-[#FF8CA0]">
-            {errorMsg}
+            {zh(errorMsg)}
           </div>
         )}
 
         {/* Rotating Bye Card (for odd player counts) */}
         {activeRound?.byePlayerId && (
           <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#05070B] px-4 py-2.5 text-xs">
-            <span className="text-[#8B97A8]">本輪輪空 (BYE)：</span>
+            <span className="text-[#8B97A8]">{zh('本輪輪空 (BYE)：', 'Round BYE: ')}</span>
             <span className="font-bold text-[#FFB020]">
               {playerNames.get(activeRound.byePlayerId) ?? activeRound.byePlayerId}
             </span>
@@ -363,7 +376,7 @@ export function RoundRobinTab({
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono-num font-bold text-[#00D4FF]">
-                      第 {p.tableNumber} 桌 · R{p.round}
+                      {zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`)} · R{p.round}
                     </span>
                     {forfeitMeta.isForfeit && (
                       <WoBadge title={forfeitMeta.forfeitReason ?? undefined} />
@@ -372,16 +385,16 @@ export function RoundRobinTab({
                   {offlineSimulated ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
                       <CloudSlash size={11} />
-                      <span>本機暫存待同步</span>
+                      <span>{zh('本機暫存待同步', 'Queued Offline')}</span>
                     </span>
                   ) : res ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/40 bg-[#10B981]/14 px-2 py-0.5 text-[10px] font-bold text-[#10B981]">
                       <CloudCheck size={12} weight="fill" />
-                      <span>雲端已保存</span>
+                      <span>{zh('雲端已保存', 'Synced')}</span>
                     </span>
                   ) : (
                     <span className="rounded-full border border-white/12 bg-white/6 px-2 py-0.5 text-[10px] font-bold text-[#94A3B8]">
-                      待提交
+                      {zh('待提交', 'Pending')}
                     </span>
                   )}
                 </div>
@@ -429,7 +442,7 @@ export function RoundRobinTab({
                 {!authorized ? (
                   <div className="flex items-center gap-1.5 rounded-xl border border-[#FFB020]/35 bg-[#FFB020]/8 px-3 py-2 text-[11px] font-semibold text-[#FFB020]">
                     <Lock size={13} weight="fill" />
-                    <span>僅主裁或該桌授權裁判可記分</span>
+                    <span>{zh('僅主裁或該桌授權裁判可記分', 'Head judge or assigned table judge only')}</span>
                   </div>
                 ) : res ? (
                   <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/8 pt-2.5">
@@ -441,7 +454,7 @@ export function RoundRobinTab({
                         className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-3 py-1 text-[11px] font-bold text-[#CBD5E1] transition hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
                       >
                         <ArrowCounterClockwise size={12} weight="bold" />
-                        <span>撤銷</span>
+                        <span>{zh('撤銷', 'Undo')}</span>
                       </button>
                       {canDirectEditScore && onOpenEditScore && (
                         <button
@@ -450,7 +463,7 @@ export function RoundRobinTab({
                           onClick={() =>
                             onOpenEditScore({
                               matchId: p.matchId,
-                              roundLabel: `單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`,
+                              roundLabel: zh(`單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`, `Round Robin R${p.round} · Table ${p.tableNumber}`),
                               p1Id: p.p1Id,
                               p2Id: p.p2Id,
                               p1Name,
@@ -473,7 +486,7 @@ export function RoundRobinTab({
                         onRequestCorrection({
                           matchId: p.matchId,
                           tableNumber: p.tableNumber,
-                          roundLabel: `單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`,
+                          roundLabel: zh(`單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`, `Round Robin R${p.round} · Table ${p.tableNumber}`),
                           p1Id: p.p1Id,
                           p2Id: p.p2Id,
                           p1Name,
@@ -485,7 +498,7 @@ export function RoundRobinTab({
                       className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-3 py-1 text-[11px] font-bold text-[#FFB020] hover:bg-[#FFB020]/20"
                     >
                       <NotePencil size={12} weight="bold" />
-                      <span>申請更正</span>
+                      <span>{zh('申請更正', 'Correction')}</span>
                     </button>
                   </div>
                 ) : (
@@ -495,7 +508,7 @@ export function RoundRobinTab({
                         type="number"
                         min={0}
                         max={20}
-                        aria-label={`${p1Name} 比分`}
+                        aria-label={`${p1Name} ${zh('比分', 'score')}`}
                         value={draft.p1}
                         onChange={(e) =>
                           setDraft(p.matchId, {
@@ -510,7 +523,7 @@ export function RoundRobinTab({
                         type="number"
                         min={0}
                         max={20}
-                        aria-label={`${p2Name} 比分`}
+                        aria-label={`${p2Name} ${zh('比分', 'score')}`}
                         value={draft.p2}
                         onChange={(e) =>
                           setDraft(p.matchId, {
@@ -529,7 +542,7 @@ export function RoundRobinTab({
                         className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#00D4FF] px-3.5 py-1.5 text-[11px] font-extrabold text-[#05070B] hover:bg-[#3CE0FF] disabled:opacity-45"
                       >
                         <CheckCircle size={13} weight="fill" />
-                        <span>提交</span>
+                        <span>{zh('提交', 'Submit')}</span>
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -557,7 +570,7 @@ export function RoundRobinTab({
                           onClick={() =>
                             onOpenForfeit({
                               matchId: p.matchId,
-                              roundLabel: `單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`,
+                              roundLabel: zh(`單循環 第 ${p.round} 輪 · 第 ${p.tableNumber} 桌`, `Round Robin R${p.round} · Table ${p.tableNumber}`),
                               p1Id: p.p1Id,
                               p2Id: p.p2Id,
                               p1Name,
@@ -580,7 +593,7 @@ export function RoundRobinTab({
 
         {filteredPairings.length === 0 && (
           <div className="py-8 text-center text-xs text-[#6E7E94]">
-            此篩選條件下無符合桌位或選手。
+            {zh('此篩選條件下無符合桌位或選手。', 'No matching tables or players.')}
           </div>
         )}
       </div>

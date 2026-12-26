@@ -21,6 +21,8 @@ let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 let waitingWorker: ServiceWorker | null = null;
 let listenersBound = false;
 let swRefreshing = false;
+let controllerChangeBound = false;
+let userRequestedUpdate = false;
 
 function readInitialDismissed(): boolean {
   if (typeof window === 'undefined') return false;
@@ -134,10 +136,14 @@ export function dismissPwaInstall(): void {
 
 export function applyPwaUpdate(): void {
   if (!waitingWorker) return;
+  userRequestedUpdate = true;
   waitingWorker.postMessage({ type: 'SKIP_WAITING' });
 }
 
-function wireRegistrationUpdates(reg: ServiceWorkerRegistration): void {
+function wireRegistrationUpdates(
+  reg: ServiceWorkerRegistration,
+  hadControllerBeforeRegister: boolean,
+): void {
   if (reg.waiting && navigator.serviceWorker.controller) {
     waitingWorker = reg.waiting;
     emitState({ updateAvailable: true });
@@ -154,11 +160,16 @@ function wireRegistrationUpdates(reg: ServiceWorkerRegistration): void {
     });
   });
 
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (swRefreshing) return;
-    swRefreshing = true;
-    window.location.reload();
-  });
+  if (!controllerChangeBound) {
+    controllerChangeBound = true;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // Never reload on first-visit initial SW activation (when there was no previous controller);
+      // only reload when replacing an existing controller or after the user explicitly applied an update.
+      if ((!hadControllerBeforeRegister && !userRequestedUpdate) || swRefreshing) return;
+      swRefreshing = true;
+      window.location.reload();
+    });
+  }
 }
 
 export function registerServiceWorker(): void {
@@ -194,10 +205,11 @@ export function registerServiceWorker(): void {
   }
 
   const doRegister = () => {
+    const hadControllerBeforeRegister = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker
       .register('/sw.js')
       .then((reg) => {
-        wireRegistrationUpdates(reg);
+        wireRegistrationUpdates(reg, hadControllerBeforeRegister);
       })
       .catch(() => {
         // Non-fatal in sandboxed WebViews

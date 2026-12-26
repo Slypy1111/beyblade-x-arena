@@ -34,6 +34,7 @@ import {
   resolveSignatureToParts,
 } from '../lib/partsHelpers.ts';
 import type {
+  CommunityLeaderboardEntry,
   GlobeEventPin,
   HonestEcosystemPulseResponse,
   MetaApiResponse,
@@ -121,35 +122,228 @@ function formatPulseTypeTag(
   }
 }
 
-function formatEntryStageZh(entryStage?: string, swissRounds?: number): string {
+const HOME_EXTRA_COPY: Record<
+  AppLocale,
+  {
+    emptyArenaBadge: string;
+    emptyArenaTitle: string;
+    emptyArenaDesc: string;
+    emptyArenaHostCta: string;
+    emptyArenaEventsCta: string;
+    emptyMetaTitle: string;
+    emptyMetaDesc: string;
+    emptyBladersTitle: string;
+    emptyBladersDesc: string;
+    emptyBladersCta: string;
+    viewEventSquareBtn: string;
+    tbdPlayer: string;
+    playerA: string;
+    playerB: string;
+    upperMatch: string;
+    lowerMatch: string;
+    finalsMatch: string;
+    earthAlt: string;
+  }
+> = {
+  'zh-HK': {
+    emptyArenaBadge: '全球賽季已就緒 · 歡迎開辦首場賽事',
+    emptyArenaTitle: '立即開辦你的首場 Beyblade X 正式賽事',
+    emptyArenaDesc:
+      '支援 60 秒防踩坑開賽、單循環 / 瑞士輪 / 限時排位、8U+8L 分層復活甲淘汰樹與多裁判離線同步記分。',
+    emptyArenaHostCta: '60 秒建立首場賽事',
+    emptyArenaEventsCta: '瀏覽賽事廣場',
+    emptyMetaTitle: '尚未有完賽統計數據',
+    emptyMetaDesc: '完成首場賽事記分後，系統將自動計算 Wilson 95% 勝率下界與熱門 3on3 配置。',
+    emptyBladersTitle: '尚無認證排行榜選手',
+    emptyBladersDesc: '參賽完賽或於民間積分榜提交核驗成績後，頂尖陀螺手將顯示於此。',
+    emptyBladersCta: '查看民間積分榜',
+    viewEventSquareBtn: '瀏覽公開賽事廣場',
+    tbdPlayer: '待定選手',
+    playerA: '選手 A',
+    playerB: '選手 B',
+    upperMatch: '上位區對戰',
+    lowerMatch: '下位區對戰',
+    finalsMatch: '決賽區',
+    earthAlt: 'Beyblade X 全球賽事地球軌道視角',
+  },
+  'zh-CN': {
+    emptyArenaBadge: '全球赛季已就绪 · 欢迎举办首场赛事',
+    emptyArenaTitle: '立即创建你的首场 Beyblade X 正式赛事',
+    emptyArenaDesc:
+      '支持 60 秒防踩坑开赛、单循环 / 瑞士轮 / 限时排位、8U+8L 分层复活甲淘汰树与多裁判离线同步计分。',
+    emptyArenaHostCta: '60 秒创建首场赛事',
+    emptyArenaEventsCta: '浏览赛事广场',
+    emptyMetaTitle: '暂无完赛统计数据',
+    emptyMetaDesc: '完成首场赛事计分后，系统将自动计算 Wilson 95% 胜率下界与热门 3on3 配置。',
+    emptyBladersTitle: '暂无认证排行榜选手',
+    emptyBladersDesc: '参赛完赛或在民间积分榜提交核验成绩后，顶尖陀螺手将显示于此。',
+    emptyBladersCta: '查看民间积分榜',
+    viewEventSquareBtn: '浏览公开赛事广场',
+    tbdPlayer: '待定选手',
+    playerA: '选手 A',
+    playerB: '选手 B',
+    upperMatch: '上位区对战',
+    lowerMatch: '下位区对战',
+    finalsMatch: '决赛区',
+    earthAlt: 'Beyblade X 全球赛事地球轨道视角',
+  },
+  en: {
+    emptyArenaBadge: 'ARENA READY · HOST THE FIRST EVENT',
+    emptyArenaTitle: 'Launch Your First Beyblade X Tournament',
+    emptyArenaDesc:
+      '60-second anti-pitfall host wizard, Round Robin / Swiss / Timed Ranked pools, 8U+8L Split-Start DE brackets, and offline-first multi-judge scoring.',
+    emptyArenaHostCta: 'Host First Tournament',
+    emptyArenaEventsCta: 'Browse Event Square',
+    emptyMetaTitle: 'No completed tournament telemetry yet',
+    emptyMetaDesc: 'Once matches finish, live Wilson 95% win rates and top 3on3 combos appear here automatically.',
+    emptyBladersTitle: 'No ranked bladers yet',
+    emptyBladersDesc: 'Finish a tournament or submit a verified community result to climb the global board.',
+    emptyBladersCta: 'Open Community Rankings',
+    viewEventSquareBtn: 'Browse Event Square',
+    tbdPlayer: 'TBD',
+    playerA: 'Player A',
+    playerB: 'Player B',
+    upperMatch: 'Upper Match',
+    lowerMatch: 'Lower Match',
+    finalsMatch: 'Finals',
+    earthAlt: 'Beyblade X Global Tournament Orbital Globe',
+  },
+  ja: {
+    emptyArenaBadge: 'シーズン準備完了・最初の大会を開催しよう',
+    emptyArenaTitle: '最初の Beyblade X 大会を開催する',
+    emptyArenaDesc:
+      '60秒ウィザードで総当たり・スイス・時間制ランク戦を作成。8U+8L復活甲トーナメントとオフライン対応マルチ審判採点に対応。',
+    emptyArenaHostCta: '60秒で最初の大会を作成',
+    emptyArenaEventsCta: '大会広場を見る',
+    emptyMetaTitle: '集計済みの環境データはまだありません',
+    emptyMetaDesc: '大会の試合結果が確定すると、Wilson 95%勝率と上位3on3構成が自動集計されます。',
+    emptyBladersTitle: 'ランキング選手はまだいません',
+    emptyBladersDesc: '大会に参加・完走するか戦績を投稿すると上位ブレーダーが表示されます。',
+    emptyBladersCta: 'ランキングを見る',
+    viewEventSquareBtn: '公開大会広場を見る',
+    tbdPlayer: '未定',
+    playerA: '選手 A',
+    playerB: '選手 B',
+    upperMatch: '上位戦',
+    lowerMatch: '下位戦',
+    finalsMatch: '決勝',
+    earthAlt: 'Beyblade X グローバル大会アースビュー',
+  },
+  th: {
+    emptyArenaBadge: 'พร้อมเปิดสนามแล้ว · จัดรายการแรกเลย',
+    emptyArenaTitle: 'สร้างทัวร์นาเมนต์ Beyblade X รายการแรกของคุณ',
+    emptyArenaDesc:
+      'ระบบสร้างงานแข่ง 60 วินาที รองรับ Round Robin / Swiss / จัดอันดับจับเวลา สาย 8U+8L และนับคะแนนหลายกรรมการแบบออฟไลน์',
+    emptyArenaHostCta: 'สร้างรายการแรกใน 60 วิ',
+    emptyArenaEventsCta: 'ดูลานกิจกรรม',
+    emptyMetaTitle: 'ยังไม่มีข้อมูลสถิติการแข่งขัน',
+    emptyMetaDesc: 'เมื่อจบการแข่งขันแรก ระบบจะคำนวณอัตราชนะ Wilson 95% และเด็ค 3on3 ยอดนิยมให้อัตโนมัติ',
+    emptyBladersTitle: 'ยังไม่มีผู้เล่นในตารางอันดับ',
+    emptyBladersDesc: 'เข้าร่วมแข่งขันหรือส่งผลคะแนนเพื่อขึ้นสู่ตารางอันดับชุมชน',
+    emptyBladersCta: 'เปิดตารางอันดับ',
+    viewEventSquareBtn: 'ดูลานกิจกรรมสาธารณะ',
+    tbdPlayer: 'รอคู่แข่ง',
+    playerA: 'ผู้เล่น A',
+    playerB: 'ผู้เล่น B',
+    upperMatch: 'สายบน',
+    lowerMatch: 'สายล่าง',
+    finalsMatch: 'รอบชิง',
+    earthAlt: 'ลูกโลกทัวร์นาเมนต์ Beyblade X ระดับโลก',
+  },
+};
+
+function formatEntryStageLocalized(
+  entryStage: string | undefined,
+  swissRounds: number | undefined,
+  locale: AppLocale,
+): string {
   switch (entryStage) {
     case 'TIMED_RANKED_TO_TOPCUT':
-      return '限時排位賽';
+      return locale === 'zh-CN'
+        ? '限时排位赛'
+        : locale === 'en'
+          ? 'Timed Ranked'
+          : locale === 'ja'
+            ? '時間制ランク戦'
+            : locale === 'th'
+              ? 'จัดอันดับจับเวลา'
+              : '限時排位賽';
     case 'DIRECT_ELIM':
-      return '直接淘汰賽';
+      return locale === 'zh-CN'
+        ? '直接淘汰赛'
+        : locale === 'en'
+          ? 'Direct Elim'
+          : locale === 'ja'
+            ? 'ダイレクト淘汰戦'
+            : locale === 'th'
+              ? 'แพ้คัดออกโดยตรง'
+              : '直接淘汰賽';
     case 'ROUND_ROBIN':
-      return '循環賽';
+      return locale === 'zh-CN'
+        ? '单循环赛'
+        : locale === 'en'
+          ? 'Round Robin'
+          : locale === 'ja'
+            ? '総当たり戦'
+            : locale === 'th'
+              ? 'พบกันหมด'
+              : '循環賽';
     default:
-      return swissRounds && swissRounds > 0 ? `${swissRounds} 輪瑞士輪` : '瑞士輪預賽';
+      if (swissRounds && swissRounds > 0) {
+        if (locale === 'zh-CN') return `${swissRounds} 轮瑞士轮`;
+        if (locale === 'en') return `${swissRounds}R Swiss`;
+        if (locale === 'ja') return `スイス ${swissRounds}R`;
+        if (locale === 'th') return `Swiss ${swissRounds} รอบ`;
+        return `${swissRounds} 輪瑞士輪`;
+      }
+      return locale === 'zh-CN'
+        ? '瑞士轮预赛'
+        : locale === 'en'
+          ? 'Swiss Prelims'
+          : locale === 'ja'
+            ? 'スイス予選'
+            : locale === 'th'
+              ? 'รอบคัดเลือก Swiss'
+              : '瑞士輪預賽';
   }
 }
 
-function formatTopCutZh(summary?: TournamentSummary | null): string {
+function formatTopCutLocalized(summary: TournamentSummary | null | undefined, locale: AppLocale): string {
   const cfg = summary?.topCutConfig;
-  if (!cfg) return 'Top 8 淘汰賽';
+  if (!cfg) return locale === 'zh-CN' ? 'Top 8 淘汰赛' : locale === 'en' ? 'Top 8 Bracket' : 'Top 8 淘汰賽';
   const total = cfg.upperCount + cfg.lowerCount;
   if (total === 0) {
+    if (locale === 'zh-CN') return '纯积分决名次（无淘汰树）';
+    if (locale === 'en') return 'Pure Standings (No Top Cut)';
+    if (locale === 'ja') return 'リーグ順位決定（決勝Tなし）';
+    if (locale === 'th') return 'ตัดสินตามคะแนนล้วน';
     return '純積分決名次（無淘汰樹）';
   }
   if (cfg.format === 'SPLIT_START_DE') {
+    if (locale === 'zh-CN') return `Top ${total} 分层复活甲 (${cfg.upperCount}U+${cfg.lowerCount}L)`;
+    if (locale === 'en') return `Top ${total} Split-Start DE (${cfg.upperCount}U+${cfg.lowerCount}L)`;
+    if (locale === 'ja') return `Top ${total} スプリットDE (${cfg.upperCount}U+${cfg.lowerCount}L)`;
+    if (locale === 'th') return `Top ${total} Split-Start DE (${cfg.upperCount}U+${cfg.lowerCount}L)`;
     return `Top ${total} 分層復活甲 (${cfg.upperCount}U+${cfg.lowerCount}L)`;
   }
   if (cfg.format === 'AFL_FINAL_EIGHT') {
+    if (locale === 'zh-CN') return 'Top 8 AFL 双败决赛制';
+    if (locale === 'en') return 'Top 8 AFL Final Eight';
+    if (locale === 'ja') return 'Top 8 AFL ファイナル8';
+    if (locale === 'th') return 'Top 8 AFL Final Eight';
     return 'Top 8 AFL 雙敗決賽制';
   }
   if (cfg.format === 'DOUBLE_ELIM') {
+    if (locale === 'zh-CN') return `Top ${total} 双败淘汰`;
+    if (locale === 'en') return `Top ${total} Double Elim`;
+    if (locale === 'ja') return `Top ${total} ダブルエリミ`;
+    if (locale === 'th') return `Top ${total} Double Elim`;
     return `Top ${total} 雙敗淘汰`;
   }
+  if (locale === 'zh-CN') return `Top ${total} 单败淘汰${cfg.includeThirdPlace ? ' + 季军赛' : ''}`;
+  if (locale === 'en') return `Top ${total} Single Elim${cfg.includeThirdPlace ? ' + 3rd Place' : ''}`;
+  if (locale === 'ja') return `Top ${total} シングルエリミ${cfg.includeThirdPlace ? ' + 3位決定戦' : ''}`;
+  if (locale === 'th') return `Top ${total} Single Elim${cfg.includeThirdPlace ? ' + ชิงที่ 3' : ''}`;
   return `Top ${total} 單敗淘汰${cfg.includeThirdPlace ? ' + 季軍賽' : ''}`;
 }
 
@@ -190,8 +384,23 @@ function formatStatusBadge(
   };
 }
 
-function shortChipLabel(beacon: GlobeHubBeacon): string {
+function shortChipLabel(beacon: GlobeHubBeacon, locale: AppLocale): string {
   const id = beacon.tournamentId ?? beacon.id;
+  if (locale === 'zh-CN') {
+    if (id === 'hk-mk-gp-35') return '香港旺角 35人';
+    if (id === 'hk-kt-rr-6') return '观塘 6人单循环';
+    if (id === 'hk-mk-ranked-live') return '旺角限时排位 LIVE';
+    if (id === 'hk-ssp-afl-32') return '深水埗 AFL 32人';
+    if (id === 'jp-akiba-16u8l') return '东京秋叶原 16人 8U+8L';
+    if (id === 'tw-tpe-open-32') return '台北 32人公开赛';
+    if (id === 'th-bkk-gp-64') return '曼谷 64人公开赛';
+    if (id === 'cn-sz-open-32') return '深圳福田 32人';
+    if (id === 'kr-seoul-gp-32') return '首尔弘大 32人';
+    return `${beacon.city} · ${beacon.checkedInPlayers ?? 32}人`;
+  }
+  if (locale === 'en' || locale === 'ja' || locale === 'th') {
+    return `${beacon.city} · ${beacon.checkedInPlayers ?? 32}P`;
+  }
   if (id === 'hk-mk-gp-35') return '香港旺角 35人';
   if (id === 'hk-kt-rr-6') return '觀塘 6人單循環';
   if (id === 'hk-mk-ranked-live') return '旺角限時排位 LIVE';
@@ -216,14 +425,18 @@ interface ClusterEventItem {
 
 export function HomeView({ onNavigate }: HomeViewProps) {
   const { locale, t, formatNumber } = useI18n();
+  const extraCopy = HOME_EXTRA_COPY[locale] ?? HOME_EXTRA_COPY['zh-HK'];
   const reduceMotion = useReducedMotion();
   const [globeReady, setGlobeReady] = useState(false);
   const [pins, setPins] = useState<GlobeEventPin[]>([]);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
+  const [tournamentsLoaded, setTournamentsLoaded] = useState(false);
   const [stores, setStores] = useState<StoreListing[]>([]);
   const [totalStoreCount, setTotalStoreCount] = useState<number>(630);
   const [sparring, setSparring] = useState<SparringBeacon[]>([]);
   const [meta, setMeta] = useState<MetaApiResponse | null>(null);
+  const [metaLoaded, setMetaLoaded] = useState(false);
+  const [topBladers, setTopBladers] = useState<CommunityLeaderboardEntry[]>([]);
   const [pulse, setPulse] = useState<HonestEcosystemPulseResponse | null>(null);
   const [sampleQr, setSampleQr] = useState<string>('');
 
@@ -243,12 +456,14 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       api.listStores({ limit: 12 }),
       api.listSparring(),
       api.getEcosystemPulse(),
-    ]).then(([gRes, tRes, sRes, spRes, pRes]) => {
+      api.getLeaderboard(),
+    ]).then(([gRes, tRes, sRes, spRes, pRes, lbRes]) => {
       if (!active) return;
       if (gRes.status === 'fulfilled') setPins(gRes.value.events);
       if (tRes.status === 'fulfilled') {
         const list = tRes.value.tournaments;
         setTournaments(list);
+        setTournamentsLoaded(true);
         const firstId = list.find((item) => item.id === 'hk-mk-gp-35')?.id ?? list[0]?.id;
         if (firstId) {
           void api
@@ -258,8 +473,16 @@ export function HomeView({ onNavigate }: HomeViewProps) {
             })
             .catch(() => {
               // Ignore meta absence on newly created tournaments
+            })
+            .finally(() => {
+              if (active) setMetaLoaded(true);
             });
+        } else {
+          setMetaLoaded(true);
         }
+      } else {
+        setTournamentsLoaded(true);
+        setMetaLoaded(true);
       }
       if (sRes.status === 'fulfilled') {
         setStores(sRes.value.stores);
@@ -267,6 +490,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       }
       if (spRes.status === 'fulfilled') setSparring(spRes.value.beacons);
       if (pRes.status === 'fulfilled') setPulse(pRes.value);
+      if (lbRes.status === 'fulfilled') setTopBladers(lbRes.value.entries.slice(0, 3));
     });
 
     const pulseInterval = window.setInterval(() => {
@@ -315,7 +539,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       pushItem({
         tournamentId: selectedBeacon.tournamentId,
         label: summary?.name ?? selectedBeacon.label,
-        shortLabel: shortChipLabel(selectedBeacon),
+        shortLabel: shortChipLabel(selectedBeacon, locale),
         status: summary?.status,
         joinCode: summary?.joinCode ?? selectedBeacon.joinCode,
         playerCount: summary?.playerCount ?? selectedBeacon.checkedInPlayers,
@@ -331,7 +555,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
         pushItem({
           tournamentId: b.tournamentId,
           label: summary?.name ?? b.label,
-          shortLabel: shortChipLabel(b),
+          shortLabel: shortChipLabel(b, locale),
           status: summary?.status,
           joinCode: summary?.joinCode ?? b.joinCode,
           playerCount: summary?.playerCount ?? b.checkedInPlayers,
@@ -340,16 +564,16 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       }
     }
 
-    // Also include seeded tournaments in the exact same city/cluster (e.g. MOMO杯 S1 18人 & UX10 19人 in HK!)
+    // Also include seeded tournaments in the exact same city/cluster
     for (const t of tournaments) {
       if (Math.hypot(t.lat - selectedBeacon.lat, t.lng - selectedBeacon.lng) <= 0.65) {
-        let short = `${t.name.slice(0, 12)} (${t.playerCount}人)`;
-        if (t.id === 'hk-momo-s1-18') short = 'MOMO杯 S1 (18人)';
-        else if (t.id === 'hk-ux10-ranked-19') short = 'UX10 排位賽 (19人)';
-        else if (t.id === 'hk-mk-gp-35') short = '旺角公開賽 (35人)';
-        else if (t.id === 'hk-kt-rr-6') short = '觀塘 6人單循環';
-        else if (t.id === 'hk-mk-ranked-live') short = '旺角限時排位 LIVE';
-        else if (t.id === 'hk-ssp-afl-32') short = '深水埗 AFL (32人)';
+        let short = `${t.name.slice(0, 12)} (${t.playerCount})`;
+        if (t.id === 'hk-momo-s1-18') short = 'MOMO S1 (18)';
+        else if (t.id === 'hk-ux10-ranked-19') short = 'UX10 (19)';
+        else if (t.id === 'hk-mk-gp-35') short = locale === 'en' ? 'Mong Kok Open (35)' : '旺角公开赛 (35)'.replace('公开赛', locale === 'zh-HK' ? '公開賽' : '公开赛');
+        else if (t.id === 'hk-kt-rr-6') short = locale === 'en' ? 'Kwun Tong 6P RR' : locale === 'zh-CN' ? '观塘 6人单循环' : '觀塘 6人單循環';
+        else if (t.id === 'hk-mk-ranked-live') short = locale === 'en' ? 'Mong Kok Ranked LIVE' : locale === 'zh-CN' ? '旺角限时排位 LIVE' : '旺角限時排位 LIVE';
+        else if (t.id === 'hk-ssp-afl-32') short = 'AFL (32)';
         pushItem({
           tournamentId: t.id,
           label: t.name,
@@ -362,7 +586,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
     }
 
     return items;
-  }, [selectedBeacon, allBeacons, tournaments]);
+  }, [selectedBeacon, allBeacons, tournaments, locale]);
 
   const handleSelectBeacon = (beacon: GlobeHubBeacon) => {
     setSelectedBeacon(beacon);
@@ -447,8 +671,8 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       const bNode = liveDetail.topCutBracket?.matches[st.currentMatchId];
       const p1Id = ms?.p1Id ?? bNode?.p1Id ?? st.activePlayerIds[0] ?? null;
       const p2Id = ms?.p2Id ?? bNode?.p2Id ?? st.activePlayerIds[1] ?? null;
-      const p1Name = (p1Id && playerById.get(p1Id)?.name) || '待定選手';
-      const p2Name = (p2Id && playerById.get(p2Id)?.name) || '待定選手';
+      const p1Name = (p1Id && playerById.get(p1Id)?.name) || extraCopy.tbdPlayer;
+      const p2Name = (p2Id && playerById.get(p2Id)?.name) || extraCopy.tbdPlayer;
       cards.push({
         stadiumName: st.name,
         status: st.status,
@@ -470,12 +694,12 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       for (const m of bracketNodes.slice(0, 3)) {
         const ms = liveDetail.matchStates[m.matchId];
         cards.push({
-          stadiumName: m.lane === 'UPPER' ? '上位區對戰' : m.lane === 'LOWER' ? '下位區對戰' : '決賽區',
+          stadiumName: m.lane === 'UPPER' ? extraCopy.upperMatch : m.lane === 'LOWER' ? extraCopy.lowerMatch : extraCopy.finalsMatch,
           status: m.status,
           matchId: m.matchId,
           roundLabel: m.roundLabel,
-          p1Name: playerById.get(m.p1Id!)?.name ?? '選手 A',
-          p2Name: playerById.get(m.p2Id!)?.name ?? '選手 B',
+          p1Name: playerById.get(m.p1Id!)?.name ?? extraCopy.playerA,
+          p2Name: playerById.get(m.p2Id!)?.name ?? extraCopy.playerB,
           p1Score: ms?.p1Score ?? 0,
           p2Score: ms?.p2Score ?? 0,
           inProgress: m.status === 'IN_PROGRESS',
@@ -484,7 +708,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
     }
 
     return cards;
-  }, [liveDetail]);
+  }, [liveDetail, extraCopy]);
 
   const podiumNames = useMemo(() => {
     if (!liveDetail || liveDetail.tournament.status !== 'COMPLETED') return null;
@@ -511,8 +735,8 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       city: t?.city ?? selectedBeacon?.city ?? 'Hong Kong',
       venueAddress: t?.venueAddress ?? selectedBeacon?.venueAddress ?? null,
       startsAt: t?.startsAt ?? null,
-      entryStageLabel: formatEntryStageZh(t?.entryStage, t?.swissRounds),
-      formatLabel: formatTopCutZh(t),
+      entryStageLabel: formatEntryStageLocalized(t?.entryStage, t?.swissRounds, locale),
+      formatLabel: formatTopCutLocalized(t, locale),
       stadiumCount: t?.stadiumCount ?? selectedBeacon?.stadiumCount ?? 4,
       seatCap: t?.seatCap ?? t?.playerCount ?? selectedBeacon?.checkedInPlayers ?? 32,
       onSiteFeeNote: t?.onSiteFeeNote ?? null,
@@ -533,8 +757,22 @@ export function HomeView({ onNavigate }: HomeViewProps) {
     () => tournaments.find((t) => t.id === 'hk-momo-s1-18') ?? null,
     [tournaments],
   );
+  const featuredRoundRobin = useMemo(
+    () =>
+      tournaments.find((t) => t.id === 'hk-kt-rr-6') ??
+      tournaments.find((t) => t.entryStage === 'ROUND_ROBIN') ??
+      null,
+    [tournaments],
+  );
+  const featuredTimedRanked = useMemo(
+    () =>
+      tournaments.find((t) => t.id === 'hk-mk-ranked-live') ??
+      tournaments.find((t) => t.entryStage === 'TIMED_RANKED_TO_TOPCUT') ??
+      null,
+    [tournaments],
+  );
   const featuredAfl = useMemo(
-    () => tournaments.find((t) => t.id === 'hk-ssp-afl-32') ?? tournaments[1] ?? null,
+    () => tournaments.find((t) => t.id === 'hk-ssp-afl-32') ?? (tournaments.length > 1 ? tournaments[1] : null),
     [tournaments],
   );
 
@@ -564,7 +802,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
         {/* Instant LCP Static Orbital Earth Poster (crossfades smoothly when Three.js WebGL is ready) */}
         <img
           src="/textures/earth-poster.webp"
-          alt="Beyblade X 全球賽事地球軌道視角"
+          alt={extraCopy.earthAlt}
           fetchPriority="high"
           className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-1000 ease-kinetic ${
             globeReady ? 'opacity-0' : 'opacity-100'
@@ -593,7 +831,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#05070B] via-[#05070B]/70 to-transparent" />
 
         {/* Hero Copy Stack: pointer-events-none wrapper KILLS the equatorial dead-zone! */}
-        <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[1400px] px-5 pt-24 pb-28 sm:px-8">
+        <div className="safe-hero-pt pointer-events-none relative z-10 mx-auto w-full max-w-[1400px] px-5 pb-28 sm:px-8">
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -605,7 +843,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
               <span className="h-2 w-2 rounded-full bg-[#F5B942] animate-pulse" />
               <span>
                 {t('home.eyebrow', {
-                  count: formatNumber(pulse?.activeTournamentsCount ?? (liveBeacons.length || 9)),
+                  count: formatNumber(pulse?.activeTournamentsCount ?? liveBeacons.length),
                 })}
               </span>
             </div>
@@ -759,7 +997,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                     className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-[#0B0F17]/90 px-3 py-1.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/60 hover:bg-[#00D4FF]/14 hover:text-[#00D4FF]"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[#FFB020]" />
-                    <span>{shortChipLabel(beacon)}</span>
+                    <span>{shortChipLabel(beacon, locale)}</span>
                   </button>
                 ))}
               </div>
@@ -774,7 +1012,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
             aria-label={t('home.drawerAria')}
-            className="pointer-events-auto fixed bottom-20 left-3 right-3 z-30 max-h-[72dvh] overflow-y-auto lg:absolute lg:top-[82px] lg:bottom-6 lg:left-auto lg:right-5 lg:max-h-none lg:w-[396px]"
+            className="pointer-events-auto fixed bottom-[calc(var(--safe-bottom)+4.75rem)] left-3 right-3 z-30 max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-9rem)] overflow-y-auto lg:absolute lg:top-[calc(var(--safe-top)+78px)] lg:bottom-6 lg:left-auto lg:right-5 lg:max-h-none lg:w-[396px]"
           >
             <div className="nav-island-glass flex h-full flex-col justify-between rounded-3xl p-4 sm:p-5">
               <div className="space-y-4">
@@ -884,8 +1122,8 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/28 bg-[#00D4FF]/10 px-2.5 py-1 font-semibold text-[#00D4FF]">
                       <ShieldCheck size={13} weight="bold" />
                       <span>
-                        {formatEntryStageZh(activeSummary.entryStage, activeSummary.swissRounds)} →{' '}
-                        {formatTopCutZh(activeSummary)}
+                        {formatEntryStageLocalized(activeSummary.entryStage, activeSummary.swissRounds, locale)} →{' '}
+                        {formatTopCutLocalized(activeSummary, locale)}
                       </span>
                     </span>
                   </div>
@@ -1068,91 +1306,135 @@ export function HomeView({ onNavigate }: HomeViewProps) {
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Primary Featured Tournament Cell */}
+            {/* Primary Featured Tournament Cell (Honest Zero-State when 0 live tournaments exist) */}
             <div className="bezel-outer lg:col-span-7 flex flex-col">
-              <div className="bezel-inner flex flex-1 flex-col justify-between p-6 sm:p-8">
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-3 py-1 text-xs font-bold text-[#FFB020]">
-                      <Broadcast size={14} weight="bold" />
-                      <span>{t('home.secAFeaturedBadge')}</span>
-                    </span>
-                    <span className="font-mono-num text-xs font-semibold text-[#A6B4C8]">
-                      {t('home.secAJoinCode', { code: featuredMk?.joinCode ?? 'MK35-X9A2' })}
-                    </span>
-                  </div>
+              {featuredMk ? (
+                <div className="bezel-inner flex flex-1 flex-col justify-between p-6 sm:p-8">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-3 py-1 text-xs font-bold text-[#FFB020]">
+                        <Broadcast size={14} weight="bold" />
+                        <span>{t('home.secAFeaturedBadge')}</span>
+                      </span>
+                      {featuredMk.joinCode && (
+                        <span className="font-mono-num text-xs font-semibold text-[#A6B4C8]">
+                          {t('home.secAJoinCode', { code: featuredMk.joinCode })}
+                        </span>
+                      )}
+                    </div>
 
-                  <h3 className="font-display mt-5 text-2xl font-bold text-[#F4F7FA] sm:text-3xl">
-                    {featuredMk?.name ?? t('nav.footerMkOpen')}
-                  </h3>
-                  <p className="mt-2.5 max-w-[46ch] text-sm leading-relaxed text-[#A6B4C8]">
-                    {t('home.secADesc')}
-                  </p>
+                    <h3 className="font-display mt-5 text-2xl font-bold text-[#F4F7FA] sm:text-3xl">
+                      {featuredMk.name}
+                    </h3>
+                    <p className="mt-2.5 max-w-[46ch] text-sm leading-relaxed text-[#A6B4C8]">
+                      {t('home.secADesc')}
+                    </p>
 
-                  <div className="mt-6 grid grid-cols-3 gap-3">
-                    <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
-                      <div className="text-[11px] text-[#6E7E94]">{t('home.secAScale')}</div>
-                      <div className="font-mono-num mt-1 text-xl font-bold text-[#F4F7FA]">
-                        {featuredMk?.playerCount ?? 35} {t('common.playersUnit')}
+                    <div className="mt-6 grid grid-cols-3 gap-3">
+                      <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
+                        <div className="text-[11px] text-[#6E7E94]">{t('home.secAScale')}</div>
+                        <div className="font-mono-num mt-1 text-xl font-bold text-[#F4F7FA]">
+                          {featuredMk.playerCount} {t('common.playersUnit')}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
+                        <div className="text-[11px] text-[#6E7E94]">{t('home.secAStadiums')}</div>
+                        <div className="font-mono-num mt-1 text-xl font-bold text-[#00D4FF]">
+                          {featuredMk.stadiumCount} {t('common.stadiumsUnit')}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
+                        <div className="text-[11px] text-[#6E7E94]">{t('home.secACutFormat')}</div>
+                        <div className="mt-1 text-sm font-bold text-[#FFB020]">
+                          {formatTopCutLocalized(featuredMk, locale)}
+                        </div>
                       </div>
                     </div>
-                    <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
-                      <div className="text-[11px] text-[#6E7E94]">{t('home.secAStadiums')}</div>
-                      <div className="font-mono-num mt-1 text-xl font-bold text-[#00D4FF]">
-                        {featuredMk?.stadiumCount ?? 4} {t('common.stadiumsUnit')}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-white/8 bg-[#05070B]/80 p-3.5">
-                      <div className="text-[11px] text-[#6E7E94]">{t('home.secACutFormat')}</div>
-                      <div className="mt-1 text-sm font-bold text-[#FFB020]">Top 8 DE</div>
-                    </div>
+                  </div>
+
+                  <div className="mt-7 flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/tournaments/${featuredMk.id}`)}
+                      className="group inline-flex items-center gap-3 whitespace-nowrap rounded-full bg-[#00D4FF] py-2 pl-5 pr-2 text-sm font-bold text-[#05070B] transition-all duration-300 ease-kinetic hover:bg-[#3CE0FF] active:scale-[0.98]"
+                    >
+                      <span>{t('home.drawerEnterLive')}</span>
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#05070B]/14 transition-transform group-hover:translate-x-0.5">
+                        <ArrowUpRight size={16} weight="bold" />
+                      </span>
+                    </button>
+
+                    {featuredAkiba && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(`/tournaments/${featuredAkiba.id}`)}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-4 py-2.5 text-xs font-bold text-[#FFB020] transition hover:bg-[#FFB020]/20"
+                      >
+                        <span>{t('home.secAAkiba')}</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    )}
+
+                    {featuredMomo && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(`/tournaments/${featuredMomo.id}`)}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B0F17] px-4 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
+                      >
+                        <span>{t('home.secAMomo')}</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    )}
+
+                    {featuredAfl && featuredAfl.id !== featuredMk.id && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(`/tournaments/${featuredAfl.id}`)}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B0F17] px-4 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
+                      >
+                        <span>{t('home.secAAfl')}</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    )}
                   </div>
                 </div>
-
-                <div className="mt-7 flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(`/tournaments/${featuredMk?.id ?? 'hk-mk-gp-35'}`)}
-                    className="group inline-flex items-center gap-3 whitespace-nowrap rounded-full bg-[#00D4FF] py-2 pl-5 pr-2 text-sm font-bold text-[#05070B] transition-all duration-300 ease-kinetic hover:bg-[#3CE0FF] active:scale-[0.98]"
-                  >
-                    <span>{t('home.secAEnterFeatured')}</span>
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#05070B]/14 transition-transform group-hover:translate-x-0.5">
-                      <ArrowUpRight size={16} weight="bold" />
+              ) : (
+                <div className="bezel-inner flex flex-1 flex-col justify-between p-6 sm:p-8">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/12 px-3 py-1 text-xs font-bold text-[#00D4FF]">
+                      <Sparkle size={14} weight="fill" />
+                      <span>{extraCopy.emptyArenaBadge}</span>
                     </span>
-                  </button>
+                    <h3 className="font-display mt-5 text-2xl font-bold text-[#F4F7FA] sm:text-3xl">
+                      {extraCopy.emptyArenaTitle}
+                    </h3>
+                    <p className="mt-2.5 max-w-[48ch] text-sm leading-relaxed text-[#A6B4C8]">
+                      {extraCopy.emptyArenaDesc}
+                    </p>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(`/tournaments/${featuredAkiba?.id ?? 'jp-akiba-16u8l'}`)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-4 py-2.5 text-xs font-bold text-[#FFB020] transition hover:bg-[#FFB020]/20"
-                  >
-                    <span>{t('home.secAAkiba')}</span>
-                    <ArrowRight size={14} />
-                  </button>
-
-                  {featuredMomo && (
+                  <div className="mt-7 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => onNavigate(`/tournaments/${featuredMomo.id}`)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B0F17] px-4 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
+                      onClick={() => onNavigate('/host')}
+                      className="group inline-flex items-center gap-3 whitespace-nowrap rounded-full bg-[#00D4FF] py-2 pl-5 pr-2 text-sm font-bold text-[#05070B] transition-all duration-300 ease-kinetic hover:bg-[#3CE0FF] active:scale-[0.98]"
                     >
-                      <span>{t('home.secAMomo')}</span>
-                      <ArrowRight size={14} />
+                      <span>{extraCopy.emptyArenaHostCta}</span>
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#05070B]/14 transition-transform group-hover:translate-x-0.5">
+                        <ArrowUpRight size={16} weight="bold" />
+                      </span>
                     </button>
-                  )}
-
-                  {featuredAfl && (
                     <button
                       type="button"
-                      onClick={() => onNavigate(`/tournaments/${featuredAfl.id}`)}
+                      onClick={() => onNavigate('/events')}
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B0F17] px-4 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/50 hover:text-[#00D4FF]"
                     >
-                      <span>{t('home.secAAfl')}</span>
+                      <span>{extraCopy.emptyArenaEventsCta}</span>
                       <ArrowRight size={14} />
                     </button>
-                  )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Right Column: Verified Shops + Open Stadium Live Sparring */}
@@ -1211,7 +1493,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                       <span>{t('home.secASparringTag')}</span>
                     </div>
                     <div className="mt-1 text-base font-bold text-[#F4F7FA]">
-                      {t('home.secASparringTitle', { n: sparring.length || 6 })}
+                      {t('home.secASparringTitle', { n: sparring.length })}
                     </div>
                     <p className="mt-0.5 text-xs text-[#8B97A8]">
                       {t('home.secASparringSub')}
@@ -1272,7 +1554,11 @@ export function HomeView({ onNavigate }: HomeViewProps) {
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <button
               type="button"
-              onClick={() => onNavigate('/tournaments/hk-kt-rr-6')}
+              onClick={() =>
+                onNavigate(
+                  featuredRoundRobin ? `/tournaments/${featuredRoundRobin.id}` : '/host?mode=wizard',
+                )
+              }
               className="group rounded-3xl border border-white/10 bg-[#0B0F17] p-5 text-left transition-all duration-300 ease-kinetic hover:border-[#00D4FF]/55 hover:-translate-y-1"
             >
               <div className="flex items-center justify-between">
@@ -1295,7 +1581,11 @@ export function HomeView({ onNavigate }: HomeViewProps) {
 
             <button
               type="button"
-              onClick={() => onNavigate('/tournaments/hk-mk-ranked-live')}
+              onClick={() =>
+                onNavigate(
+                  featuredTimedRanked ? `/tournaments/${featuredTimedRanked.id}` : '/host?mode=wizard',
+                )
+              }
               className="group rounded-3xl border border-white/10 bg-[#0B0F17] p-5 text-left transition-all duration-300 ease-kinetic hover:border-[#FFB020]/55 hover:-translate-y-1"
             >
               <div className="flex items-center justify-between">
@@ -1420,10 +1710,12 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => onNavigate('/join/MK35-X9A2')}
+                  onClick={() =>
+                    onNavigate(featuredMk?.joinCode ? `/join/${featuredMk.joinCode}` : '/events')
+                  }
                   className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-[#0B0F17] px-5 py-3 text-xs font-bold text-[#F4F7FA] transition hover:border-[#00D4FF]/55 hover:text-[#00D4FF]"
                 >
-                  <span>{t('home.secCJoinDemoBtn')}</span>
+                  <span>{featuredMk?.joinCode ? t('home.secCJoinDemoBtn') : extraCopy.viewEventSquareBtn}</span>
                   <ArrowRight size={14} />
                 </button>
               </div>
@@ -1552,11 +1844,17 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                       </div>
                     );
                   })}
-                  {!meta && (
+                  {!metaLoaded && !meta && (
                     <div className="space-y-2.5">
                       {[1, 2, 3].map((n) => (
                         <div key={n} className="h-16 animate-pulse rounded-2xl bg-white/5" />
                       ))}
+                    </div>
+                  )}
+                  {metaLoaded && (!meta || (meta.all.combos ?? []).length === 0) && (
+                    <div className="rounded-2xl border border-white/8 bg-[#0B0F17] p-6 text-center space-y-2">
+                      <div className="text-sm font-bold text-[#F4F7FA]">{extraCopy.emptyMetaTitle}</div>
+                      <p className="text-xs text-[#8B97A8]">{extraCopy.emptyMetaDesc}</p>
                     </div>
                   )}
                 </div>
@@ -1572,28 +1870,51 @@ export function HomeView({ onNavigate }: HomeViewProps) {
                     <span>{t('home.secDTopBladers')}</span>
                   </div>
                   <div className="mt-4 space-y-2.5">
-                    {[
-                      { handle: 'nam_mk', name: '阿南 Nam (旺角)', tag: 'HK #1 Seed' },
-                      { handle: 'lamh_hk', name: '林浩 LamH', tag: 'HK Island Top' },
-                      { handle: 'tokyomo_jp', name: '東京萌 TokyoMo', tag: 'Tokyo Akiba Host' },
-                    ].map((blader) => (
-                      <button
-                        key={blader.handle}
-                        type="button"
-                        onClick={() => onNavigate(`/u/${blader.handle}`)}
-                        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#0B0F17] px-4 py-3 text-left transition hover:border-[#00D4FF]/45 hover:bg-[#151D2B]"
-                      >
-                        <div>
-                          <div className="text-sm font-bold text-[#F4F7FA]">{blader.name}</div>
-                          <div className="mt-0.5 flex items-center gap-2 text-xs text-[#8B97A8]">
-                            <span className="font-mono-num text-[#00D4FF]">@{blader.handle}</span>
-                            <span>·</span>
-                            <span>{blader.tag}</span>
+                    {topBladers.length > 0 ? (
+                      topBladers.map((blader) => (
+                        <button
+                          key={blader.handle}
+                          type="button"
+                          onClick={() => onNavigate(`/u/${blader.handle}`)}
+                          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#0B0F17] px-4 py-3 text-left transition hover:border-[#00D4FF]/45 hover:bg-[#151D2B]"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-[#F4F7FA]">
+                              {blader.playerName}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-2 text-xs text-[#8B97A8]">
+                              <span className="font-mono-num text-[#00D4FF]">@{blader.handle}</span>
+                              <span>·</span>
+                              <span className="font-mono-num">
+                                #{blader.rank} · {blader.totalPoints} pts
+                              </span>
+                            </div>
                           </div>
+                          <ArrowUpRight size={16} className="shrink-0 text-[#A6B4C8]" />
+                        </button>
+                      ))
+                    ) : tournamentsLoaded ? (
+                      <div className="rounded-2xl border border-white/8 bg-[#0B0F17] p-5 text-center space-y-2">
+                        <div className="text-sm font-bold text-[#F4F7FA]">
+                          {extraCopy.emptyBladersTitle}
                         </div>
-                        <ArrowUpRight size={16} className="text-[#A6B4C8]" />
-                      </button>
-                    ))}
+                        <p className="text-xs text-[#8B97A8]">{extraCopy.emptyBladersDesc}</p>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/leaderboard')}
+                          className="mt-1 inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-3.5 py-1.5 text-xs font-bold text-[#FFB020]"
+                        >
+                          <span>{extraCopy.emptyBladersCta}</span>
+                          <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {[1, 2, 3].map((n) => (
+                          <div key={n} className="h-14 animate-pulse rounded-2xl bg-white/5" />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

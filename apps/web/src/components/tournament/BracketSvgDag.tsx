@@ -3,7 +3,8 @@ import { ArrowsLeftRight, ArrowsOutSimple, Minus, Plus, X } from '@phosphor-icon
 import type { BracketMatchNode, BracketState, StadiumUnit } from '@beyblade-x/domain';
 import type { MatchProjection } from '@beyblade-x-arena/sync-protocol';
 import { extractForfeitMeta } from '../../lib/api.ts';
-import { useI18n } from '../../lib/i18n.tsx';
+import { useI18n, type AppLocale } from '../../lib/i18n.tsx';
+import { makeZhText, zhLocaleText } from '../../lib/zhText.ts';
 import type { BracketSlotRef, EnrichedMatchState } from '../../lib/types.ts';
 
 interface BracketSvgDagProps {
@@ -46,56 +47,61 @@ function truncateName(name: string, max = 13): string {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
-function formatCompactStadiumBadge(stadium: StadiumUnit): string {
+function formatCompactStadiumBadge(stadium: StadiumUnit, locale: AppLocale): string {
   const numMatch = stadium.stadiumId.match(/s(\d+)$/i) ?? stadium.name.match(/(\d+)/);
   if (numMatch?.[1]) {
-    return `對戰中 · 賽道${numMatch[1]}`;
+    return zhLocaleText(locale, `對戰中 · 賽道${numMatch[1]}`, `LIVE · T${numMatch[1]}`);
   }
-  return `對戰中 · ${stadium.name.slice(0, 5)}`;
+  return zhLocaleText(locale, `對戰中 · ${stadium.name.slice(0, 5)}`, `LIVE · ${stadium.name.slice(0, 5)}`);
 }
 
-function localizeBracketRoundLabel(node: BracketMatchNode): string {
+function localizeBracketRoundLabel(node: BracketMatchNode, locale: AppLocale): string {
+  const zh = makeZhText(locale);
   const id = node.matchId;
-  if (id === 'THIRD_PLACE') return '季軍賽 (3RD/4TH)';
-  if (id === 'GF_RESET') return '總決賽重置戰';
+  if (id === 'THIRD_PLACE') return zh('季軍賽 (3RD/4TH)', '3rd Place Match');
+  if (id === 'GF_RESET') return zh('總決賽重置戰', 'Grand Final Reset');
   if (id === 'GF' || id === 'GF1') {
-    return node.roundLabel.includes('Set 1') ? '總決賽（首局）' : '總決賽';
+    return node.roundLabel.includes('Set 1')
+      ? zh('總決賽（首局）', 'Grand Final (Set 1)')
+      : zh('總決賽', 'Grand Final');
   }
-  if (id === 'UF') return '上位決賽';
-  if (id === 'LF') return '下位決賽';
-  if (id === 'LSF') return '下位準決賽';
+  if (id === 'UF') return zh('上位決賽', 'Upper Final');
+  if (id === 'LF') return zh('下位決賽', 'Lower Final');
+  if (id === 'LSF') return zh('下位準決賽', 'Lower Semifinal');
   const uqf = id.match(/^UQF(\d+)$/);
-  if (uqf) return `上位八強 ${uqf[1]}`;
+  if (uqf) return zh(`上位八強 ${uqf[1]}`, `Upper QF ${uqf[1]}`);
   const us = id.match(/^US(\d+)$/);
-  if (us) return `上位準決賽 ${us[1]}`;
+  if (us) return zh(`上位準決賽 ${us[1]}`, `Upper SF ${us[1]}`);
   const lr = id.match(/^LR(\d+)-(\d+)$/);
-  if (lr) return `下位第 ${lr[1]} 輪-${lr[2]}`;
-  if (id === 'LR1') return '下位首輪';
+  if (lr) return zh(`下位第 ${lr[1]} 輪-${lr[2]}`, `Lower R${lr[1]}-${lr[2]}`);
+  if (id === 'LR1') return zh('下位首輪', 'Lower R1');
   const qf = id.match(/^QF(\d+)$/);
-  if (qf) return `上位資格賽 ${qf[1]}`;
+  if (qf) return zh(`上位資格賽 ${qf[1]}`, `Qualifying Final ${qf[1]}`);
   const ef = id.match(/^EF(\d+)$/);
-  if (ef) return `下位淘汰賽 ${ef[1]}`;
+  if (ef) return zh(`下位淘汰賽 ${ef[1]}`, `Elim Final ${ef[1]}`);
   const sf = id.match(/^SF(\d+)$/);
-  if (sf) return `準決賽 ${sf[1]}`;
+  if (sf) return zh(`準決賽 ${sf[1]}`, `Semifinal ${sf[1]}`);
   const pf = id.match(/^PF(\d+)$/);
-  if (pf) return `預決賽 ${pf[1]}`;
+  if (pf) return zh(`預決賽 ${pf[1]}`, `Prelim Final ${pf[1]}`);
   const se = id.match(/^SE-R(\d+)-(\d+)$/);
-  if (se) return `第 ${se[1]} 輪 · 場次 ${se[2]}`;
+  if (se) return zh(`第 ${se[1]} 輪 · 場次 ${se[2]}`, `R${se[1]} · M${se[2]}`);
   const ur = id.match(/^U-R(\d+)-(\d+)$/);
-  if (ur) return `上位第 ${ur[1]} 輪-${ur[2]}`;
+  if (ur) return zh(`上位第 ${ur[1]} 輪-${ur[2]}`, `Upper R${ur[1]}-${ur[2]}`);
   const lrFull = id.match(/^L-R(\d+)-(\d+)$/);
-  if (lrFull) return `下位第 ${lrFull[1]} 輪-${lrFull[2]}`;
-  return node.roundLabel;
+  if (lrFull) return zh(`下位第 ${lrFull[1]} 輪-${lrFull[2]}`, `Lower R${lrFull[1]}-${lrFull[2]}`);
+  return zh(node.roundLabel);
 }
 
 function formatSeedPlaceholder(
   source: BracketMatchNode['p1Source'],
+  locale: AppLocale,
   isBye?: boolean,
 ): string {
-  if (isBye) return '輪空';
-  if (source.type === 'SEED') return `種子 #${source.seed}`;
-  if (source.type === 'LOSER_OF') return `敗者 ${source.matchId}`;
-  return `勝者 ${source.matchId}`;
+  const zh = makeZhText(locale);
+  if (isBye) return zh('輪空', 'BYE');
+  if (source.type === 'SEED') return zh(`種子 #${source.seed}`, `Seed #${source.seed}`);
+  if (source.type === 'LOSER_OF') return zh(`敗者 ${source.matchId}`, `Loser ${source.matchId}`);
+  return zh(`勝者 ${source.matchId}`, `Winner ${source.matchId}`);
 }
 
 export function BracketSvgDag({
@@ -113,7 +119,8 @@ export function BracketSvgDag({
   onSwapSlots,
   onOpenMatch,
 }: BracketSvgDagProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [transform, setTransform] = useState({ x: 16, y: 16, scale: 0.72 });
   const transformRef = useRef(transform);
@@ -559,15 +566,15 @@ export function BracketSvgDag({
 
   const upperLaneTitle =
     bracket.format === 'SINGLE_ELIM'
-      ? '單敗淘汰主賽區（落敗即止步）'
+      ? zh('單敗淘汰主賽區（落敗即止步）', 'Single Elimination Main Bracket')
       : bracket.format === 'AFL_FINAL_EIGHT'
-        ? '上位資格賽區（首輪復活甲保護）'
-        : '上位復活甲區（首敗不淘汰，墜落至下位區）';
+        ? zh('上位資格賽區（首輪復活甲保護）', 'Qualifying Finals (Round 1 Shield)')
+        : zh('上位復活甲區（首敗不淘汰，墜落至下位區）', 'Upper Bracket (First loss drops to Lower)');
 
   const lowerLaneTitle =
     bracket.format === 'AFL_FINAL_EIGHT'
-      ? '下位淘汰與準決賽區（單敗決戰）'
-      : '下位單敗淘汰區（再敗即止步）';
+      ? zh('下位淘汰與準決賽區（單敗決戰）', 'Elimination & Semifinal Lane')
+      : zh('下位單敗淘汰區（再敗即止步）', 'Lower Bracket (Single Elimination)');
 
   const getSlotDisplayName = useCallback(
     (slot: BracketSlotRef): string => {
@@ -577,9 +584,9 @@ export function BracketSvgDag({
       if (pid) return playerNames.get(pid) ?? pid;
       const src = slot.side === 'P1' ? node.p1Source : node.p2Source;
       const isBye = slot.side === 'P1' ? node.p1Bye : node.p2Bye;
-      return `${formatSeedPlaceholder(src, isBye)} (${slot.matchId})`;
+      return `${formatSeedPlaceholder(src, locale, isBye)} (${slot.matchId})`;
     },
-    [bracket.matches, playerNames],
+    [bracket.matches, playerNames, locale],
   );
 
   const clientToWorld = useCallback((clientX: number, clientY: number) => {
@@ -690,25 +697,25 @@ export function BracketSvgDag({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#0B0F17] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3 text-xs text-[#A6B4C8]">
           <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-4 bg-[#00D4FF]" /> 勝者晉級
+            <span className="h-0.5 w-4 bg-[#00D4FF]" /> {zh('勝者晉級', 'Winner Path')}
           </span>
           {layout.hasLower && (
             <span className="flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dashed border-[#FFB020]" /> 復活甲墜落路徑
+              <span className="h-0.5 w-4 border-t border-dashed border-[#FFB020]" /> {zh('復活甲墜落路徑', 'Shield Drop Path')}
             </span>
           )}
           {layout.thirdPlacePos && (
             <span className="flex items-center gap-1.5">
-              <span className="h-0.5 w-4 border-t border-dashed border-[#D97706]" /> 季軍賽席位
+              <span className="h-0.5 w-4 border-t border-dashed border-[#D97706]" /> {zh('季軍賽席位', '3rd Place Slot')}
             </span>
           )}
           {bracket.format !== 'SINGLE_ELIM' && (
             <span className="hidden md:inline text-[11px] text-[#8B97A8]">
-              🛡️ 復活甲生效 · 💔 甲已消耗 · ☠️ 單敗區
+              {zh('🛡️ 復活甲生效 · 💔 甲已消耗 · ☠️ 單敗區', '🛡️ Shield Active · 💔 Broken · ☠️ Elim')}
             </span>
           )}
           <span className="hidden xl:inline text-[#6E7E94]">
-            拖曳平移 · 雙指捏合 / 滾輪縮放 · 點擊場次開啟裁判記分
+            {zh('拖曳平移 · 雙指捏合 / 滾輪縮放 · 點擊場次開啟裁判記分', 'Drag to pan · Pinch / Wheel to zoom · Click match to score')}
           </span>
         </div>
 
@@ -726,8 +733,8 @@ export function BracketSvgDag({
               })
             }
             className="rounded-full p-1.5 text-[#A6B4C8] hover:bg-white/10 hover:text-white"
-            title="放大"
-            aria-label="放大淘汰樹"
+            title={zh('放大', 'Zoom In')}
+            aria-label={zh('放大淘汰樹', 'Zoom In Bracket')}
           >
             <Plus size={14} weight="bold" />
           </button>
@@ -744,8 +751,8 @@ export function BracketSvgDag({
               })
             }
             className="rounded-full p-1.5 text-[#A6B4C8] hover:bg-white/10 hover:text-white"
-            title="縮小"
-            aria-label="縮小淘汰樹"
+            title={zh('縮小', 'Zoom Out')}
+            aria-label={zh('縮小淘汰樹', 'Zoom Out Bracket')}
           >
             <Minus size={14} weight="bold" />
           </button>
@@ -753,10 +760,10 @@ export function BracketSvgDag({
             type="button"
             onClick={computeFitTransform}
             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-mono-num text-[#00D4FF] hover:bg-[#00D4FF]/15"
-            title="自動縮放以完整顯示淘汰樹"
+            title={zh('自動縮放以完整顯示淘汰樹', 'Fit full bracket to viewport')}
           >
             <ArrowsOutSimple size={13} weight="bold" />
-            <span>自適應 ({Math.round(transform.scale * 100)}%)</span>
+            <span>{zh('自適應', 'Fit')} ({Math.round(transform.scale * 100)}%)</span>
           </button>
         </div>
       </div>
@@ -875,7 +882,7 @@ export function BracketSvgDag({
           releasePointer(e.pointerId, e.currentTarget);
         }}
       >
-        <svg className="h-full w-full" role="img" aria-label="淘汰賽全局拓撲樹">
+        <svg className="h-full w-full" role="img" aria-label={zh('淘汰賽全局拓撲樹', 'Tournament Bracket Topology Tree')}>
           <defs>
             <marker
               id="arrow-cyan"
@@ -966,7 +973,7 @@ export function BracketSvgDag({
                   fontWeight="700"
                   fontFamily="Noto Sans TC, sans-serif"
                 >
-                  🥉 季軍賽 · 第 3 / 4 名決賽
+                  🥉 {zh('季軍賽 · 第 3 / 4 名決賽', '3rd Place Match · 3rd / 4th')}
                 </text>
               </>
             )}
@@ -1032,11 +1039,11 @@ export function BracketSvgDag({
 
               const p1Label = node.p1Id
                 ? truncateName(playerNames.get(node.p1Id) ?? node.p1Id)
-                : formatSeedPlaceholder(node.p1Source, node.p1Bye);
+                : formatSeedPlaceholder(node.p1Source, locale, node.p1Bye);
 
               const p2Label = node.p2Id
                 ? truncateName(playerNames.get(node.p2Id) ?? node.p2Id)
-                : formatSeedPlaceholder(node.p2Source, node.p2Bye);
+                : formatSeedPlaceholder(node.p2Source, locale, node.p2Bye);
 
               const p1Win = node.winnerId !== null && node.winnerId === node.p1Id;
               const p2Win = node.winnerId !== null && node.winnerId === node.p2Id;
@@ -1047,7 +1054,7 @@ export function BracketSvgDag({
                 extractForfeitMeta(node).isForfeit || extractForfeitMeta(serverState).isForfeit,
               );
 
-              const localizedRound = localizeBracketRoundLabel(node);
+              const localizedRound = localizeBracketRoundLabel(node, locale);
               const shortTag = isThirdPlace ? '3RD' : node.matchId;
               const headerTitle = `${shortTag} · ${truncateName(localizedRound, stadium || isForfeit ? 8 : 13)}`;
 
@@ -1192,7 +1199,7 @@ export function BracketSvgDag({
                       fontWeight="700"
                       fontFamily="Noto Sans TC, sans-serif"
                     >
-                      {formatCompactStadiumBadge(stadium)}
+                      {formatCompactStadiumBadge(stadium, locale)}
                     </text>
                   )}
 

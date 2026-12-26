@@ -6,6 +6,13 @@
  *    - Light Mode: Arena Daylight (#F6F8FC / #FFFFFF / #EDF2F9)
  * ============================================================================ */
 
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
 :root,
 [data-theme="dark"],
 .theme-dark-island {
@@ -341,7 +348,68 @@ body,
 }
 
 .safe-pb {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, var(--safe-bottom));
+}
+
+.safe-shell-pb {
+  padding-bottom: calc(5.25rem + var(--safe-bottom));
+}
+
+@media (min-width: 1024px) {
+  .safe-shell-pb {
+    padding-bottom: 0;
+  }
+}
+
+.safe-header-bar {
+  top: calc(var(--safe-top) + 10px);
+  padding-left: max(0.75rem, var(--safe-left));
+  padding-right: max(0.75rem, var(--safe-right));
+}
+
+@media (min-width: 640px) {
+  .safe-header-bar {
+    padding-left: max(1.25rem, var(--safe-left));
+    padding-right: max(1.25rem, var(--safe-right));
+  }
+}
+
+.safe-top-scrim {
+  height: calc(var(--safe-top) + 28px);
+  background: linear-gradient(
+    180deg,
+    rgba(14, 21, 37, 0.94) 0%,
+    rgba(14, 21, 37, 0.68) 65%,
+    transparent 100%
+  );
+}
+
+[data-theme="light"] .safe-top-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 248, 252, 0.96) 0%,
+    rgba(246, 248, 252, 0.72) 65%,
+    transparent 100%
+  );
+}
+
+.safe-main-offset {
+  padding-top: calc(var(--safe-top) + 78px);
+}
+
+.safe-hero-pt {
+  padding-top: calc(var(--safe-top) + 6rem);
+}
+
+.safe-modal-backdrop {
+  padding-top: max(1rem, calc(var(--safe-top) + 0.75rem));
+  padding-bottom: max(1rem, calc(var(--safe-bottom) + 0.75rem));
+  padding-left: max(1rem, var(--safe-left));
+  padding-right: max(1rem, var(--safe-right));
+}
+
+.safe-drawer-header {
+  padding-top: max(0.75rem, var(--safe-top));
 }
 
 .no-scrollbar::-webkit-scrollbar {

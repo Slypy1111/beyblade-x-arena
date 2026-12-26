@@ -82,7 +82,7 @@ export function IosPwaBanner({ onOpenMobileHub }: IosPwaBannerProps) {
       data-testid="ios-pwa-banner"
       role="region"
       aria-label={t('iosBanner.title')}
-      className="no-print fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md lg:bottom-5 lg:left-auto lg:right-5"
+      className="no-print fixed inset-x-3 bottom-[calc(4.6rem+var(--safe-bottom))] z-30 mx-auto max-w-md lg:bottom-5 lg:left-auto lg:right-5"
     >
       <div className="bezel-card-elevated flex items-start gap-3 rounded-2xl border-[#00D4FF]/35 px-3.5 py-3 shadow-[0_16px_42px_rgba(3,8,20,0.58)]">
         <img

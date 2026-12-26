@@ -101,7 +101,7 @@ export function ForfeitMatchModal({ target, onClose, onSubmit }: ForfeitMatchMod
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onClose}
     >
       <div className="bezel-outer max-h-[90dvh] w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -274,7 +274,7 @@ export function EditMatchScoreModal({ target, onClose, onSubmit }: EditMatchScor
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onClose}
     >
       <div className="bezel-outer max-h-[90dvh] w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -459,7 +459,7 @@ export function CascadeResetConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onCancel}
     >
       <div className="bezel-outer w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -566,7 +566,7 @@ export function RollbackConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onCancel}
     >
       <div className="bezel-outer w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>

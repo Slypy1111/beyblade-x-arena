@@ -14,6 +14,8 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useAuth } from '../lib/auth.tsx';
+import { useI18n } from '../lib/i18n.tsx';
+import { makeZhText } from '../lib/zhText.ts';
 import {
   downloadDataUrlPng,
   generateTournamentResultPoster,
@@ -49,8 +51,30 @@ export function ResultPosterSheet({
   onClose,
 }: ResultPosterSheetProps) {
   const { user } = useAuth();
-  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale);
+  const { locale: i18nLocale } = useI18n();
+  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale ?? i18nLocale);
   const copy = LOCALE_SHARE_CONFIG[activeLocale];
+  const zh = makeZhText(activeLocale);
+  const tab45Label =
+    activeLocale === 'zh-CN'
+      ? '4:5 群聊海报'
+      : activeLocale === 'en'
+        ? '4:5 Feed Poster'
+        : activeLocale === 'ja'
+          ? '4:5 投稿ポスター'
+          : activeLocale === 'th'
+            ? '4:5 โปสเตอร์กลุ่ม'
+            : '4:5 群聊海報';
+  const tab916Label =
+    activeLocale === 'zh-CN'
+      ? '9:16 竖屏动态'
+      : activeLocale === 'en'
+        ? '9:16 Story'
+        : activeLocale === 'ja'
+          ? '9:16 ストーリーズ'
+          : activeLocale === 'th'
+            ? '9:16 สตอรี่'
+            : '9:16 限時動態';
 
   const [previewMode, setPreviewMode] = useState<'4:5' | '9:16' | 'qr'>('4:5');
   const [posterDataUrl, setPosterDataUrl] = useState<string>('');
@@ -316,10 +340,10 @@ export function ResultPosterSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="賽事戰報與最終排名海報"
+      aria-label={zh('賽事戰報與最終排名海報', 'Tournament Result & Rankings Poster')}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -342,7 +366,7 @@ export function ResultPosterSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="關閉戰報海報視窗"
+              aria-label={zh('關閉戰報海報視窗', 'Close result poster modal')}
               className="rounded-full border border-white/10 bg-[#0B0F17] p-2 text-[#A6B4C8] transition hover:text-white"
             >
               <X size={16} />
@@ -363,7 +387,7 @@ export function ResultPosterSheet({
                   }`}
                 >
                   <Image size={13} weight="bold" />
-                  <span>4:5 群聊海報</span>
+                  <span>{tab45Label}</span>
                 </button>
                 <button
                   type="button"
@@ -375,7 +399,7 @@ export function ResultPosterSheet({
                   }`}
                 >
                   <DeviceMobile size={13} weight="bold" />
-                  <span>9:16 限時動態</span>
+                  <span>{tab916Label}</span>
                 </button>
                 <button
                   type="button"
@@ -403,7 +427,7 @@ export function ResultPosterSheet({
               ) : previewMode !== 'qr' && posterDataUrl ? (
                 <img
                   src={posterDataUrl}
-                  alt={`${posterInput.tournamentName} 戰報海報`}
+                  alt={`${posterInput.tournamentName} ${zh('戰報海報', 'Result Poster')}`}
                   className={`rounded-2xl border border-white/12 shadow-[0_20px_50px_rgba(0,0,0,0.65)] ${
                     previewMode === '9:16' ? 'w-full max-w-[240px]' : 'w-full max-w-[310px]'
                   }`}
@@ -413,7 +437,7 @@ export function ResultPosterSheet({
                   {qrDataUrl && (
                     <img
                       src={qrDataUrl}
-                      alt={`賽事戰報二維碼 ${posterInput.tournamentName}`}
+                      alt={`${zh('賽事戰報二維碼', 'Result QR')} ${posterInput.tournamentName}`}
                       className="h-52 w-52"
                     />
                   )}
@@ -444,7 +468,7 @@ export function ResultPosterSheet({
                   <div className="mb-2 flex items-center justify-between text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F7FA]">
                       <Medal size={15} weight="fill" className="text-[#FFB020]" />
-                      <span>前四名榮譽榜 (TOP 4)</span>
+                      <span>{zh('前四名榮譽榜 (TOP 4)', 'Top 4 Podium')}</span>
                     </span>
                     <span className="font-mono-num text-[11px] text-[#8B97A8]">
                       {posterInput.playerCount} · {posterInput.totalMatches} matches
@@ -483,7 +507,7 @@ export function ResultPosterSheet({
                       {top8.map((row, idx) => {
                         const isTopCut = row.stageTag
                           ? row.stageTag === 'TOPCUT'
-                          : row.stageLabel === '淘汰賽';
+                          : row.stageLabel === '淘汰賽' || row.stageLabel === '淘汰赛';
                         return (
                           <div
                             key={`${row.rankLabel}-${row.playerName}-${idx}`}

@@ -14,6 +14,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useAuth } from '../lib/auth.tsx';
+import { useI18n } from '../lib/i18n.tsx';
 import {
   downloadDataUrlPng,
   generateGroupInvitePoster,
@@ -44,6 +45,59 @@ export interface QrPosterSheetProps {
   onOpenJoinPage?: (joinCode: string) => void;
 }
 
+const QR_SHEET_UI: Record<
+  ShareLocale,
+  {
+    dialogAria: string;
+    closeAria: string;
+    tab45: string;
+    tab916: string;
+    previewJoinBtn: (code: string) => string;
+    openControlBtn: string;
+  }
+> = {
+  'zh-HK': {
+    dialogAria: '賽事群組邀請海報與二維碼',
+    closeAria: '關閉海報視窗',
+    tab45: '4:5 群聊海報',
+    tab916: '9:16 限時動態',
+    previewJoinBtn: (code) => `預覽選手報名頁 (/join/${code})`,
+    openControlBtn: '前往組織者檢錄與賽事控制台',
+  },
+  'zh-CN': {
+    dialogAria: '赛事群聊邀请海报与二维码',
+    closeAria: '关闭海报窗口',
+    tab45: '4:5 群聊海报',
+    tab916: '9:16 竖屏动态',
+    previewJoinBtn: (code) => `预览选手报名页 (/join/${code})`,
+    openControlBtn: '前往组织者检录与赛事控制台',
+  },
+  en: {
+    dialogAria: 'Tournament Invite Poster & QR',
+    closeAria: 'Close poster modal',
+    tab45: '4:5 Feed Poster',
+    tab916: '9:16 Story',
+    previewJoinBtn: (code) => `Preview Player Join Page (/join/${code})`,
+    openControlBtn: 'Open Organizer Check-In & Control Panel',
+  },
+  ja: {
+    dialogAria: '大会招待ポスター＆QRコード',
+    closeAria: 'ポスターを閉じる',
+    tab45: '4:5 投稿ポスター',
+    tab916: '9:16 ストーリーズ',
+    previewJoinBtn: (code) => `エントリー画面を確認 (/join/${code})`,
+    openControlBtn: '主催者チェックイン・大会管理画面へ',
+  },
+  th: {
+    dialogAria: 'โปสเตอร์เชิญแข่งและคิวอาร์โค้ด',
+    closeAria: 'ปิดหน้าต่างโปสเตอร์',
+    tab45: '4:5 โปสเตอร์กลุ่ม',
+    tab916: '9:16 สตอรี่',
+    previewJoinBtn: (code) => `ดูหน้าลงทะเบียนผู้เล่น (/join/${code})`,
+    openControlBtn: 'ไปที่หน้าเช็กอินและควบคุมการแข่งขัน',
+  },
+};
+
 export function QrPosterSheet({
   open,
   posterInput,
@@ -54,8 +108,10 @@ export function QrPosterSheet({
   onOpenJoinPage,
 }: QrPosterSheetProps) {
   const { user } = useAuth();
-  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale);
+  const { locale: i18nLocale } = useI18n();
+  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale ?? i18nLocale);
   const copy = LOCALE_SHARE_CONFIG[activeLocale];
+  const ui = QR_SHEET_UI[activeLocale];
 
   const [previewMode, setPreviewMode] = useState<'4:5' | '9:16' | 'qr'>('4:5');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -229,10 +285,10 @@ export function QrPosterSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label="賽事群組邀請海報與二維碼"
+      aria-label={ui.dialogAria}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -255,7 +311,7 @@ export function QrPosterSheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="關閉海報視窗"
+              aria-label={ui.closeAria}
               className="rounded-full border border-white/10 bg-[#0B0F17] p-2 text-[#A6B4C8] hover:text-white"
             >
               <X size={16} />
@@ -276,7 +332,7 @@ export function QrPosterSheet({
                   }`}
                 >
                   <Image size={13} weight="bold" />
-                  <span>4:5 群聊海報</span>
+                  <span>{ui.tab45}</span>
                 </button>
                 <button
                   type="button"
@@ -288,7 +344,7 @@ export function QrPosterSheet({
                   }`}
                 >
                   <DeviceMobile size={13} weight="bold" />
-                  <span>9:16 限時動態</span>
+                  <span>{ui.tab916}</span>
                 </button>
                 <button
                   type="button"
@@ -316,7 +372,7 @@ export function QrPosterSheet({
               ) : previewMode !== 'qr' && posterDataUrl ? (
                 <img
                   src={posterDataUrl}
-                  alt={`${posterInput.tournamentName} 報名海報`}
+                  alt={`${posterInput.tournamentName} ${ui.tab45}`}
                   className={`rounded-2xl border border-white/12 shadow-[0_20px_50px_rgba(0,0,0,0.65)] ${
                     previewMode === '9:16' ? 'w-full max-w-[240px]' : 'w-full max-w-[310px]'
                   }`}
@@ -326,7 +382,7 @@ export function QrPosterSheet({
                   {qrDataUrl && (
                     <img
                       src={qrDataUrl}
-                      alt={`報名二維碼 ${posterInput.joinCode}`}
+                      alt={`${copy.qrOnlyLabel} ${posterInput.joinCode}`}
                       className="h-56 w-56"
                     />
                   )}
@@ -490,7 +546,7 @@ export function QrPosterSheet({
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-[#0B0F17] px-4 py-2.5 text-xs font-bold text-[#F4F7FA] transition hover:border-white/30"
                   >
                     <ArrowSquareOut size={16} />
-                    <span>預覽選手報名頁 (/join/{posterInput.joinCode})</span>
+                    <span>{ui.previewJoinBtn(posterInput.joinCode)}</span>
                   </button>
                 )}
 
@@ -504,7 +560,7 @@ export function QrPosterSheet({
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#10B981] px-5 py-3 text-sm font-bold text-[#05070B] transition hover:bg-[#34D399] active:scale-[0.98]"
                   >
                     <UsersThree size={18} weight="bold" />
-                    <span>前往組織者檢錄與賽事控制台</span>
+                    <span>{ui.openControlBtn}</span>
                   </button>
                 )}
               </div>

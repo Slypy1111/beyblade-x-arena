@@ -13,6 +13,7 @@ import type {
   PartCategory,
   PartDefinition,
 } from '@beyblade-x/domain';
+import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import {
   BEY_TYPE_LABELS,
   LINE_LABELS,
@@ -23,6 +24,9 @@ import {
   SPIN_LABELS,
   TOPOLOGY_LABELS,
   formatComboDisplay,
+  formatPartName,
+  getSlotLabelLocalized,
+  getTopologyLabelLocalized,
   translateValidationIssue,
   validateCombo,
   validateDeck3on3,
@@ -134,24 +138,27 @@ function inferLineModeFromPartIds(partIds: readonly string[]): LineMode {
 function getSlotSpecsForMode(
   mode: LineMode,
   partIds: readonly string[],
+  locale: AppLocale = 'zh-HK',
 ): SlotFieldSpec[] {
   const parts = partIds
     .map((id) => PART_BY_ID.get(id))
     .filter((p): p is PartDefinition => Boolean(p));
   const hasIntegratedBit = parts.some((p) => p.category === 'RATCHET_INTEGRATED_BIT');
   const hasCxMetal = parts.some((p) => p.category === 'CX_METAL_BLADE');
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
 
   if (mode === 'UX_EXPAND') {
     return [
       {
         key: 'UX_EXPAND_BLADE',
-        label: 'UX Expand 一體旋刃 (內置固鎖)',
+        label: isEN ? 'UX Expand Integrated Blade' : isCN ? 'UX Expand 一体旋刃 (内置固锁)' : 'UX Expand 一體旋刃 (內置固鎖)',
         slot: 'BLADE_BODY',
         categories: ['UX_EXPAND_BLADE'],
       },
       {
         key: 'BIT',
-        label: '標準軸心 Bit',
+        label: isEN ? 'Standard Bit' : isCN ? '标准轴心 Bit' : '標準軸心 Bit',
         slot: 'BIT',
         categories: ['BIT'],
       },
@@ -162,13 +169,15 @@ function getSlotSpecsForMode(
     const specs: SlotFieldSpec[] = [
       {
         key: 'LOCK_CHIP',
-        label: 'CX 鎖定晶片 (Lock Chip)',
+        label: isEN ? 'CX Lock Chip' : isCN ? 'CX 锁定晶片 (Lock Chip)' : 'CX 鎖定晶片 (Lock Chip)',
         slot: 'LOCK_CHIP',
         categories: ['CX_LOCK_CHIP'],
       },
       {
         key: 'CX_CORE_BLADE',
-        label: hasCxMetal ? 'CX Expand 金屬刃 (Metal Blade)' : 'CX 主旋刃 / 金屬刃',
+        label: hasCxMetal
+          ? isEN ? 'CX Expand Metal Blade' : isCN ? 'CX Expand 金属刃 (Metal Blade)' : 'CX Expand 金屬刃 (Metal Blade)'
+          : isEN ? 'CX Main / Metal Blade' : isCN ? 'CX 主旋刃 / 金属刃' : 'CX 主旋刃 / 金屬刃',
         slot: hasCxMetal ? 'METAL_BLADE' : 'MAIN_BLADE',
         categories: ['CX_MAIN_BLADE', 'CX_METAL_BLADE'],
       },
@@ -177,14 +186,14 @@ function getSlotSpecsForMode(
     if (hasCxMetal) {
       specs.push({
         key: 'OVER_BLADE',
-        label: 'CX 超越刃 (Over Blade · 6格必填)',
+        label: isEN ? 'CX Over Blade (Required · 6-Slot)' : isCN ? 'CX 超越刃 (Over Blade · 6格必填)' : 'CX 超越刃 (Over Blade · 6格必填)',
         slot: 'OVER_BLADE',
         categories: ['CX_OVER_BLADE'],
       });
     } else {
       specs.push({
         key: 'OVER_BLADE_OPT',
-        label: 'CX 超越刃 (Over Blade · 僅金屬刃可選)',
+        label: isEN ? 'CX Over Blade (Metal Blade only)' : isCN ? 'CX 超越刃 (Over Blade · 仅金属刃可选)' : 'CX 超越刃 (Over Blade · 僅金屬刃可選)',
         slot: 'OVER_BLADE',
         categories: ['CX_OVER_BLADE'],
         optional: true,
@@ -193,7 +202,7 @@ function getSlotSpecsForMode(
 
     specs.push({
       key: 'ASSIST_BLADE',
-      label: 'CX 輔助刃 (Assist Blade)',
+      label: isEN ? 'CX Assist Blade' : isCN ? 'CX 辅助刃 (Assist Blade)' : 'CX 輔助刃 (Assist Blade)',
       slot: 'ASSIST_BLADE',
       categories: ['CX_ASSIST_BLADE'],
     });
@@ -201,7 +210,7 @@ function getSlotSpecsForMode(
     if (!hasIntegratedBit) {
       specs.push({
         key: 'RATCHET',
-        label: '固鎖輪盤 (Ratchet)',
+        label: isEN ? 'Ratchet' : isCN ? '固锁轮盘 (Ratchet)' : '固鎖輪盤 (Ratchet)',
         slot: 'RATCHET',
         categories: ['RATCHET'],
       });
@@ -209,7 +218,9 @@ function getSlotSpecsForMode(
 
     specs.push({
       key: 'BIT',
-      label: hasIntegratedBit ? '輪盤整合軸 (Ratchet-Integrated Bit)' : '軸心 (Bit / 整合軸)',
+      label: hasIntegratedBit
+        ? isEN ? 'Ratchet-Integrated Bit' : isCN ? '轮盘整合轴 (Ratchet-Integrated Bit)' : '輪盤整合軸 (Ratchet-Integrated Bit)'
+        : isEN ? 'Bit / Integrated Bit' : isCN ? '轴心 (Bit / 整合轴)' : '軸心 (Bit / 整合軸)',
       slot: 'BIT',
       categories: ['BIT', 'RATCHET_INTEGRATED_BIT'],
     });
@@ -221,7 +232,11 @@ function getSlotSpecsForMode(
   const specs: SlotFieldSpec[] = [
     {
       key: 'BLADE',
-      label: mode === 'BX' ? 'BX 旋刃主體 (Blade)' : 'UX 旋刃主體 (Blade)',
+      label: isEN
+        ? `${mode} Blade`
+        : isCN
+          ? `${mode} 旋刃主体 (Blade)`
+          : `${mode} 旋刃主體 (Blade)`,
       slot: 'BLADE_BODY',
       categories: ['BLADE'],
       lineFilter: mode,
@@ -231,7 +246,7 @@ function getSlotSpecsForMode(
   if (!hasIntegratedBit) {
     specs.push({
       key: 'RATCHET',
-      label: '固鎖輪盤 (Ratchet)',
+      label: isEN ? 'Ratchet' : isCN ? '固锁轮盘 (Ratchet)' : '固鎖輪盤 (Ratchet)',
       slot: 'RATCHET',
       categories: ['RATCHET'],
     });
@@ -239,7 +254,9 @@ function getSlotSpecsForMode(
 
   specs.push({
     key: 'BIT',
-    label: hasIntegratedBit ? '輪盤整合軸 (2格免裝輪盤)' : '軸心 (Bit / 輪盤整合軸 Tr·Op)',
+    label: hasIntegratedBit
+      ? isEN ? 'Ratchet-Integrated Bit (2-Slot)' : isCN ? '轮盘整合轴 (2格免装轮盘)' : '輪盤整合軸 (2格免裝輪盤)'
+      : isEN ? 'Bit / Integrated Bit (Tr·Op)' : isCN ? '轴心 (Bit / 轮盘整合轴 Tr·Op)' : '軸心 (Bit / 輪盤整合軸 Tr·Op)',
     slot: 'BIT',
     categories: ['BIT', 'RATCHET_INTEGRATED_BIT'],
   });
@@ -334,6 +351,7 @@ function filterPartsForLineSwitch(partIds: readonly string[], targetMode: LineMo
 
 interface PartSearchFieldProps {
   spec: SlotFieldSpec;
+  locale: AppLocale;
   selectedPart: PartDefinition | null;
   usedMoldsInOtherSlots: ReadonlyMap<string, number>;
   onSelect: (part: PartDefinition | null) => void;
@@ -341,10 +359,13 @@ interface PartSearchFieldProps {
 
 function PartSearchField({
   spec,
+  locale,
   selectedPart,
   usedMoldsInOtherSlots,
   onSelect,
 }: PartSearchFieldProps) {
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -408,7 +429,7 @@ function PartSearchField({
             className="inline-flex items-center gap-0.5 text-[10px] text-[#8B97A8] hover:text-[#FF3B5C]"
           >
             <Trash size={11} />
-            <span>清除</span>
+            <span>{isEN ? 'Clear' : '清除'}</span>
           </button>
         )}
       </div>
@@ -432,19 +453,19 @@ function PartSearchField({
             )}
             <div className="min-w-0">
               <div className="truncate text-xs font-bold text-[#F4F7FA]">
-                {selectedPart.aliases.zhTW ?? selectedPart.aliases.zhHK}
+                {formatPartName(selectedPart, locale)}
                 <span className="ml-1.5 font-normal text-[#8B97A8]">
                   {selectedPart.aliases.en}
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#6E7E94]">
-                {selectedPart.aliases.shortCodes[0] && (
+                {selectedPart.aliases.shortCodes?.[0] && (
                   <span className="text-[#00D4FF]">{selectedPart.aliases.shortCodes[0]}</span>
                 )}
-                {selectedPart.aliases.productCodes[0] && (
+                {selectedPart.aliases.productCodes?.[0] && (
                   <span>{selectedPart.aliases.productCodes[0]}</span>
                 )}
-                <span>{SPIN_LABELS[selectedPart.spinDirection]}</span>
+                <span>{isEN ? selectedPart.spinDirection : SPIN_LABELS[selectedPart.spinDirection]}</span>
               </div>
             </div>
           </div>
@@ -457,7 +478,7 @@ function PartSearchField({
                 {selectedLineInfo.short}
               </span>
             )}
-            <span className="text-[10px] text-[#00D4FF]">更換</span>
+            <span className="text-[10px] text-[#00D4FF]">{isEN ? 'Change' : isCN ? '更换' : '更換'}</span>
           </div>
         </button>
       ) : (
@@ -476,8 +497,16 @@ function PartSearchField({
             }}
             placeholder={
               selectedPart
-                ? `搜尋替換 ${selectedPart.aliases.zhTW ?? selectedPart.aliases.zhHK}...`
-                : `輸入中/英文或簡碼搜尋 ${SLOT_LABELS[spec.slot].zh}（如 9-60 / Wizard / 巫師）`
+                ? isEN
+                  ? `Search replacement for ${formatPartName(selectedPart, locale)}...`
+                  : isCN
+                    ? `搜索替换 ${formatPartName(selectedPart, locale)}...`
+                    : `搜尋替換 ${formatPartName(selectedPart, locale)}...`
+                : isEN
+                  ? `Search ${getSlotLabelLocalized(spec.slot, locale)} (e.g. 9-60 / Wizard)...`
+                  : isCN
+                    ? `输入中/英文或简码搜索 ${getSlotLabelLocalized(spec.slot, locale)}（如 9-60 / Wizard）`
+                    : `輸入中/英文或簡碼搜尋 ${SLOT_LABELS[spec.slot].zh}（如 9-60 / Wizard / 巫師）`
             }
             className="w-full rounded-xl border border-white/14 bg-[#05070B] py-2 pl-8 pr-8 text-xs text-[#F4F7FA] placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
           />
@@ -486,7 +515,7 @@ function PartSearchField({
               type="button"
               onClick={() => setOpen(false)}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E7E94] hover:text-white"
-              aria-label="收合清單"
+              aria-label={isEN ? 'Collapse list' : isCN ? '收起列表' : '收合清單'}
             >
               <X size={13} />
             </button>
@@ -498,7 +527,11 @@ function PartSearchField({
         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-2xl border border-[#00D4FF]/35 bg-[#0B101A] p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.78)]">
           {candidates.length === 0 ? (
             <div className="px-3 py-4 text-center text-xs text-[#6E7E94]">
-              找不到符合「{query}」的 {SLOT_LABELS[spec.slot].zh} 零件
+              {isEN
+                ? `No matching ${getSlotLabelLocalized(spec.slot, locale)} for "${query}"`
+                : isCN
+                  ? `找不到符合「${query}」的 ${getSlotLabelLocalized(spec.slot, locale)} 零件`
+                  : `找不到符合「${query}」的 ${SLOT_LABELS[spec.slot].zh} 零件`}
             </div>
           ) : (
             candidates.map((part) => {
@@ -528,20 +561,20 @@ function PartSearchField({
                     />
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold">
-                        {part.aliases.zhTW ?? part.aliases.zhHK}
+                        {formatPartName(part, locale)}
                         <span className="ml-1.5 font-normal text-[#8B97A8]">
                           {part.aliases.en}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#6E7E94]">
-                        {part.aliases.shortCodes[0] && (
+                        {part.aliases.shortCodes?.[0] && (
                           <span className="text-[#00D4FF]">{part.aliases.shortCodes[0]}</span>
                         )}
-                        {part.aliases.productCodes[0] && (
+                        {part.aliases.productCodes?.[0] && (
                           <span>{part.aliases.productCodes[0]}</span>
                         )}
                         <span>{typeInfo.short}</span>
-                        <span>· {part.spinDirection === 'LEFT' ? '左轉 L' : part.spinDirection === 'OMNI' ? '雙向' : '右轉 R'}</span>
+                        <span>· {part.spinDirection === 'LEFT' ? 'L' : part.spinDirection === 'OMNI' ? 'L/R' : 'R'}</span>
                       </div>
                     </div>
                   </div>
@@ -549,7 +582,7 @@ function PartSearchField({
                   <div className="flex shrink-0 items-center gap-1.5">
                     {usedInSlot !== undefined && (
                       <span className="rounded-full border border-[#FFB020]/45 bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                        已在 #{usedInSlot} 使用
+                        {isEN ? `Used in #${usedInSlot}` : `已在 #${usedInSlot} 使用`}
                       </span>
                     )}
                     <span
@@ -585,10 +618,15 @@ export function TextDeckEditorModal({
   initialLoadoutName = '',
   initialLoadoutNotes = '',
   initialIsPublic = true,
-  confirmLabel = '儲存 3on3 配置',
+  confirmLabel,
   onClose,
   onSave,
 }: TextDeckEditorModalProps) {
+  const { locale, t } = useI18n();
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
+  const resolvedConfirmLabel = confirmLabel ?? (isEN ? 'Save 3on3 Deck' : isCN ? '保存 3on3 配置' : '儲存 3on3 配置');
+  const savingRef = useRef(false);
   const [slotParts, setSlotParts] = useState<[string[], string[], string[]]>([
     ['ux20-glory-valkyrie', 'bit-e'],
     ['ux03-wizard-rod', 'ratchet-9-60', 'bit-b'],
@@ -625,7 +663,7 @@ export function TextDeckEditorModal({
       inferLineModeFromPartIds(base[1]),
       inferLineModeFromPartIds(base[2]),
     ]);
-    setLoadoutName(initialLoadoutName || '我的 3on3 競技配置');
+    setLoadoutName(initialLoadoutName || (isEN ? 'My 3on3 Deck' : isCN ? '我的 3on3 竞技配置' : '我的 3on3 競技配置'));
     setLoadoutNotes(initialLoadoutNotes || '');
     setIsPublic(initialIsPublic);
     setActiveSlotIdx(0);
@@ -715,14 +753,28 @@ export function TextDeckEditorModal({
   };
 
   const handleConfirm = async () => {
+    if (savingRef.current || saving) return;
     if (!deckValidation.valid) {
-      setSaveError('請先修正所有 3on3 配置規則提示再儲存。');
+      setSaveError(
+        isEN
+          ? 'Please resolve all 3on3 validation issues before saving.'
+          : isCN
+            ? '请先修正所有 3on3 配置规则提示再保存。'
+            : '請先修正所有 3on3 配置規則提示再儲存。',
+      );
       return;
     }
     if (showLoadoutMetadata && !loadoutName.trim()) {
-      setSaveError('請輸入此套 3on3 配置名稱。');
+      setSaveError(
+        isEN
+          ? 'Please enter a name for this 3on3 deck.'
+          : isCN
+            ? '请输入此套 3on3 配置名称。'
+            : '請輸入此套 3on3 配置名稱。',
+      );
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setSaveError(null);
     try {
@@ -734,28 +786,37 @@ export function TextDeckEditorModal({
       });
       onClose();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : '儲存 3on3 配置失敗');
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : isEN
+            ? 'Failed to save 3on3 deck'
+            : isCN
+              ? '保存 3on3 配置失败'
+              : '儲存 3on3 配置失敗',
+      );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const activeMode = lineModes[activeSlotIdx];
   const activePartIds = slotParts[activeSlotIdx];
-  const activeSpecs = getSlotSpecsForMode(activeMode, activePartIds);
+  const activeSpecs = getSlotSpecsForMode(activeMode, activePartIds, locale);
   const activeComboValidation = slotValidations[activeSlotIdx]!;
   const activeTopo = TOPOLOGY_LABELS[activeComboValidation.topology];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-md"
+      className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="bezel-outer flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden"
+        className="bezel-outer my-auto flex max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1.5rem)] w-full max-w-3xl flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="bezel-inner flex max-h-[92dvh] flex-col">
+        <div className="bezel-inner flex max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2.25rem)] flex-col">
           {/* Header */}
           <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
             <div className="min-w-0">
@@ -785,7 +846,7 @@ export function TextDeckEditorModal({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#05070B] px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#00D4FF]">
                 <Sparkle size={14} weight="fill" />
-                <span>一鍵範本快速帶入：</span>
+                <span>{isEN ? 'Quick Presets:' : isCN ? '一键模板快速带入：' : '一鍵範本快速帶入：'}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {PRESET_DECKS.map((preset) => (
@@ -796,7 +857,19 @@ export function TextDeckEditorModal({
                     title={preset.desc}
                     className="rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-3 py-1 text-[11px] font-bold text-[#00D4FF] transition hover:bg-[#00D4FF] hover:text-[#05070B]"
                   >
-                    套用{preset.id === 'hk-meta-2026' ? '常用 3on3 範本' : ` ${preset.label}`}
+                    {isEN
+                      ? preset.id === 'hk-meta-2026'
+                        ? '2026 Meta 3on3'
+                        : preset.id === 'cx-hybrid-2026'
+                          ? 'CX Hybrid 3on3'
+                          : 'CX Expand 6-Slot'
+                      : isCN
+                        ? preset.id === 'hk-meta-2026'
+                          ? '套用常用 3on3 模板'
+                          : preset.id === 'cx-hybrid-2026'
+                            ? '套用 CX 客制混编 3on3'
+                            : '套用 CX Expand 6格强攻'
+                        : `套用${preset.id === 'hk-meta-2026' ? '常用 3on3 範本' : ` ${preset.label}`}`}
                   </button>
                 ))}
               </div>
@@ -807,23 +880,26 @@ export function TextDeckEditorModal({
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-white/8 bg-[#05070B] p-3.5 sm:grid-cols-2">
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-[#F4F7FA]">
-                    3on3 配置名稱 *
+                    {isEN ? '3on3 Deck Name *' : isCN ? '3on3 配置名称 *' : '3on3 配置名稱 *'}
                   </label>
                   <input
                     value={loadoutName}
-                    onChange={(e) => setLoadoutName(e.target.value)}
-                    placeholder="例如：旺角週賽主力 3on3"
+                    onChange={(e) => {
+                      setSaveError(null);
+                      setLoadoutName(e.target.value);
+                    }}
+                    placeholder={isEN ? 'e.g. Weekend Main 3on3' : isCN ? '例如：周末主力 3on3' : '例如：旺角週賽主力 3on3'}
                     className="w-full rounded-xl border border-white/14 bg-[#0B0F17] px-3 py-2 text-xs text-white focus:border-[#00D4FF] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-[#F4F7FA]">
-                    戰術備註（選填）
+                    {isEN ? 'Tactical Notes (Optional)' : isCN ? '战术备注（选填）' : '戰術備註（選填）'}
                   </label>
                   <input
                     value={loadoutNotes}
                     onChange={(e) => setLoadoutNotes(e.target.value)}
-                    placeholder="例如：先發破盾、二號位持久穩分"
+                    placeholder={isEN ? 'e.g. Lead attack, #2 stamina anchor' : isCN ? '例如：先发破盾、二号位持久稳分' : '例如：先發破盾、二號位持久穩分'}
                     className="w-full rounded-xl border border-white/14 bg-[#0B0F17] px-3 py-2 text-xs text-white focus:border-[#00D4FF] focus:outline-none"
                   />
                 </div>
@@ -834,7 +910,13 @@ export function TextDeckEditorModal({
                     onChange={(e) => setIsPublic(e.target.checked)}
                     className="accent-[#00D4FF]"
                   />
-                  <span>於個人公開檔案頁顯示此套 3on3 配置</span>
+                  <span>
+                    {isEN
+                      ? 'Show this 3on3 deck on my public profile'
+                      : isCN
+                        ? '在个人公开档案页显示此套 3on3 配置'
+                        : '於個人公開檔案頁顯示此套 3on3 配置'}
+                  </span>
                 </label>
               </div>
             )}
@@ -866,17 +948,17 @@ export function TextDeckEditorModal({
                       {slotOk ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#10B981]/15 px-2 py-0.5 text-[10px] font-bold text-[#10B981]">
                           <CheckCircle size={11} weight="fill" />
-                          合法
+                          {isEN ? 'Valid' : '合法'}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#FF3B5C]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF8CA0]">
                           <WarningCircle size={11} weight="fill" />
-                          待修正
+                          {isEN ? 'Fix' : '待修正'}
                         </span>
                       )}
                     </div>
                     <div className="mt-1.5 truncate text-xs font-bold text-[#F4F7FA]">
-                      {formatComboDisplay(slotParts[idx])}
+                      {formatComboDisplay(slotParts[idx], locale)}
                     </div>
                     <div className="mt-1 flex items-center justify-between font-mono-num text-[10px] text-[#8B97A8]">
                       <span>{TOPOLOGY_LABELS[sv.topology].slotsLabel}</span>
@@ -897,7 +979,7 @@ export function TextDeckEditorModal({
                     BEY #{activeSlotIdx + 1}
                   </span>
                   <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${activeTopo.accent}`}>
-                    {activeTopo.zh}
+                    {getTopologyLabelLocalized(activeComboValidation.topology, locale)}
                   </span>
                 </div>
 
@@ -930,6 +1012,7 @@ export function TextDeckEditorModal({
                   <PartSearchField
                     key={`${activeSlotIdx}-${spec.key}`}
                     spec={spec}
+                    locale={locale}
                     selectedPart={getSelectedPartForField(activePartIds, spec)}
                     usedMoldsInOtherSlots={usedMoldsBySlot[activeSlotIdx]!}
                     onSelect={(part) => handleSelectPart(activeSlotIdx, spec, part)}
@@ -943,7 +1026,7 @@ export function TextDeckEditorModal({
                   {activeComboValidation.issues.map((issue, idx) => (
                     <div key={`${issue.code}-${idx}`} className="flex items-start gap-1.5">
                       <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0 text-[#FFB020]" />
-                      <span>{translateValidationIssue(issue)}</span>
+                      <span>{translateValidationIssue(issue, locale)}</span>
                     </div>
                   ))}
                 </div>
@@ -954,19 +1037,29 @@ export function TextDeckEditorModal({
             {deckValidation.valid ? (
               <div className="flex items-center gap-2 rounded-2xl border border-[#10B981]/45 bg-[#10B981]/12 px-4 py-2.5 text-xs font-bold text-[#10B981]">
                 <CheckCircle size={16} weight="fill" />
-                <span>3on3 牌表合法通過驗證：無重複模具、符合官方互斥與架構規則！</span>
+                <span>
+                  {isEN
+                    ? '3on3 deck verified: zero duplicate molds, compliant with official rules!'
+                    : isCN
+                      ? '3on3 牌表合法通过验证：无重复模具、符合官方互斥与架构规则！'
+                      : '3on3 牌表合法通過驗證：無重複模具、符合官方互斥與架構規則！'}
+                </span>
               </div>
             ) : (
               <div className="space-y-1.5 rounded-2xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/10 px-4 py-3 text-xs text-[#FF8CA0]">
                 <div className="font-bold text-[#FF3B5C]">
-                  偵測到 {deckValidation.issues.length} 項 3on3 規則衝突：
+                  {isEN
+                    ? `${deckValidation.issues.length} 3on3 rule issue(s) found:`
+                    : isCN
+                      ? `检测到 ${deckValidation.issues.length} 项 3on3 规则冲突：`
+                      : `偵測到 ${deckValidation.issues.length} 項 3on3 規則衝突：`}
                 </div>
                 {deckValidation.issues.slice(0, 5).map((issue, i) => (
                   <div key={`${issue.code}-${i}`} className="flex items-start gap-1.5">
                     <span className="font-mono-num font-bold">
                       {issue.deckSlotIndex ? `[#${issue.deckSlotIndex}]` : '[3on3]'}
                     </span>
-                    <span>{translateValidationIssue(issue)}</span>
+                    <span>{translateValidationIssue(issue, locale)}</span>
                   </div>
                 ))}
               </div>
@@ -982,7 +1075,11 @@ export function TextDeckEditorModal({
           {/* Footer */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3.5">
             <div className="text-[11px] text-[#8B97A8]">
-              純文字極速配置 · 支援 BX / UX / CX / UX Expand 動態槽位
+              {isEN
+                ? 'Fast text deck picker · Supports BX / UX / CX / UX Expand'
+                : isCN
+                  ? '纯文字极速配置 · 支持 BX / UX / CX / UX Expand 动态槽位'
+                  : '純文字極速配置 · 支援 BX / UX / CX / UX Expand 動態槽位'}
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -990,7 +1087,7 @@ export function TextDeckEditorModal({
                 onClick={onClose}
                 className="rounded-full border border-white/14 bg-[#05070B] px-4 py-2 text-xs font-semibold text-[#A6B4C8] hover:text-white"
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -999,7 +1096,7 @@ export function TextDeckEditorModal({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#00D4FF] px-5 py-2 text-xs font-extrabold text-[#05070B] transition hover:bg-[#3CE0FF] disabled:opacity-45"
               >
                 <CheckCircle size={15} weight="bold" />
-                <span>{saving ? '儲存中...' : confirmLabel}</span>
+                <span>{saving ? t('common.saving') : resolvedConfirmLabel}</span>
               </button>
             </div>
           </div>

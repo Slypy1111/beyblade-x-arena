@@ -146,13 +146,28 @@ const COI_REASON_ZH: Record<string, string> = {
     '利益衝突：該裁判與發起人或挑戰對手同屬一個「主俱樂部 (Primary Club)」，請改約無同隊關係的獨立見證裁判。',
 };
 
-function formatRateCard(rateCard: RefereeDirectoryEntry['rateCard']): string {
+function formatRateCard(
+  rateCard: RefereeDirectoryEntry['rateCard'],
+  locale: AppLocale = 'zh-HK',
+): string {
   if (rateCard.billingUnit === 'NEGOTIABLE' || rateCard.amountHkd === null) {
+    if (locale === 'zh-CN') return '面议（线下直接结算）';
+    if (locale === 'en') return 'Negotiable (Direct Offline)';
+    if (locale === 'ja') return '要相談（現地直接精算）';
+    if (locale === 'th') return 'ตกลงหน้างาน (ชำระโดยตรง)';
     return '面議（線下直接結算）';
   }
   if (rateCard.billingUnit === 'HOURLY') {
+    if (locale === 'zh-CN') return `HK$${rateCard.amountHkd} / 小时`;
+    if (locale === 'en') return `HK$${rateCard.amountHkd} / hr`;
+    if (locale === 'ja') return `HK$${rateCard.amountHkd} / 時間`;
+    if (locale === 'th') return `HK$${rateCard.amountHkd} / ชม.`;
     return `HK$${rateCard.amountHkd} / 小時`;
   }
+  if (locale === 'zh-CN') return `HK$${rateCard.amountHkd} / 场`;
+  if (locale === 'en') return `HK$${rateCard.amountHkd} / event`;
+  if (locale === 'ja') return `HK$${rateCard.amountHkd} / 大会`;
+  if (locale === 'th') return `HK$${rateCard.amountHkd} / รายการ`;
   return `HK$${rateCard.amountHkd} / 場`;
 }
 
@@ -493,7 +508,7 @@ export function RefereesView({ initialTab, onNavigate }: RefereesViewProps) {
 
   const handleApplyReferee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quizData) return;
+    if (!quizData || applyBusy) return;
 
     const orderedAnswers: number[] = [];
     for (let i = 0; i < quizData.questions.length; i++) {
@@ -1077,7 +1092,7 @@ export function RefereesView({ initialTab, onNavigate }: RefereesViewProps) {
                             <span>公開出場費價目表</span>
                           </span>
                           <span className="font-mono-num text-sm font-black text-[#F4F7FA]">
-                            {formatRateCard(ref.rateCard)}
+                            {formatRateCard(ref.rateCard, locale)}
                           </span>
                         </div>
                         {ref.rateCard.travelNote && (
@@ -1826,11 +1841,11 @@ export function RefereesView({ initialTab, onNavigate }: RefereesViewProps) {
       {/* ===================================================================== */}
       {bookingReferee && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setBookingReferee(null)}
         >
           <div
-            className="bezel-outer max-h-[92vh] w-full max-w-xl overflow-y-auto"
+            className="bezel-outer my-auto max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-2rem)] w-full max-w-xl overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <form onSubmit={handleCreateBooking} className="bezel-inner p-6 space-y-4">
@@ -1840,10 +1855,10 @@ export function RefereesView({ initialTab, onNavigate }: RefereesViewProps) {
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${CERT_LEVEL_META[bookingReferee.certLevel].badgeClass}`}
                     >
-                      {CERT_LEVEL_META[bookingReferee.certLevel].label}
+                      {certLabel(bookingReferee.certLevel)}
                     </span>
                     <span className="font-mono-num text-xs font-bold text-[#FFB020]">
-                      {formatRateCard(bookingReferee.rateCard)}
+                      {formatRateCard(bookingReferee.rateCard, locale)}
                     </span>
                   </div>
                   <h2 className="mt-2 font-display text-xl font-extrabold text-[#F4F7FA]">

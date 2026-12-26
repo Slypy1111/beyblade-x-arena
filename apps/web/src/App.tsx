@@ -82,6 +82,65 @@ const CENTER_NAV: Array<{
   { key: 'referees', path: '/referees', labelKey: 'nav.referees', icon: ShieldCheck },
 ];
 
+const SHELL_EXTRA_COPY: Record<
+  'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th',
+  {
+    scanQr: string;
+    camera: string;
+    privacy: string;
+    privacyShort: string;
+    support: string;
+    hostFooter: string;
+    metaFooter: string;
+  }
+> = {
+  'zh-HK': {
+    scanQr: '掃碼報名賽事',
+    camera: '相機',
+    privacy: '私隱政策',
+    privacyShort: '私隱政策',
+    support: '技術支援',
+    hostFooter: '60 秒防踩坑開賽',
+    metaFooter: '環境分析與排位',
+  },
+  'zh-CN': {
+    scanQr: '扫码报名赛事',
+    camera: '相机',
+    privacy: '隐私政策',
+    privacyShort: '隐私政策',
+    support: '技术支持',
+    hostFooter: '60 秒防踩坑开赛',
+    metaFooter: '环境分析与排位',
+  },
+  en: {
+    scanQr: 'Scan Tournament QR',
+    camera: 'Camera',
+    privacy: 'Privacy Policy',
+    privacyShort: 'Privacy',
+    support: 'Support',
+    hostFooter: 'Host Tournament',
+    metaFooter: 'Meta Analytics',
+  },
+  ja: {
+    scanQr: '大会QRをスキャン',
+    camera: 'カメラ',
+    privacy: 'プライバシーポリシー',
+    privacyShort: 'プライバシー',
+    support: 'サポート',
+    hostFooter: '大会を開催',
+    metaFooter: '環境分析・ティア表',
+  },
+  th: {
+    scanQr: 'สแกน QR สมัครแข่ง',
+    camera: 'กล้อง',
+    privacy: 'นโยบายความเป็นส่วนตัว',
+    privacyShort: 'ความเป็นส่วนตัว',
+    support: 'ช่วยเหลือ',
+    hostFooter: 'สร้างการแข่งขัน',
+    metaFooter: 'วิเคราะห์เมต้า',
+  },
+};
+
 const THEME_LABEL_KEYS: Record<ThemeMode, TranslationKey> = {
   dark: 'nav.themeDark',
   light: 'nav.themeLight',
@@ -157,6 +216,13 @@ function ArenaShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isNativeCapacitor()) return;
+    void StatusBar.setStyle({
+      style: resolvedTheme === 'light' ? StatusBarStyle.Light : StatusBarStyle.Dark,
+    }).catch(() => {});
+  }, [resolvedTheme]);
+
   const showPwaInstall = pwaState.canInstall && !pwaState.dismissed && !pwaState.isInstalled;
 
   const navigate = useCallback((path: string) => {
@@ -225,11 +291,18 @@ function ArenaShell() {
 
   const ThemeIcon = mode === 'light' ? Sun : mode === 'system' ? Monitor : Moon;
   const currentThemeLabel = t(THEME_LABEL_KEYS[mode]);
+  const shellCopy = SHELL_EXTRA_COPY[locale] ?? SHELL_EXTRA_COPY['zh-HK'];
 
   return (
-    <div className="space-canvas min-h-[100dvh] text-[#F4F7FA] pb-20 lg:pb-0">
-      {/* Strict Single-Row Floating Pill Header (56px height, 0px overflow at 1024px / 1280px / 1440px in ALL 5 locales) */}
-      <header className="pointer-events-none fixed inset-x-0 top-3 z-40 px-3 sm:px-5">
+    <div className="space-canvas safe-shell-pb min-h-[100dvh] text-[#F4F7FA]">
+      {/* Subtle Top Safe-Area Backdrop Scrim so scrolled content never clashes with iOS Status Bar / Dynamic Island */}
+      <div
+        className="safe-top-scrim no-print pointer-events-none fixed inset-x-0 top-0 z-30"
+        aria-hidden="true"
+      />
+
+      {/* Strict Single-Row Floating Pill Header (56px height, safe-area aware for iOS Dynamic Island & Notch) */}
+      <header className="safe-header-bar pointer-events-none fixed inset-x-0 z-40">
         <div
           data-testid="desktop-header-pill"
           className="nav-island-glass pointer-events-auto mx-auto flex h-[56px] max-w-[1280px] items-center justify-between gap-1.5 rounded-full px-2.5 sm:px-3.5 xl:gap-2"
@@ -413,7 +486,7 @@ function ArenaShell() {
       </header>
 
       {/* Main Content */}
-      <main className={isHome ? 'w-full' : 'pt-20 pb-10'}>
+      <main className={isHome ? 'w-full' : 'safe-main-offset pb-10'}>
         {route.name === 'home' && <HomeView onNavigate={navigate} />}
 
         {route.name === 'events' && <MyEventsView onNavigate={navigate} />}
@@ -515,17 +588,17 @@ function ArenaShell() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/tournaments/hk-mk-gp-35')}
+              onClick={() => navigate('/host')}
               className="hover:text-[#00D4FF] transition"
             >
-              {t('nav.footerMkOpen')}
+              {shellCopy.hostFooter}
             </button>
             <button
               type="button"
-              onClick={() => navigate('/tournaments/hk-mk-ranked-live')}
+              onClick={() => navigate('/meta')}
               className="hover:text-[#00D4FF] transition"
             >
-              {t('nav.footerMkLive')}
+              {shellCopy.metaFooter}
             </button>
             <button
               type="button"
@@ -563,7 +636,7 @@ function ArenaShell() {
               onClick={() => navigate('/privacy')}
               className="hover:text-[#00D4FF] transition"
             >
-              Privacy
+              {shellCopy.privacyShort}
             </button>
             <button
               type="button"
@@ -571,7 +644,7 @@ function ArenaShell() {
               onClick={() => navigate('/support')}
               className="hover:text-[#00D4FF] transition"
             >
-              Support
+              {shellCopy.support}
             </button>
             {showPwaInstall && (
               <span
@@ -625,7 +698,7 @@ function ArenaShell() {
         >
           <div
             data-testid="mobile-more-drawer"
-            className="safe-pb bezel-card-elevated w-full rounded-t-3xl border-x-0 border-b-0 p-5 space-y-4"
+            className="safe-pb bezel-card-elevated max-h-[calc(100dvh-var(--safe-top)-1rem)] w-full overflow-y-auto rounded-t-3xl border-x-0 border-b-0 p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -770,9 +843,9 @@ function ArenaShell() {
               >
                 <span className="inline-flex items-center gap-3">
                   <Camera size={18} weight="bold" />
-                  <span>{locale === 'zh-HK' || locale === 'zh-CN' ? '掃碼報名賽事' : 'Scan Tournament QR'}</span>
+                  <span>{shellCopy.scanQr}</span>
                 </span>
-                <span className="text-xs text-[#A6B4C8]">Camera</span>
+                <span className="text-xs text-[#A6B4C8]">{shellCopy.camera}</span>
               </button>
 
               <button
@@ -794,14 +867,14 @@ function ArenaShell() {
                   onClick={() => navigate('/privacy')}
                   className="rounded-xl border border-white/10 bg-[#05070B] px-3 py-2.5 text-xs font-bold text-[#A6B4C8]"
                 >
-                  Privacy Policy
+                  {shellCopy.privacy}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('/support')}
                   className="rounded-xl border border-white/10 bg-[#05070B] px-3 py-2.5 text-xs font-bold text-[#A6B4C8]"
                 >
-                  Support
+                  {shellCopy.support}
                 </button>
               </div>
 

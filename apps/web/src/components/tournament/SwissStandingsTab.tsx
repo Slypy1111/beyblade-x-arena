@@ -22,6 +22,7 @@ import {
 } from '@beyblade-x/domain';
 import { extractForfeitMeta } from '../../lib/api.ts';
 import { useI18n } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 import type {
   EnrichedSwissStandingRow,
   EnrichedTimedRankedStandingRow,
@@ -93,7 +94,8 @@ export function SwissStandingsTab({
   onLockTopCutDecks,
   onSelectPlayerHistory,
 }: SwissStandingsTabProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const [selectedRound, setSelectedRound] = useState<number>(
     rounds[rounds.length - 1]?.round ?? 1,
   );
@@ -184,7 +186,7 @@ export function SwissStandingsTab({
       return (
         <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/45 bg-[#FFB020]/14 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
           <WarningCircle size={12} weight="fill" />
-          <span>未達最低場次</span>
+          <span>{zh('未達最低場次', 'Min Matches Not Met')}</span>
         </span>
       );
     }
@@ -194,20 +196,20 @@ export function SwissStandingsTab({
     if (lowerCount === 0) {
       return (
         <span className="rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/12 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF]">
-          晉級 {cutTotal} 強
+          {zh(`晉級 ${cutTotal} 強`, `Top ${cutTotal}`)}
         </span>
       );
     }
     if (rank <= upperCount) {
       return (
         <span className="rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/12 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF]">
-          🛡️ 上位復活甲
+          {zh('🛡️ 上位復活甲', '🛡️ Upper Cut')}
         </span>
       );
     }
     return (
       <span className="rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
-        ☠️ 下位晉級
+        {zh('☠️ 下位晉級', '☠️ Lower Cut')}
       </span>
     );
   };
@@ -235,12 +237,18 @@ export function SwissStandingsTab({
     if (roundAdvanceGuard && !roundAdvanceGuard.allowed) {
       const pendingList =
         roundAdvanceGuard.pendingTables.length > 0
-          ? `第 ${roundAdvanceGuard.pendingTables.join('、')} 桌`
+          ? zh(`第 ${roundAdvanceGuard.pendingTables.join('、')} 桌`, `Tables ${roundAdvanceGuard.pendingTables.join(', ')}`)
           : roundAdvanceGuard.pendingMatchIds.join('、');
-      return `尚有 ${roundAdvanceGuard.pendingCount} 場本輪對局未完賽（${pendingList}），完成全部預賽後解鎖推進淘汰賽`;
+      return zh(
+        `尚有 ${roundAdvanceGuard.pendingCount} 場本輪對局未完賽（${pendingList}），完成全部預賽後解鎖推進淘汰賽`,
+        `${roundAdvanceGuard.pendingCount} match(es) still pending (${pendingList}) — finish prelims before advancing`,
+      );
     }
     const remainingRounds = Math.max(1, totalSwissRounds - currentSwissRound);
-    return `尚餘 ${remainingRounds} 輪瑞士積分賽未進行（目前第 ${currentSwissRound} / ${totalSwissRounds} 輪），請完成全部輪次後再推進至淘汰賽`;
+    return zh(
+      `尚餘 ${remainingRounds} 輪瑞士積分賽未進行（目前第 ${currentSwissRound} / ${totalSwissRounds} 輪），請完成全部輪次後再推進至淘汰賽`,
+      `${remainingRounds} Swiss round(s) remaining (${currentSwissRound}/${totalSwissRounds}) before Top Cut`,
+    );
   })();
 
   return (
@@ -251,12 +259,20 @@ export function SwissStandingsTab({
           <div className="flex items-start gap-2 text-[#FDE68A]">
             <Warning size={17} weight="fill" className="mt-0.5 shrink-0 text-[#FFB020]" />
             <span>
-              <strong className="text-[#FFB020]">輪次推進防誤觸鎖定：</strong>
-              當前輪尚有 <strong>{roundAdvanceGuard.pendingCount}</strong> 桌未提交比分（
-              {roundAdvanceGuard.pendingTables.length > 0
-                ? `第 ${roundAdvanceGuard.pendingTables.join('、')} 桌`
-                : roundAdvanceGuard.pendingMatchIds.join('、')}
-              ），請完成本輪所有比賽後再推進下一輪。
+              <strong className="text-[#FFB020]">{zh('輪次推進防誤觸鎖定：', 'Round Advance Guard: ')}</strong>
+              {zh('當前輪尚有', 'Still')} <strong>{roundAdvanceGuard.pendingCount}</strong>{' '}
+              {zh(
+                `桌未提交比分（${
+                  roundAdvanceGuard.pendingTables.length > 0
+                    ? `第 ${roundAdvanceGuard.pendingTables.join('、')} 桌`
+                    : roundAdvanceGuard.pendingMatchIds.join('、')
+                }），請完成本輪所有比賽後再推進下一輪。`,
+                `table(s) pending (${
+                  roundAdvanceGuard.pendingTables.length > 0
+                    ? `Tables ${roundAdvanceGuard.pendingTables.join(', ')}`
+                    : roundAdvanceGuard.pendingMatchIds.join(', ')
+                }). Finish all matches before advancing.`,
+              )}
             </span>
           </div>
           <button
@@ -264,7 +280,7 @@ export function SwissStandingsTab({
             disabled
             className="shrink-0 cursor-not-allowed rounded-full border border-[#FFB020]/40 bg-[#05070B]/70 px-3.5 py-1.5 text-xs font-bold text-[#FFB020]/60"
           >
-            推進下一輪（已鎖定）
+            {zh('推進下一輪（已鎖定）', 'Next Round (Locked)')}
           </button>
         </div>
       )}
@@ -275,9 +291,18 @@ export function SwissStandingsTab({
           <div className="text-xs text-[#F4F7FA]">
             {tournamentStatus === 'SWISS'
               ? isTimedRanked
-                ? '當前階段：限時排位賽進行中。結束排位計時後可一鍵晉級淘汰賽並開啟第二階段換裝窗口。'
-                : `當前階段：瑞士輪第 ${currentSwissRound} / ${totalSwissRounds} 輪。本輪全部桌位提交後即可安全推進下一輪，或開啟淘汰賽換裝窗口。`
-              : '當前階段：淘汰賽第二階段配裝重填窗口開放中。鎖定後未重填選手將自動沿用原配置並派發賽道。'}
+                ? zh(
+                    '當前階段：限時排位賽進行中。結束排位計時後可一鍵晉級淘汰賽並開啟第二階段換裝窗口。',
+                    'Timed Ranked live. End timer to advance top bladers to Top Cut & Phase 2 deck unlock.',
+                  )
+                : zh(
+                    `當前階段：瑞士輪第 ${currentSwissRound} / ${totalSwissRounds} 輪。本輪全部桌位提交後即可安全推進下一輪，或開啟淘汰賽換裝窗口。`,
+                    `Swiss Round ${currentSwissRound} / ${totalSwissRounds}. Finish all tables to advance or open Top Cut.`,
+                  )
+              : zh(
+                  '當前階段：淘汰賽第二階段配裝重填窗口開放中。鎖定後未重填選手將自動沿用原配置並派發賽道。',
+                  'Phase 2 Top Cut deck unlock open. Locking carries over unchanged decks and starts Top Cut.',
+                )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!isTimedRanked &&
@@ -299,7 +324,7 @@ export function SwissStandingsTab({
                   }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB020] px-3.5 py-1.5 text-xs font-extrabold text-[#05070B] transition hover:bg-[#FFC24D] disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <span>推進下一輪</span>
+                  <span>{zh('推進下一輪', 'Next Round')}</span>
                   <ArrowRight size={14} weight="bold" />
                 </button>
               )}
@@ -327,8 +352,8 @@ export function SwissStandingsTab({
                 {swissIncompleteForTopCut && <Lock size={13} weight="bold" />}
                 <span>
                   {swissIncompleteForTopCut
-                    ? `開啟淘汰賽與換裝窗口（尚餘預賽）`
-                    : '開啟淘汰賽與換裝窗口'}
+                    ? zh('開啟淘汰賽與換裝窗口（尚餘預賽）', 'Start Top Cut (Prelims Incomplete)')
+                    : zh('開啟淘汰賽與換裝窗口', 'Start Top Cut & Deck Unlock')}
                 </span>
                 <ArrowRight size={14} weight="bold" />
               </button>
@@ -351,7 +376,7 @@ export function SwissStandingsTab({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-3.5 py-1.5 text-xs font-bold text-[#090C10] hover:bg-[#34D399] disabled:opacity-50"
               >
                 <Lock size={14} weight="bold" />
-                <span>鎖定淘汰賽配置並開打</span>
+                <span>{zh('鎖定淘汰賽配置並開打', 'Lock Decks & Start Top Cut')}</span>
               </button>
             )}
           </div>
@@ -365,22 +390,25 @@ export function SwissStandingsTab({
             <div>
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#F4F7FA]">
                 <Ranking size={16} weight="bold" className="text-[#FFB020]" />
-                <span>排位賽即時排名（共 {timedRankedStandings.length} 位陀螺手）</span>
+                <span>{zh(`排位賽即時排名（共 ${timedRankedStandings.length} 位陀螺手）`, `Live Ranked Standings (${timedRankedStandings.length} Bladers)`)}</span>
               </h3>
               <p className="mt-0.5 text-[11px] text-[#8B97A8]">
-                初始積分 1500 · 單場浮動上限 ±21 · 達最低有效場次者依 ELO 積分嚴格排序於前
+                {zh(
+                  '初始積分 1500 · 單場浮動上限 ±21 · 達最低有效場次者依 ELO 積分嚴格排序於前',
+                  'Starts at 1500 · Max ±21/match · Players meeting min matches rank above unqualified bladers',
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px]">
               {cutTotal > 0 && (
                 <span className="inline-flex items-center gap-1.5 text-[#00D4FF]">
                   <span className="h-2 w-2 rounded-full bg-[#00D4FF]" />
-                  <span>前 {cutTotal} 名晉級淘汰賽</span>
+                  <span>{zh(`前 ${cutTotal} 名晉級淘汰賽`, `Top ${cutTotal} advance`)}</span>
                 </span>
               )}
               <span className="inline-flex items-center gap-1.5 text-[#FFB020]">
                 <span className="h-2 w-2 rounded-full bg-[#FFB020]" />
-                <span>未達最低場次排於達標者之後</span>
+                <span>{zh('未達最低場次排於達標者之後', 'Below min matches ranked after qualified')}</span>
               </span>
             </div>
           </div>
@@ -389,14 +417,14 @@ export function SwissStandingsTab({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/8 bg-[#090C10] text-[11px] font-semibold text-[#8B97A8]">
                 <tr>
-                  <th className="px-4 py-2.5">名次</th>
-                  <th className="px-4 py-2.5">選手</th>
-                  <th className="px-4 py-2.5 text-right">排位積分 ELO</th>
-                  <th className="px-4 py-2.5 text-right">戰績勝-負</th>
-                  <th className="px-4 py-2.5 text-right">完賽場次</th>
-                  <th className="px-4 py-2.5 text-right">勝率</th>
-                  <th className="px-4 py-2.5 text-right">淨分差</th>
-                  <th className="px-4 py-2.5">晉級與資格</th>
+                  <th className="px-4 py-2.5">{zh('名次', 'Rank')}</th>
+                  <th className="px-4 py-2.5">{zh('選手', 'Blader')}</th>
+                  <th className="px-4 py-2.5 text-right">{zh('排位積分 ELO', 'ELO')}</th>
+                  <th className="px-4 py-2.5 text-right">{zh('戰績勝-負', 'W-L')}</th>
+                  <th className="px-4 py-2.5 text-right">{zh('完賽場次', 'Matches')}</th>
+                  <th className="px-4 py-2.5 text-right">{zh('勝率', 'WR')}</th>
+                  <th className="px-4 py-2.5 text-right">{zh('淨分差', 'Diff')}</th>
+                  <th className="px-4 py-2.5">{zh('晉級與資格', 'Cut')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/6">
@@ -461,7 +489,7 @@ export function SwissStandingsTab({
                         {row.wins}-{row.losses}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono-num text-[#A6B4C8]">
-                        {row.matchesPlayed} 場
+                        {row.matchesPlayed} {zh('場', '')}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono-num text-[#A6B4C8]">
                         {(row.winRate * 100).toFixed(1)}%
@@ -483,25 +511,28 @@ export function SwissStandingsTab({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-5 py-3.5">
             <div>
               <h3 className="text-sm font-bold text-[#F4F7FA]">
-                瑞士輪即時積分榜（{standings.length} 人）
+                {zh(`瑞士輪即時積分榜（${standings.length} 人）`, `Swiss Live Standings (${standings.length}P)`)}
               </h3>
               <p className="mt-0.5 text-[11px] text-[#8B97A8]">
-                同分序：勝場分 (3/0) → 瑞士綜合分 → 對手勝率 OMW% (33%下限) → 布赫霍爾茨 → 淨分差
+                {zh(
+                  '同分序：勝場分 (3/0) → 瑞士綜合分 → 對手勝率 OMW% (33%下限) → 布赫霍爾茨 → 淨分差',
+                  'Tiebreaks: Match Pts (3/0) → Composite → OMW% (33% floor) → Buchholz → Point Diff',
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
               {lowerCount > 0 ? (
                 <>
                   <span className="inline-flex items-center gap-1 text-[#00D4FF]">
-                    <span className="h-2 w-2 rounded-full bg-[#00D4FF]" /> 前 {upperCount} 名上位復活甲
+                    <span className="h-2 w-2 rounded-full bg-[#00D4FF]" /> {zh(`前 ${upperCount} 名上位復活甲`, `Top ${upperCount} Upper`)}
                   </span>
                   <span className="inline-flex items-center gap-1 text-[#FFB020]">
-                    <span className="h-2 w-2 rounded-full bg-[#FFB020]" /> #{upperCount + 1}–{cutTotal} 下位單敗
+                    <span className="h-2 w-2 rounded-full bg-[#FFB020]" /> {zh(`#${upperCount + 1}–${cutTotal} 下位單敗`, `#${upperCount + 1}–${cutTotal} Lower`)}
                   </span>
                 </>
               ) : cutTotal > 0 ? (
                 <span className="inline-flex items-center gap-1 text-[#00D4FF]">
-                  <span className="h-2 w-2 rounded-full bg-[#00D4FF]" /> 前 {cutTotal} 名晉級淘汰賽
+                  <span className="h-2 w-2 rounded-full bg-[#00D4FF]" /> {zh(`前 ${cutTotal} 名晉級淘汰賽`, `Top ${cutTotal} advance`)}
                 </span>
               ) : null}
             </div>
@@ -511,15 +542,15 @@ export function SwissStandingsTab({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/8 bg-[#090C10] text-[11px] font-semibold text-[#8B97A8]">
                 <tr>
-                  <th className="px-3.5 py-2.5">名次</th>
-                  <th className="px-3.5 py-2.5">選手</th>
-                  <th className="px-3.5 py-2.5 text-right">戰績勝-負</th>
-                  <th className="px-3.5 py-2.5 text-right text-[#00D4FF]">瑞士綜合分</th>
-                  <th className="px-3.5 py-2.5 text-right">勝場分</th>
-                  <th className="px-3.5 py-2.5 text-right">對手勝率</th>
-                  <th className="px-3.5 py-2.5 text-right">布赫霍爾茨</th>
-                  <th className="px-3.5 py-2.5 text-right">淨分差</th>
-                  <th className="px-3.5 py-2.5">晉級線</th>
+                  <th className="px-3.5 py-2.5">{zh('名次', 'Rank')}</th>
+                  <th className="px-3.5 py-2.5">{zh('選手', 'Blader')}</th>
+                  <th className="px-3.5 py-2.5 text-right">{zh('戰績勝-負', 'W-L')}</th>
+                  <th className="px-3.5 py-2.5 text-right text-[#00D4FF]">{zh('瑞士綜合分', 'Composite')}</th>
+                  <th className="px-3.5 py-2.5 text-right">{zh('勝場分', 'Pts')}</th>
+                  <th className="px-3.5 py-2.5 text-right">{zh('對手勝率', 'OMW%')}</th>
+                  <th className="px-3.5 py-2.5 text-right">{zh('布赫霍爾茨', 'Buchholz')}</th>
+                  <th className="px-3.5 py-2.5 text-right">{zh('淨分差', 'Diff')}</th>
+                  <th className="px-3.5 py-2.5">{zh('晉級線', 'Cut')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/6">
@@ -551,7 +582,7 @@ export function SwissStandingsTab({
                         )}
                         {row.byes > 0 && (
                           <span className="ml-1.5 rounded bg-white/8 px-1.5 py-0.5 font-mono-num text-[10px] text-[#8B97A8]">
-                            輪空×{row.byes}
+                            {zh(`輪空×${row.byes}`, `BYE×${row.byes}`)}
                           </span>
                         )}
                       </td>
@@ -587,7 +618,9 @@ export function SwissStandingsTab({
       {rounds.length > 0 && (
         <div className="bezel-card rounded-3xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
-            <h3 className="text-sm font-bold text-[#F4F7FA]">瑞士輪各輪對陣與桌位記分</h3>
+            <h3 className="text-sm font-bold text-[#F4F7FA]">
+              {zh('瑞士輪各輪對陣與桌位記分', 'Swiss Pairings & Table Scoring')}
+            </h3>
             <div className="flex flex-wrap gap-1.5">
               {rounds.map((r) => (
                 <button
@@ -600,7 +633,7 @@ export function SwissStandingsTab({
                       : 'border-white/10 bg-[#090C10] text-[#8B97A8] hover:text-white'
                   }`}
                 >
-                  第 {r.round} 輪 ({r.pairings.length})
+                  {zh(`第 ${r.round} 輪`, `R${r.round}`)} ({r.pairings.length})
                 </button>
               ))}
             </div>
@@ -611,10 +644,10 @@ export function SwissStandingsTab({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'ALL', label: '全部' },
-                  { id: 'ODD', label: '單數桌' },
-                  { id: 'EVEN', label: '雙數桌' },
-                  { id: 'PENDING', label: '待提交' },
+                  { id: 'ALL', label: zh('全部', 'All') },
+                  { id: 'ODD', label: zh('單數桌', 'Odd') },
+                  { id: 'EVEN', label: zh('雙數桌', 'Even') },
+                  { id: 'PENDING', label: zh('待提交', 'Pending') },
                 ] as const
               ).map((f) => (
                 <button
@@ -631,7 +664,7 @@ export function SwissStandingsTab({
                 </button>
               ))}
               <span className="ml-1 text-[10px] text-[#6E7E94]">
-                篩選僅過濾顯示，不擴大裁判權限
+                {zh('篩選僅過濾顯示，不擴大裁判權限', 'Filter is view-only')}
               </span>
             </div>
 
@@ -643,7 +676,7 @@ export function SwissStandingsTab({
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜尋桌號或選手名稱..."
+                placeholder={zh('搜尋桌號或選手名稱...', 'Search table or blader...')}
                 className="w-full rounded-full border border-white/14 bg-[#05070B] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
               />
             </div>
@@ -651,7 +684,7 @@ export function SwissStandingsTab({
 
           {scoreError && (
             <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3.5 py-2 text-xs text-[#FF8CA0]">
-              {scoreError}
+              {zh(scoreError)}
             </div>
           )}
 
@@ -660,7 +693,7 @@ export function SwissStandingsTab({
               const res = resultsByMatchId.get(p.matchId);
               const forfeitMeta = extractForfeitMeta(res);
               const p1 = playerNames.get(p.p1Id) ?? p.p1Id;
-              const p2 = p.p2Id ? (playerNames.get(p.p2Id) ?? p.p2Id) : '輪空';
+              const p2 = p.p2Id ? (playerNames.get(p.p2Id) ?? p.p2Id) : zh('輪空', 'BYE');
               const p1Pts = res?.p1Points ?? 0;
               const p2Pts = res?.p2Points ?? 0;
               const winnerId = res?.winnerId ?? (p.isBye ? p.p1Id : null);
@@ -685,22 +718,24 @@ export function SwissStandingsTab({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono-num">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-[#00D4FF]">第 {p.tableNumber} 桌</span>
+                      <span className="font-bold text-[#00D4FF]">
+                        {zh(`第 ${p.tableNumber} 桌`, `Table ${p.tableNumber}`)}
+                      </span>
                       {forfeitMeta.isForfeit && (
                         <WoBadge title={forfeitMeta.forfeitReason ?? undefined} />
                       )}
                     </div>
                     {offlineSimulated ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/14 px-2 py-0.5 text-[#FFB020]">
-                        <CloudSlash size={11} /> 本機暫存待同步
+                        <CloudSlash size={11} /> {zh('本機暫存待同步', 'Queued Offline')}
                       </span>
                     ) : done ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/35 bg-[#10B981]/12 px-2 py-0.5 text-[#10B981]">
-                        <CloudCheck size={12} weight="fill" /> 雲端已保存
+                        <CloudCheck size={12} weight="fill" /> {zh('雲端已保存', 'Synced')}
                       </span>
                     ) : (
                       <span className="rounded-full border border-white/12 bg-white/6 px-2 py-0.5 text-[#94A3B8]">
-                        待提交
+                        {zh('待提交', 'Pending')}
                       </span>
                     )}
                   </div>
@@ -718,7 +753,7 @@ export function SwissStandingsTab({
                         {p1}
                       </span>
                       <span className="font-mono-num font-bold text-[#F4F7FA]">
-                        {p.isBye ? '勝' : res ? p1Pts : '—'}
+                        {p.isBye ? zh('勝', 'W') : res ? p1Pts : '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -747,7 +782,7 @@ export function SwissStandingsTab({
                       {!authorized ? (
                         <div className="flex items-center gap-1.5 rounded-xl border border-[#FFB020]/35 bg-[#FFB020]/8 px-2.5 py-1.5 text-[11px] font-semibold text-[#FFB020]">
                           <Lock size={12} weight="fill" />
-                          <span>僅主裁或該桌授權裁判可記分</span>
+                          <span>{zh('僅主裁或該桌授權裁判可記分', 'Head judge or table judge only')}</span>
                         </div>
                       ) : done && res ? (
                         <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/8 pt-2">
@@ -760,7 +795,7 @@ export function SwissStandingsTab({
                                 className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-[#05070B] px-2.5 py-1 text-[10px] font-bold text-[#CBD5E1] hover:border-[#FF3B5C]/60 hover:text-[#FF8CA0] disabled:opacity-40"
                               >
                                 <ArrowCounterClockwise size={11} weight="bold" />
-                                <span>撤銷</span>
+                                <span>{zh('撤銷', 'Undo')}</span>
                               </button>
                             )}
                             {canDirectEditScore && onOpenEditScore && (
@@ -770,7 +805,7 @@ export function SwissStandingsTab({
                                 onClick={() =>
                                   onOpenEditScore({
                                     matchId: p.matchId,
-                                    roundLabel: `瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`,
+                                    roundLabel: zh(`瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`, `Swiss R${currentRoundObj?.round ?? 1} · Table ${p.tableNumber}`),
                                     p1Id: p.p1Id,
                                     p2Id: p.p2Id!,
                                     p1Name: p1,
@@ -793,7 +828,7 @@ export function SwissStandingsTab({
                               onRequestCorrection({
                                 matchId: p.matchId,
                                 tableNumber: p.tableNumber,
-                                roundLabel: `瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`,
+                                roundLabel: zh(`瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`, `Swiss R${currentRoundObj?.round ?? 1} · Table ${p.tableNumber}`),
                                 p1Id: p.p1Id,
                                 p2Id: p.p2Id!,
                                 p1Name: p1,
@@ -805,7 +840,7 @@ export function SwissStandingsTab({
                             className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-2.5 py-1 text-[10px] font-bold text-[#FFB020] hover:bg-[#FFB020]/20"
                           >
                             <NotePencil size={11} weight="bold" />
-                            <span>申請更正</span>
+                            <span>{zh('申請更正', 'Correction')}</span>
                           </button>
                         </div>
                       ) : (
@@ -815,7 +850,7 @@ export function SwissStandingsTab({
                               type="number"
                               min={0}
                               max={20}
-                              aria-label={`${p1} 得分`}
+                              aria-label={`${p1} ${zh('得分', 'score')}`}
                               value={draft.p1}
                               onChange={(e) =>
                                 setDraft(p.matchId, {
@@ -830,7 +865,7 @@ export function SwissStandingsTab({
                               type="number"
                               min={0}
                               max={20}
-                              aria-label={`${p2} 得分`}
+                              aria-label={`${p2} ${zh('得分', 'score')}`}
                               value={draft.p2}
                               onChange={(e) =>
                                 setDraft(p.matchId, {
@@ -849,7 +884,7 @@ export function SwissStandingsTab({
                               className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#00D4FF] px-3 py-1 text-[11px] font-extrabold text-[#05070B] hover:bg-[#3CE0FF] disabled:opacity-45"
                             >
                               <CheckCircle size={12} weight="fill" />
-                              <span>提交</span>
+                              <span>{zh('提交', 'Submit')}</span>
                             </button>
                           </div>
                           <div className="flex flex-wrap gap-1">
@@ -879,7 +914,7 @@ export function SwissStandingsTab({
                                 onClick={() =>
                                   onOpenForfeit({
                                     matchId: p.matchId,
-                                    roundLabel: `瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`,
+                                    roundLabel: zh(`瑞士輪 第 ${currentRoundObj?.round ?? 1} 輪 · 第 ${p.tableNumber} 桌`, `Swiss R${currentRoundObj?.round ?? 1} · Table ${p.tableNumber}`),
                                     p1Id: p.p1Id,
                                     p2Id: p.p2Id!,
                                     p1Name: p1,
@@ -904,7 +939,7 @@ export function SwissStandingsTab({
 
           {filteredPairings.length === 0 && (
             <div className="py-6 text-center text-xs text-[#6E7E94]">
-              此篩選條件下無符合桌位或選手。
+              {zh('此篩選條件下無符合桌位或選手。', 'No matching tables or players.')}
             </div>
           )}
         </div>

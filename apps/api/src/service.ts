@@ -1406,6 +1406,286 @@ export class ArenaService {
     return generateJoinCode('BXA');
   }
 
+  private resolveOrEnsureOrganizerForTournament(params: {
+    requestedOrganizerId?: string;
+    organizerBladerId?: string | null;
+    city: string;
+    countryCode: string;
+    timezone: string;
+    venueAddress?: string;
+    lat: number;
+    lng: number;
+    stadiumCount: number;
+  }): OrganizerRecord {
+    if (!this.store.organizers) {
+      this.store.organizers = {};
+    }
+
+    if (params.requestedOrganizerId) {
+      const existingRequested = this.store.organizers[params.requestedOrganizerId];
+      if (existingRequested) {
+        return existingRequested;
+      }
+    }
+
+    if (params.organizerBladerId) {
+      const userOrgId = `org-user-${params.organizerBladerId}`;
+      const existingUserOrg = this.store.organizers[userOrgId];
+      if (existingUserOrg) {
+        return existingUserOrg;
+      }
+
+      const user = this.getUsersMap()[params.organizerBladerId];
+      const displayName =
+        (user?.displayName && user.displayName.trim()) ||
+        (user?.handle && user.handle.trim()) ||
+        'Community Organizer';
+      const rawHandle = (user?.handle && user.handle.trim()) || 'community_to';
+      const baseProfile = createOrganizerProfile(userOrgId, displayName);
+      const tier: OrganizerTrustTier =
+        user?.trustTier === 'TIER_2_OFFICIAL_SHOP'
+          ? 'TIER_2_OFFICIAL_SHOP'
+          : 'TIER_1_VERIFIED_TO';
+
+      const createdOrg: OrganizerRecord = {
+        ...baseProfile,
+        tier,
+        venueTags: ['OFFICIAL_STADIUMS', 'THREE_ON_THREE'],
+        name: displayName,
+        handle: rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`,
+        city: params.city,
+        countryCode: params.countryCode,
+        timezone: params.timezone,
+        venueAddress: params.venueAddress ?? `${params.city} Arena`,
+        lat: params.lat,
+        lng: params.lng,
+        stadiumCount: params.stadiumCount,
+        languages: ['zh-HK', 'zh-CN', 'en'],
+      };
+      this.store.organizers[userOrgId] = createdOrg;
+      return createdOrg;
+    }
+
+    if (!this.isProductionSeedMode() && this.store.organizers['org-hk-mk-official']) {
+      return this.store.organizers['org-hk-mk-official'];
+    }
+
+    const fallbackOrgId = 'org-community-default';
+    const existingFallback = this.store.organizers[fallbackOrgId];
+    if (existingFallback) {
+      return existingFallback;
+    }
+
+    const fallbackProfile = createOrganizerProfile(fallbackOrgId, 'Community Organizer');
+    const fallbackOrg: OrganizerRecord = {
+      ...fallbackProfile,
+      tier: 'TIER_1_VERIFIED_TO',
+      venueTags: ['OFFICIAL_STADIUMS', 'THREE_ON_THREE'],
+      name: 'Community Organizer',
+      handle: '@bxarena_community',
+      city: params.city,
+      countryCode: params.countryCode,
+      timezone: params.timezone,
+      venueAddress: params.venueAddress ?? `${params.city} Arena`,
+      lat: params.lat,
+      lng: params.lng,
+      stadiumCount: params.stadiumCount,
+      languages: ['zh-HK', 'zh-CN', 'en'],
+    };
+    this.store.organizers[fallbackOrgId] = fallbackOrg;
+    return fallbackOrg;
+  }
+
+  private resolveTopCutConfigForTournament(params: {
+    entryStage: string;
+    targetPlayerCount: number;
+    topCutFormat: BracketFormat;
+    topCutUpperCount?: number;
+    topCutLowerCount?: number;
+    grandFinalsPolicy: GrandFinalsPolicy;
+    advantageType?: AdvantageType;
+    includeThirdPlace?: boolean;
+    strictSizeCheck: boolean;
+  }): TopCutConfig {
+    const { entryStage, targetPlayerCount, topCutFormat, strictSizeCheck } = params;
+    const isDirectElim = entryStage === 'DIRECT_ELIM';
+
+    // Pure Single Round-Robin (no Top Cut playoff stage) cleanly permits 0U+0L
+    if (
+      entryStage === 'ROUND_ROBIN' &&
+      params.topCutUpperCount === 0 &&
+      (params.topCutLowerCount === undefined || params.topCutLowerCount === 0)
+    ) {
+      return {
+        format: topCutFormat,
+        upperCount: 0,
+        lowerCount: 0,
+        grandFinalsPolicy: params.grandFinalsPolicy,
+        advantageType: params.advantageType ?? 'POINT_PLUS_ONE',
+        ...(topCutFormat === 'SINGLE_ELIM' ? { includeThirdPlace: false } : {}),
+      };
+    }
+
+    let upperCount = params.topCutUpperCount;
+    let lowerCount = params.topCutLowerCount;
+
+    if (topCutFormat === 'AFL_FINAL_EIGHT') {
+      upperCount = 4;
+      lowerCount = 4;
+      if (isDirectElim && strictSizeCheck && targetPlayerCount !== 8) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_BRACKET_CONFIG',
+          `AFL Final Eight direct elimination requires exactly 8 players (got ${targetPlayerCount}).`,
+        );
+      }
+    } else if (topCutFormat === 'SPLIT_START_DE') {
+      const validSplits = new Set(['2U+2L', '4U+4L', '4U+8L', '8U+8L']);
+      if (upperCount === undefined || lowerCount === undefined) {
+        if (isDirectElim) {
+          if (targetPlayerCount === 4) {
+            upperCount = 2;
+            lowerCount = 2;
+          } else if (targetPlayerCount === 8) {
+            upperCount = 4;
+            lowerCount = 4;
+          } else if (targetPlayerCount === 12) {
+            upperCount = 4;
+            lowerCount = 8;
+          } else if (targetPlayerCount === 16) {
+            upperCount = 8;
+            lowerCount = 8;
+          } else if (strictSizeCheck) {
+            throw new HttpServiceError(
+              400,
+              'INVALID_BRACKET_CONFIG',
+              `SPLIT_START_DE direct elimination supports 4 (2U+2L), 8 (4U+4L), 12 (4U+8L), or 16 (8U+8L) players (got ${targetPlayerCount}).`,
+            );
+          } else if (targetPlayerCount >= 16) {
+            upperCount = 8;
+            lowerCount = 8;
+          } else if (targetPlayerCount >= 8) {
+            upperCount = 4;
+            lowerCount = 4;
+          } else {
+            upperCount = 2;
+            lowerCount = 2;
+          }
+        } else if (targetPlayerCount >= 36) {
+          upperCount = 8;
+          lowerCount = 8;
+        } else if (targetPlayerCount >= 12) {
+          upperCount = 4;
+          lowerCount = 4;
+        } else {
+          upperCount = 2;
+          lowerCount = 2;
+        }
+      }
+
+      const splitKey = `${upperCount}U+${lowerCount}L`;
+      if (!validSplits.has(splitKey)) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_TOPCUT_CONFIG',
+          `Unsupported SPLIT_START_DE split "${splitKey}". Supported splits: 2U+2L, 4U+4L, 4U+8L, 8U+8L.`,
+        );
+      }
+
+      const totalCut = upperCount + lowerCount;
+      if (isDirectElim && strictSizeCheck && totalCut !== targetPlayerCount) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_BRACKET_CONFIG',
+          `SPLIT_START_DE (${splitKey}) direct elimination requires exactly ${totalCut} players (got ${targetPlayerCount}).`,
+        );
+      }
+    } else if (topCutFormat === 'DOUBLE_ELIM') {
+      if (isDirectElim) {
+        if (strictSizeCheck && (targetPlayerCount < 2 || targetPlayerCount > 16)) {
+          throw new HttpServiceError(
+            400,
+            'INVALID_BRACKET_CONFIG',
+            `DOUBLE_ELIM direct elimination supports 2..16 players (got ${targetPlayerCount}).`,
+          );
+        }
+        upperCount = strictSizeCheck
+          ? targetPlayerCount
+          : Math.min(16, Math.max(2, upperCount ?? targetPlayerCount));
+        lowerCount = 0;
+      } else {
+        if (upperCount === undefined) {
+          upperCount =
+            targetPlayerCount >= 36
+              ? 16
+              : targetPlayerCount >= 12
+                ? 8
+                : targetPlayerCount >= 4
+                  ? 4
+                  : 2;
+        }
+        lowerCount = 0;
+        if (upperCount < 2 || upperCount > 16) {
+          throw new HttpServiceError(
+            400,
+            'INVALID_TOPCUT_CONFIG',
+            `DOUBLE_ELIM Top Cut supports 2..16 entrants (got ${upperCount}).`,
+          );
+        }
+      }
+    } else {
+      // SINGLE_ELIM
+      if (isDirectElim) {
+        if (strictSizeCheck && (targetPlayerCount < 2 || targetPlayerCount > 128)) {
+          throw new HttpServiceError(
+            400,
+            'INVALID_BRACKET_CONFIG',
+            `SINGLE_ELIM direct elimination supports 2..128 players (got ${targetPlayerCount}).`,
+          );
+        }
+        upperCount = strictSizeCheck
+          ? targetPlayerCount
+          : Math.min(128, Math.max(2, upperCount ?? targetPlayerCount));
+        lowerCount = 0;
+      } else {
+        if (upperCount === undefined) {
+          upperCount =
+            targetPlayerCount >= 36
+              ? 16
+              : targetPlayerCount >= 12
+                ? 8
+                : targetPlayerCount >= 4
+                  ? 4
+                  : 2;
+        }
+        lowerCount = 0;
+        if (upperCount < 2 || upperCount > 128) {
+          throw new HttpServiceError(
+            400,
+            'INVALID_TOPCUT_CONFIG',
+            `SINGLE_ELIM Top Cut supports 2..128 entrants (got ${upperCount}).`,
+          );
+        }
+      }
+    }
+
+    const effectiveIncludeThirdPlace =
+      topCutFormat === 'SINGLE_ELIM'
+        ? upperCount >= 4 && (params.includeThirdPlace ?? true)
+        : params.includeThirdPlace;
+
+    return {
+      format: topCutFormat,
+      upperCount,
+      lowerCount,
+      grandFinalsPolicy: params.grandFinalsPolicy,
+      advantageType: params.advantageType ?? 'POINT_PLUS_ONE',
+      ...(effectiveIncludeThirdPlace !== undefined
+        ? { includeThirdPlace: effectiveIncludeThirdPlace }
+        : {}),
+    };
+  }
+
   createTournament(input: {
     name: string;
     city: string;
@@ -1473,6 +1753,13 @@ export class ArenaService {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const stadiumCount = Math.max(1, Math.min(32, input.stadiumCount));
+    if (input.playerCount !== undefined && (input.playerCount < 3 || input.playerCount > 256)) {
+      throw new HttpServiceError(
+        400,
+        'INVALID_PLAYER_COUNT',
+        `Tournament playerCount must be between 3 and 256 (got ${input.playerCount}).`,
+      );
+    }
     const targetPlayerCount = Math.max(
       2,
       Math.min(256, input.playerCount ?? input.seatCap ?? 32),
@@ -1487,6 +1774,21 @@ export class ArenaService {
     const entryStage = input.entryStage ?? 'SWISS_TO_TOPCUT';
     const matchFormat = input.matchFormat ?? '3ON3_4_7';
 
+    if (startMode === 'IMMEDIATE_DEMO' && targetPlayerCount < 3) {
+      throw new HttpServiceError(
+        400,
+        'INVALID_PLAYER_COUNT',
+        `Immediate tournament requires at least 3 players (got ${targetPlayerCount}).`,
+      );
+    }
+    if (input.creationMode === 'WIZARD' && seatCap < 3) {
+      throw new HttpServiceError(
+        400,
+        'INVALID_PLAYER_COUNT',
+        `Wizard tournament requires at least 3 seats (got ${seatCap}).`,
+      );
+    }
+
     if (entryStage === 'ROUND_ROBIN') {
       const rrSizeCheck = startMode === 'IMMEDIATE_DEMO' ? targetPlayerCount : seatCap;
       if (rrSizeCheck < ROUND_ROBIN_MIN_PLAYERS || rrSizeCheck > ROUND_ROBIN_MAX_PLAYERS) {
@@ -1498,52 +1800,34 @@ export class ArenaService {
       }
     }
 
-    let upperCount = input.topCutUpperCount;
-    let lowerCount = input.topCutLowerCount;
-    if (input.topCutFormat === 'AFL_FINAL_EIGHT') {
-      upperCount = 4;
-      lowerCount = 4;
-    } else if (input.topCutFormat === 'SPLIT_START_DE') {
-      if (upperCount === undefined || lowerCount === undefined) {
-        if (targetPlayerCount < 12) {
-          upperCount = 2;
-          lowerCount = 2;
-        } else if (targetPlayerCount >= 36) {
-          upperCount = 8;
-          lowerCount = 8;
-        } else {
-          upperCount = 4;
-          lowerCount = 4;
-        }
-      }
-    } else {
-      const defaultCut = targetPlayerCount >= 36 ? 16 : targetPlayerCount >= 12 ? 8 : 4;
-      upperCount = upperCount ?? Math.min(defaultCut, targetPlayerCount >= 16 ? 16 : targetPlayerCount >= 8 ? 8 : 4);
-      lowerCount = 0;
-    }
-
-    const topCutConfig: TopCutConfig = {
-      format: input.topCutFormat,
-      upperCount,
-      lowerCount,
+    const topCutConfig = this.resolveTopCutConfigForTournament({
+      entryStage,
+      targetPlayerCount: startMode === 'IMMEDIATE_DEMO' ? targetPlayerCount : seatCap,
+      topCutFormat: input.topCutFormat,
+      topCutUpperCount: input.topCutUpperCount,
+      topCutLowerCount: input.topCutLowerCount,
       grandFinalsPolicy: input.grandFinalsPolicy,
-      advantageType: input.advantageType ?? 'POINT_PLUS_ONE',
-      ...(input.includeThirdPlace !== undefined
-        ? { includeThirdPlace: input.includeThirdPlace }
-        : input.topCutFormat === 'SINGLE_ELIM' && upperCount >= 4
-          ? { includeThirdPlace: true }
-          : {}),
-    };
+      advantageType: input.advantageType,
+      includeThirdPlace: input.includeThirdPlace,
+      strictSizeCheck: startMode === 'IMMEDIATE_DEMO',
+    });
 
     const countryCode = input.countryCode.toUpperCase();
     const prefixHint = `${countryCode}${String(seatCap).slice(0, 2)}`;
     const joinCode = this.generateUniqueJoinCode(prefixHint);
 
-    const organizerId =
-      input.organizerId && this.store.organizers[input.organizerId]
-        ? input.organizerId
-        : 'org-hk-mk-official';
-    const org = this.store.organizers[organizerId]!;
+    const org = this.resolveOrEnsureOrganizerForTournament({
+      requestedOrganizerId: input.organizerId,
+      organizerBladerId: input.organizerBladerId,
+      city: cleanCity,
+      countryCode,
+      timezone: input.timezone,
+      venueAddress: cleanVenueAddress,
+      lat: input.lat,
+      lng: input.lng,
+      stadiumCount,
+    });
+    const organizerId = org.organizerId;
     const pinId = `pin-${id}`;
     const insideMainland = isInsideMainlandChinaGcj02Zone(input.lng, input.lat);
 
@@ -1577,23 +1861,32 @@ export class ArenaService {
       })),
     );
     let status: TournamentRecord['status'] = 'REGISTRATION_OPEN';
+    let currentPhase: TournamentRecord['currentPhase'] = 'PHASE_1_SWISS';
+    let topCutBracket: TournamentRecord['topCutBracket'] = null;
     let effectiveSwissRounds =
-      entryStage === 'TIMED_RANKED_TO_TOPCUT' || entryStage === 'ROUND_ROBIN' ? 0 : swissRounds;
+      entryStage === 'TIMED_RANKED_TO_TOPCUT' ||
+      entryStage === 'ROUND_ROBIN' ||
+      entryStage === 'DIRECT_ELIM'
+        ? 0
+        : Math.max(1, swissRounds);
     let currentSwissRound = 0;
 
     if (startMode === 'IMMEDIATE_DEMO') {
       status = 'SWISS';
       const providedNames = input.playerNames ?? [];
+      const usedWalkInNames: string[] = [];
       players = Array.from({ length: targetPlayerCount }, (_, idx) => {
         const rawProvided = providedNames[idx];
         const parsedProvided =
           typeof rawProvided === 'string'
             ? sanitizeDisplayName(rawProvided, { minLength: 1, maxLength: 60 })
             : null;
-        const name =
+        const baseName =
           parsedProvided && parsedProvided.ok
             ? parsedProvided.value
             : `陀螺手 #${String(idx + 1).padStart(2, '0')}`;
+        const name = disambiguateDuplicateName(baseName, usedWalkInNames);
+        usedWalkInNames.push(name);
         return {
           playerId: `${id}-p${String(idx + 1).padStart(2, '0')}`,
           name,
@@ -1626,7 +1919,27 @@ export class ArenaService {
         }
       }
 
-      if (entryStage === 'ROUND_ROBIN') {
+      if (entryStage === 'DIRECT_ELIM') {
+        const seededIds = players.map((p) => p.playerId);
+        regs = openPhase2UnlockWindow(regs, new Set(seededIds), nowIso, nowIso);
+        regs = lockPhase2Decks(regs, nowIso, DEFAULT_PART_CATALOG).registrations;
+        try {
+          topCutBracket = createBracket({
+            config: topCutConfig,
+            seededPlayerIds: seededIds,
+          });
+        } catch (err) {
+          throw new HttpServiceError(
+            400,
+            'INVALID_BRACKET_CONFIG',
+            err instanceof Error ? err.message : 'Invalid Direct Elimination bracket configuration.',
+          );
+        }
+        status = 'TOPCUT';
+        currentPhase = 'PHASE_2_TOPCUT';
+        effectiveSwissRounds = 0;
+        currentSwissRound = 0;
+      } else if (entryStage === 'ROUND_ROBIN') {
         const rrTarget = resolvePhaseTargetScore(matchFormat, 'ROUND_ROBIN', 4);
         const schedule = generateRoundRobinSchedule(
           players.map((p) => p.playerId),
@@ -1813,7 +2126,7 @@ export class ArenaService {
       lat: input.lat,
       lng: input.lng,
       status,
-      currentPhase: 'PHASE_1_SWISS',
+      currentPhase,
       entryStage,
       matchFormat,
       swissRounds: effectiveSwissRounds,
@@ -1848,11 +2161,15 @@ export class ArenaService {
       timedRankedActiveMatches,
       judges: buildDefaultJudges(nowIso, input.organizerBladerId ?? null),
       correctionRequests: [],
-      topCutBracket: null,
+      topCutBracket,
       stadiums,
       deckRegistrations: regs,
       matchLedgers,
     };
+
+    if (topCutBracket) {
+      this.ensureReadyTopCutLedgersAndDispatch(tournament);
+    }
 
     this.store.tournaments[id] = tournament;
     this.store.globePins[pinId] = pin;
@@ -3721,6 +4038,13 @@ export class ArenaService {
       t.topCutConfig.format === 'AFL_FINAL_EIGHT'
         ? 8
         : t.topCutConfig.upperCount + t.topCutConfig.lowerCount;
+    if (cutSize < 2) {
+      throw new HttpServiceError(
+        409,
+        'NO_TOPCUT_CONFIGURED',
+        `Tournament "${tournamentId}" is configured without a Top Cut playoff stage.`,
+      );
+    }
 
     const activePlayerIds = new Set(
       t.players.filter((p) => p.droppedAfterRound === null).map((p) => p.playerId),
@@ -3753,10 +4077,18 @@ export class ArenaService {
       deadlineIso,
     );
 
-    t.topCutBracket = createBracket({
-      config: t.topCutConfig,
-      seededPlayerIds: qualifiers,
-    });
+    try {
+      t.topCutBracket = createBracket({
+        config: t.topCutConfig,
+        seededPlayerIds: qualifiers,
+      });
+    } catch (err) {
+      throw new HttpServiceError(
+        400,
+        'INVALID_BRACKET_CONFIG',
+        err instanceof Error ? err.message : 'Invalid Top Cut bracket configuration.',
+      );
+    }
 
     // Clear Swiss stadium occupancy cleanly for Top Cut dispatch
     t.stadiums = createStadiumPool(
@@ -4642,7 +4974,7 @@ export class ArenaService {
     safeReturnTo: string;
     sessionToken: string;
   } {
-    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_LOGIN !== 'true') {
+    if (!this.isDemoLoginEnabled()) {
       throw new HttpServiceError(
         403,
         'DEMO_LOGIN_DISABLED',
@@ -4947,9 +5279,26 @@ export class ArenaService {
         ann.authorDisplayName = 'Deleted Blader';
       }
     }
+    const userOrgId = `org-user-${targetId}`;
+    const userOrg = this.store.organizers?.[userOrgId];
+    if (userOrg) {
+      this.store.organizers[userOrgId] = {
+        ...userOrg,
+        displayName: 'Deleted Organizer',
+        name: 'Deleted Organizer',
+        handle: '@deleted_organizer',
+      };
+    }
+
     for (const t of Object.values(this.store.tournaments ?? {})) {
       if (t.organizerBladerId === targetId) {
         t.organizerBladerId = null;
+      }
+      if (t.pinId && this.store.globePins[t.pinId] && t.organizerId === userOrgId) {
+        this.store.globePins[t.pinId] = {
+          ...this.store.globePins[t.pinId]!,
+          organizerName: 'Deleted Organizer',
+        };
       }
       for (const p of t.players) {
         if (p.bladerId === targetId || p.userId === targetId) {
@@ -5017,6 +5366,16 @@ export class ArenaService {
     }
 
     user.updatedAt = new Date().toISOString();
+    const userOrgId = `org-user-${user.bladerId}`;
+    const userOrg = this.store.organizers?.[userOrgId];
+    if (userOrg) {
+      this.store.organizers[userOrgId] = {
+        ...userOrg,
+        displayName: user.displayName,
+        name: user.displayName,
+        handle: user.handle.startsWith('@') ? user.handle : `@${user.handle}`,
+      };
+    }
     this.persist();
     return { ok: true, user: toAuthUserDto(user) };
   }
@@ -5899,11 +6258,7 @@ export class ArenaService {
     const isDirectElim = t.entryStage === 'DIRECT_ELIM';
     const isRoundRobin = t.entryStage === 'ROUND_ROBIN';
     const isTimedRanked = t.entryStage === 'TIMED_RANKED_TO_TOPCUT';
-    const minEntrants = isRoundRobin
-      ? ROUND_ROBIN_MIN_PLAYERS
-      : isTimedRanked
-        ? 2
-        : 4;
+    const minEntrants = isTimedRanked ? 2 : 3;
     if (activePlayers.length < minEntrants) {
       throw new HttpServiceError(
         400,
@@ -5917,15 +6272,6 @@ export class ArenaService {
         'INVALID_ROUND_ROBIN_SIZE',
         `Single Round-Robin supports at most ${ROUND_ROBIN_MAX_PLAYERS} players (currently ${activePlayers.length}).`,
       );
-    }
-
-    const activeSet = new Set(activePlayers.map((p) => p.playerId));
-    for (const p of t.players) {
-      if (!activeSet.has(p.playerId)) {
-        p.droppedAfterRound = 0;
-      } else {
-        p.checkedIn = true;
-      }
     }
 
     const nowMs = Date.now();
@@ -5958,15 +6304,55 @@ export class ArenaService {
       }
     });
 
-    t.deckRegistrations = lockPhase1Decks(
+    const lockedPhase1 = lockPhase1Decks(
       t.deckRegistrations,
       nowIso,
       DEFAULT_PART_CATALOG,
-    ).registrations;
+    );
+    const autoDroppedSet = new Set(lockedPhase1.autoDroppedPlayerIds);
+    const eligiblePlayers = activePlayers.filter((p) => !autoDroppedSet.has(p.playerId));
+    if (eligiblePlayers.length < minEntrants) {
+      throw new HttpServiceError(
+        400,
+        'INSUFFICIENT_PLAYERS_WITH_DECKS',
+        `Need at least ${minEntrants} players with valid Phase 1 3on3 decks to start (currently ${eligiblePlayers.length}).`,
+      );
+    }
+
+    const activeSet = new Set(eligiblePlayers.map((p) => p.playerId));
+    for (const p of t.players) {
+      if (!activeSet.has(p.playerId)) {
+        p.droppedAfterRound = 0;
+        if (autoDroppedSet.has(p.playerId) && !p.dropReason) {
+          p.dropReason = 'Missing Phase 1 3on3 decklist';
+        }
+      } else {
+        p.checkedIn = true;
+      }
+    }
+
+    t.deckRegistrations = lockedPhase1.registrations;
     const lockedRegMap = new Map(t.deckRegistrations.map((r) => [r.playerId, r]));
 
     if (isDirectElim) {
-      const seededIds = activePlayers.map((p) => p.playerId);
+      const seededIds = eligiblePlayers.map((p) => p.playerId);
+      const directElimConfig = this.resolveTopCutConfigForTournament({
+        entryStage: 'DIRECT_ELIM',
+        targetPlayerCount: seededIds.length,
+        topCutFormat: t.topCutConfig.format,
+        topCutUpperCount:
+          t.topCutConfig.format === 'SPLIT_START_DE'
+            ? t.topCutConfig.upperCount
+            : undefined,
+        topCutLowerCount:
+          t.topCutConfig.format === 'SPLIT_START_DE'
+            ? t.topCutConfig.lowerCount
+            : undefined,
+        grandFinalsPolicy: t.topCutConfig.grandFinalsPolicy,
+        advantageType: t.topCutConfig.advantageType,
+        includeThirdPlace: t.topCutConfig.includeThirdPlace,
+        strictSizeCheck: true,
+      });
       // Clone Phase 1 decks into Phase 2 so Top Cut match ledgers have valid deck snapshots
       t.deckRegistrations = openPhase2UnlockWindow(
         t.deckRegistrations,
@@ -5980,14 +6366,19 @@ export class ArenaService {
         DEFAULT_PART_CATALOG,
       ).registrations;
 
-      t.topCutBracket = createBracket({
-        config: {
-          ...t.topCutConfig,
-          upperCount: seededIds.length,
-          lowerCount: 0,
-        },
-        seededPlayerIds: seededIds,
-      });
+      try {
+        t.topCutBracket = createBracket({
+          config: directElimConfig,
+          seededPlayerIds: seededIds,
+        });
+      } catch (err) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_BRACKET_CONFIG',
+          err instanceof Error ? err.message : 'Invalid Direct Elimination bracket configuration.',
+        );
+      }
+      t.topCutConfig = directElimConfig;
       t.status = 'TOPCUT';
       t.currentPhase = 'PHASE_2_TOPCUT';
       t.updatedAt = nowIso;
@@ -5995,7 +6386,7 @@ export class ArenaService {
     } else if (isRoundRobin) {
       const rrTarget = resolvePhaseTargetScore(t.matchFormat, 'ROUND_ROBIN', 4);
       const schedule = generateRoundRobinSchedule(
-        activePlayers.map((p) => p.playerId),
+        eligiblePlayers.map((p) => p.playerId),
         { targetScore: rrTarget, matchIdPrefix: `${t.id}-RR` },
       );
       t.roundRobinRounds = schedule;
@@ -6076,7 +6467,7 @@ export class ArenaService {
     } else {
       const r1 = pairSwissRound({
         round: 1,
-        players: activePlayers.map((p) => ({
+        players: eligiblePlayers.map((p) => ({
           playerId: p.playerId,
           initialSeed: p.initialSeed,
           dropped: false,
@@ -6159,7 +6550,7 @@ export class ArenaService {
       this.store.globePins[t.pinId] = {
         ...this.store.globePins[t.pinId]!,
         status: 'LIVE_PULSING',
-        checkedInPlayers: activePlayers.length,
+        checkedInPlayers: eligiblePlayers.length,
         lastHeartbeatAtUtc: Date.now(),
       };
     }
@@ -8548,7 +8939,9 @@ export class ArenaService {
     pendingSubmissionsCount: number;
     entries: CommunityLeaderboardEntry[];
   } {
-    const baseEntries = this.store.leaderboardEntries ?? buildSeedCommunityLeaderboard();
+    const baseEntries =
+      this.store.leaderboardEntries ??
+      (this.isProductionSeedMode() ? [] : buildSeedCommunityLeaderboard());
     const regionFilter = params.region?.trim().toUpperCase();
     const tierFilter = params.tier?.trim().toUpperCase() as CommunityEventTier | 'ALL' | undefined;
     const q = params.q?.trim().toLowerCase();
@@ -10857,8 +11250,35 @@ export class ArenaService {
     primary.updatedAt = nowIso;
 
     // 2. Re-point all tournament organizer, player, waitlist, judge, officiation & ops audit refs
+    const fromOrgId = `org-user-${fromId}`;
+    const toOrgId = `org-user-${toId}`;
+    if (this.store.organizers?.[fromOrgId]) {
+      if (!this.store.organizers[toOrgId]) {
+        const fromOrg = this.store.organizers[fromOrgId]!;
+        this.store.organizers[toOrgId] = {
+          ...fromOrg,
+          organizerId: toOrgId,
+          displayName: primary.displayName,
+          name: primary.displayName,
+          handle: primary.handle.startsWith('@') ? primary.handle : `@${primary.handle}`,
+        };
+      }
+      delete this.store.organizers[fromOrgId];
+    }
+
     for (const t of Object.values(this.store.tournaments)) {
       let touched = false;
+      if (t.organizerId === fromOrgId && this.store.organizers?.[toOrgId]) {
+        t.organizerId = toOrgId;
+        if (t.pinId && this.store.globePins[t.pinId]) {
+          this.store.globePins[t.pinId] = {
+            ...this.store.globePins[t.pinId]!,
+            organizerId: toOrgId,
+            organizerName: this.store.organizers[toOrgId]!.name,
+          };
+        }
+        touched = true;
+      }
       if (t.organizerBladerId === fromId) {
         t.organizerBladerId = toId;
         touched = true;

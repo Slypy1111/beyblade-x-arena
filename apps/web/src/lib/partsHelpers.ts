@@ -248,7 +248,102 @@ export function formatSignatureDisplay(
   );
 }
 
-export function translateValidationIssue(issue: ValidationIssue): string {
+export function getSlotLabelLocalized(slot: HardwareSlot, locale: AppLocale = 'zh-HK'): string {
+  const cnMap: Record<HardwareSlot, string> = {
+    LOCK_CHIP: '锁定晶片',
+    BLADE_BODY: '旋刃主体',
+    MAIN_BLADE: '主旋刃',
+    METAL_BLADE: '金属刃',
+    OVER_BLADE: '超越刃',
+    ASSIST_BLADE: '辅助刃',
+    RATCHET: '固锁轮盘',
+    BIT: '轴心',
+  };
+  if (locale === 'zh-CN') return cnMap[slot] ?? SLOT_LABELS[slot].zh;
+  if (locale === 'en' || locale === 'ja' || locale === 'th') return SLOT_LABELS[slot].en;
+  return SLOT_LABELS[slot].zh;
+}
+
+export function getTopologyLabelLocalized(
+  topology: HardwareTopology,
+  locale: AppLocale = 'zh-HK',
+): string {
+  if (locale === 'zh-CN') {
+    const cn: Record<HardwareTopology, string> = {
+      UX_EXPAND_2_SLOT: 'UX Expand 一体 2格',
+      INTEGRATED_BIT_2_SLOT: '轮盘整合轴 2格',
+      STANDARD_3_SLOT: '标准 BX/UX 3格',
+      CX_STANDARD_4_SLOT: 'CX 客制 + 整合轴 4格',
+      CX_STANDARD_5_SLOT: 'CX 客制 5格',
+      CX_EXPAND_5_SLOT: 'CX Expand + 整合轴 5格',
+      CX_EXPAND_6_SLOT: '2026 CX Expand 6格',
+      UNKNOWN: '待补齐 / 未完成',
+    };
+    return cn[topology];
+  }
+  if (locale === 'en' || locale === 'ja' || locale === 'th') {
+    const enMap: Record<HardwareTopology, string> = {
+      UX_EXPAND_2_SLOT: 'UX Expand Integrated (2 Slots)',
+      INTEGRATED_BIT_2_SLOT: 'Integrated Bit (2 Slots)',
+      STANDARD_3_SLOT: 'Standard BX/UX (3 Slots)',
+      CX_STANDARD_4_SLOT: 'CX + Integrated Bit (4 Slots)',
+      CX_STANDARD_5_SLOT: 'CX Custom (5 Slots)',
+      CX_EXPAND_5_SLOT: 'CX Expand + Int. Bit (5 Slots)',
+      CX_EXPAND_6_SLOT: '2026 CX Expand (6 Slots)',
+      UNKNOWN: 'Incomplete',
+    };
+    return enMap[topology];
+  }
+  return TOPOLOGY_LABELS[topology].zh;
+}
+
+export function translateValidationIssue(
+  issue: ValidationIssue,
+  locale: AppLocale = 'zh-HK',
+): string {
+  const slotText = issue.slot ? `${getSlotLabelLocalized(issue.slot, locale)} (${issue.slot})` : issue.message;
+  if (locale === 'zh-CN') {
+    switch (issue.code) {
+      case 'UX_EXPAND_RATCHET_CONFLICT':
+        return '官方互斥规则：UX Expand 旋刃已内置固锁结构，禁止额外安装独立固锁轮盘 (Ratchet)。';
+      case 'UX_EXPAND_INTEGRATED_BIT_CONFLICT':
+        return '官方互斥规则：UX Expand 旋刃禁止搭配轮盘整合轴 (Tr / Op)，仅可安装标准轴心 (Bit)。';
+      case 'CLOCK_MIRAGE_NON_SIMPLE_RATCHET':
+        return '官方互斥规则：UX-16 钟表幻影 (Clock Mirage) 仅允许使用简易型固锁轮盘 (4-55 / 9-65 / 3-85 / M-65 / M-85)。';
+      case 'PAIRWISE_EXCLUSION_VIOLATION':
+        return `官方配对禁用：${issue.message}`;
+      case 'DUPLICATE_MOLD_IN_3ON3':
+        return `3on3 跨陀螺重复件违规（相同模具不可重复使用）：${issue.message}`;
+      case 'MISSING_CORE_CAPABILITY':
+      case 'MISSING_REQUIRED_SLOT':
+        return `尚缺必要槽位：${slotText}`;
+      case 'UNREQUESTED_SLOT_PART':
+        return `架构不兼容零件：${issue.message}`;
+      default:
+        return issue.message;
+    }
+  }
+  if (locale === 'en' || locale === 'ja' || locale === 'th') {
+    switch (issue.code) {
+      case 'UX_EXPAND_RATCHET_CONFLICT':
+        return 'Official exclusion: UX Expand integrated blades cannot use a standalone Ratchet.';
+      case 'UX_EXPAND_INTEGRATED_BIT_CONFLICT':
+        return 'Official exclusion: UX Expand blades cannot pair with a Ratchet-Integrated Bit (use standard Bit).';
+      case 'CLOCK_MIRAGE_NON_SIMPLE_RATCHET':
+        return 'Official exclusion: UX-16 Clock Mirage only permits simple ratchets (4-55 / 9-65 / 3-85 / M-65 / M-85).';
+      case 'PAIRWISE_EXCLUSION_VIOLATION':
+        return `Pairwise exclusion: ${issue.message}`;
+      case 'DUPLICATE_MOLD_IN_3ON3':
+        return `Duplicate mold across 3on3 slots: ${issue.message}`;
+      case 'MISSING_CORE_CAPABILITY':
+      case 'MISSING_REQUIRED_SLOT':
+        return `Missing required slot: ${slotText}`;
+      case 'UNREQUESTED_SLOT_PART':
+        return `Incompatible part for topology: ${issue.message}`;
+      default:
+        return issue.message;
+    }
+  }
   switch (issue.code) {
     case 'UX_EXPAND_RATCHET_CONFLICT':
       return '官方互斥規則：UX Expand 旋刃已內置固鎖結構，禁止額外安裝獨立固鎖輪盤 (Ratchet)。';
@@ -262,7 +357,7 @@ export function translateValidationIssue(issue: ValidationIssue): string {
       return `3on3 跨陀螺重複件違規（相同模具不可重複使用）：${issue.message}`;
     case 'MISSING_CORE_CAPABILITY':
     case 'MISSING_REQUIRED_SLOT':
-      return `尚欠必要槽位：${issue.slot ? `${SLOT_LABELS[issue.slot].zh} (${issue.slot})` : issue.message}`;
+      return `尚欠必要槽位：${slotText}`;
     case 'UNREQUESTED_SLOT_PART':
       return `架構不相容零件：${issue.message}`;
     default:

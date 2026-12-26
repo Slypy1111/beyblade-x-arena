@@ -25,6 +25,7 @@ import type {
 } from '@beyblade-x-arena/sync-protocol';
 import { extractCascadeResetDetails, extractForfeitMeta } from '../../lib/api.ts';
 import { useI18n } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 import type {
   CascadeResetDetails,
   EnrichedMatchState,
@@ -124,7 +125,8 @@ export function JudgeScorerDrawer({
   onForfeitMatch,
   onEditMatchScore,
 }: JudgeScorerDrawerProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const zh = makeZhText(locale);
   const [p1Slot, setP1Slot] = useState<DeckSlotIndex>(0);
   const [p2Slot, setP2Slot] = useState<DeckSlotIndex>(0);
   const [busy, setBusy] = useState(false);
@@ -341,7 +343,7 @@ export function JudgeScorerDrawer({
         {redacted || !snap ? (
           <div className="flex items-center gap-1.5 rounded border border-white/6 bg-white/[0.03] px-2 py-2 text-[11px] text-[#8B97A8]">
             <Lock size={14} className="text-[#FFB020]" />
-            <span>封閉牌表（依當前角色權限隱藏）</span>
+            <span>{zh('封閉牌表（依當前角色權限隱藏）', 'Closed Decklist (Hidden for role)')}</span>
           </div>
         ) : (
           <div className="space-y-1">
@@ -381,7 +383,7 @@ export function JudgeScorerDrawer({
                       />
                     )}
                     <span className="truncate text-[11px]">
-                      {combo ? formatComboDisplay(combo.partIds) : '未配置'}
+                      {combo ? formatComboDisplay(combo.partIds, locale) : zh('未配置', 'Empty')}
                     </span>
                   </div>
                   {lineInfo && (
@@ -402,18 +404,18 @@ export function JudgeScorerDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end bg-black/70 backdrop-blur-sm">
-      <div className="bezel-card-elevated flex max-h-[94vh] w-full flex-col rounded-t-3xl sm:h-full sm:max-h-none sm:max-w-xl sm:rounded-none sm:rounded-l-3xl border-l border-white/12">
+      <div className="bezel-card-elevated safe-pb flex max-h-[calc(100dvh-var(--safe-top)-0.5rem)] w-full flex-col rounded-t-3xl sm:h-full sm:max-h-none sm:max-w-xl sm:rounded-none sm:rounded-l-3xl border-l border-white/12">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+        <div className="safe-drawer-header flex items-center justify-between gap-2 border-b border-white/10 px-4 pb-3">
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="rounded bg-[#00D4FF]/15 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-[#00D4FF]">
                 {match.matchId}
               </span>
-              <span className="text-sm font-bold text-[#F4F7FA]">{match.roundLabel}</span>
+              <span className="text-sm font-bold text-[#F4F7FA]">{zh(match.roundLabel)}</span>
               {stadium && (
                 <span className="rounded border border-[#FFB020]/40 bg-[#FFB020]/12 px-1.5 py-0.5 font-mono-num text-[10px] text-[#FFB020]">
-                  {stadium.name}
+                  {zh(stadium.name)}
                 </span>
               )}
               {isForfeit && <WoBadge title={forfeitReasonText ?? undefined} />}
@@ -426,17 +428,17 @@ export function JudgeScorerDrawer({
               <span className="text-[#00D4FF]">TARGET {targetScore} PTS</span>
               {wakeLockActive && (
                 <span className="inline-flex items-center gap-1 rounded bg-[#10B981]/15 px-1.5 py-0.5 text-[#10B981]">
-                  <Sun size={11} weight="fill" /> 螢幕常亮
+                  <Sun size={11} weight="fill" /> {zh('螢幕常亮', 'Wake Lock')}
                 </span>
               )}
               {offlineSimulated && (
                 <span className="inline-flex items-center gap-1 text-[#FFB020]">
-                  <CloudSlash size={13} /> 飛行模式離線佇列中
+                  <CloudSlash size={13} /> {zh('飛行模式離線佇列中', 'Offline Queue Active')}
                 </span>
               )}
               {pendingCommands.length > 0 && (
                 <span className="rounded bg-[#FFB020]/20 px-1.5 py-0.5 text-[#FFB020]">
-                  待同步 {pendingCommands.length} 筆 (0ms 樂觀更新)
+                  {zh(`待同步 ${pendingCommands.length} 筆 (0ms 樂觀更新)`, `${pendingCommands.length} Pending Sync`)}
                 </span>
               )}
             </div>
@@ -446,7 +448,7 @@ export function JudgeScorerDrawer({
             type="button"
             onClick={onClose}
             className="rounded-lg border border-white/10 p-1.5 text-[#8B97A8] hover:text-white"
-            aria-label="關閉記分抽屜"
+            aria-label={zh('關閉記分抽屜', 'Close Scorer')}
           >
             <X size={16} />
           </button>
@@ -457,14 +459,14 @@ export function JudgeScorerDrawer({
           {dispatchError && (
             <div className="flex items-center gap-2 rounded-lg border border-[#FF3B5C]/50 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF8CA0]">
               <Warning size={16} className="shrink-0 text-[#FF3B5C]" />
-              <span>{dispatchError}</span>
+              <span>{zh(dispatchError)}</span>
             </div>
           )}
 
           {projection?.hasUnresolvedConflict && (
             <div className="flex items-center gap-2 rounded-lg border border-[#FF3B5C]/50 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF3B5C]">
               <Warning size={16} className="shrink-0" />
-              <span>偵測到多裁判版本衝突，已轉交主審 (Head Judge) 仲裁佇列。</span>
+              <span>{zh('偵測到多裁判版本衝突，已轉交主審 (Head Judge) 仲裁佇列。', 'Multi-judge conflict detected — escalated to Head Judge.')}</span>
             </div>
           )}
 
@@ -510,7 +512,7 @@ export function JudgeScorerDrawer({
                 {(['P1', 'P2'] as MatchSide[]).map((side) => (
                   <div key={side} className="space-y-2">
                     <div className="text-center text-[11px] font-bold text-[#A6B4C8]">
-                      {side === 'P1' ? `${p1Name} 得分` : `${p2Name} 得分`}
+                      {side === 'P1' ? `${p1Name} ${zh('得分', 'Scores')}` : `${p2Name} ${zh('得分', 'Scores')}`}
                     </div>
                     {FINISH_BUTTONS.map((btn) => (
                       <button
@@ -547,13 +549,13 @@ export function JudgeScorerDrawer({
                   onClick={() =>
                     void fire({
                       type: 'RELAUNCH',
-                      reason: '同時停轉 / 無效發射重射',
+                      reason: zh('同時停轉 / 無效發射重射', 'Simultaneous spin-stop / invalid launch'),
                     })
                   }
                   className="flex items-center justify-center gap-1 rounded-lg border border-white/12 bg-[#090C10] px-2.5 py-2 text-xs text-[#A6B4C8] hover:border-white/30 hover:text-white"
                 >
                   <ArrowCounterClockwise size={14} />
-                  <span>重射</span>
+                  <span>{zh('重射', 'Relaunch')}</span>
                 </button>
                 <button
                   type="button"
@@ -563,13 +565,13 @@ export function JudgeScorerDrawer({
                       type: 'PENALTY',
                       targetSide: 'P1',
                       pointsAwardedToOpponent: 1,
-                      reason: 'P1 發射違規 / 偷步',
+                      reason: zh('P1 發射違規 / 偷步', 'P1 launch penalty'),
                     })
                   }
                   className="flex items-center justify-center gap-1 rounded-xl border border-[#FF3B5C]/30 bg-[#FF3B5C]/8 px-2.5 py-2 text-xs text-[#FF3B5C] hover:bg-[#FF3B5C]/15"
                 >
                   <ShieldWarning size={14} />
-                  <span>P1 犯規</span>
+                  <span>{zh('P1 犯規', 'P1 Penalty')}</span>
                 </button>
                 <button
                   type="button"
@@ -579,13 +581,13 @@ export function JudgeScorerDrawer({
                       type: 'PENALTY',
                       targetSide: 'P2',
                       pointsAwardedToOpponent: 1,
-                      reason: 'P2 發射違規 / 偷步',
+                      reason: zh('P2 發射違規 / 偷步', 'P2 launch penalty'),
                     })
                   }
                   className="flex items-center justify-center gap-1 rounded-xl border border-[#FF3B5C]/30 bg-[#FF3B5C]/8 px-2.5 py-2 text-xs text-[#FF3B5C] hover:bg-[#FF3B5C]/15"
                 >
                   <ShieldWarning size={14} />
-                  <span>P2 犯規</span>
+                  <span>{zh('P2 犯規', 'P2 Penalty')}</span>
                 </button>
                 <button
                   type="button"
@@ -600,7 +602,7 @@ export function JudgeScorerDrawer({
                   className="flex items-center justify-center gap-1 rounded-xl border border-white/12 bg-[#05070B] px-2.5 py-2 text-xs text-[#A6B4C8] hover:border-white/30 hover:text-white disabled:opacity-40"
                 >
                   <ArrowUUpLeft size={14} />
-                  <span>撤回</span>
+                  <span>{zh('撤回', 'Undo')}</span>
                 </button>
               </div>
 
@@ -625,8 +627,14 @@ export function JudgeScorerDrawer({
                 <CheckCircle size={17} weight="bold" />
                 <span>
                   {canConfirm
-                    ? `確認賽果並推進淘汰樹（勝者：${scoreP1 > scoreP2 ? p1Name : p2Name}）`
-                    : `達 ${targetScore} 分後解鎖「確認賽果」`}
+                    ? zh(
+                        `確認賽果並推進淘汰樹（勝者：${scoreP1 > scoreP2 ? p1Name : p2Name}）`,
+                        `Confirm Match & Advance (${scoreP1 > scoreP2 ? p1Name : p2Name})`,
+                      )
+                    : zh(
+                        `達 ${targetScore} 分後解鎖「確認賽果」`,
+                        `Reach ${targetScore} pts to confirm match`,
+                      )}
                 </span>
               </button>
 
@@ -692,8 +700,8 @@ export function JudgeScorerDrawer({
               <div className="rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 px-4 py-3 text-center text-xs font-semibold text-[#10B981] space-y-2">
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <span>
-                    本場比賽已鎖定結算 · 勝者：
-                    {match.winnerId ? (playerNames.get(match.winnerId) ?? match.winnerId) : '無'}
+                    {zh('本場比賽已鎖定結算 · 勝者：', 'Match finalized · Winner: ')}
+                    {match.winnerId ? (playerNames.get(match.winnerId) ?? match.winnerId) : zh('無', 'None')}
                   </span>
                   {isForfeit && <WoBadge title={forfeitReasonText ?? undefined} />}
                 </div>
@@ -832,7 +840,7 @@ export function JudgeScorerDrawer({
           {/* Bout-by-Bout Audit Log */}
           <div className="rounded-xl border border-white/8 bg-[#090C10] p-3">
             <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#F4F7FA]">
-              <span>逐局事件審計帳本 (Event-Sourced Ledger)</span>
+              <span>{zh('逐局事件審計帳本 (Event-Sourced Ledger)', 'Event-Sourced Bout Ledger')}</span>
               <span className="font-mono-num text-[10px] text-[#6E7E94]">
                 {committedEvents.length + pendingCommands.length} EVENTS
               </span>
@@ -842,7 +850,7 @@ export function JudgeScorerDrawer({
               pendingCommands.length === 0 &&
               (!serverMatchLedger || serverMatchLedger.auditLog.length === 0) ? (
                 <div className="py-3 text-center text-[11px] text-[#6E7E94]">
-                  尚無記分事件，點擊上方終結按鈕開始計分。
+                  {zh('尚無記分事件，點擊上方終結按鈕開始計分。', 'No bouts logged yet — tap a finish button above.')}
                 </div>
               ) : (
                 <>
@@ -853,7 +861,7 @@ export function JudgeScorerDrawer({
                         key={entry.eventId}
                         className="flex items-center justify-between gap-2 rounded border border-white/6 bg-[#11161F] px-2.5 py-1.5"
                       >
-                        <span className="truncate text-[#A6B4C8]">{entry.summary}</span>
+                        <span className="truncate text-[#A6B4C8]">{zh(entry.summary)}</span>
                         <span className="shrink-0 font-mono-num text-[10px] text-[#10B981]">
                           COMMITTED
                         </span>

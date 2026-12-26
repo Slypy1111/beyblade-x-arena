@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowCounterClockwise,
@@ -153,11 +153,72 @@ function writeArchivedMeta(bladerId: string, entries: ArchivedMetaEntry[]): void
   }
 }
 
+const EVENTS_EXTRA_COPY: Record<
+  AppLocale,
+  {
+    loadFailed: string;
+    archivedNotice: (n: number) => string;
+    archiveFailed: string;
+    restoredNotice: (n: number) => string;
+    restoreFailed: string;
+    closeNoticeAria: string;
+    roleTabsAria: string;
+  }
+> = {
+  'zh-HK': {
+    loadFailed: '載入賽事資料失敗',
+    archivedNotice: (n) => `已歸檔 ${n} 場賽事（可隨時展開「恢復已歸檔」還原）。`,
+    archiveFailed: '歸檔賽事失敗',
+    restoredNotice: (n) => `已恢復 ${n} 場已歸檔賽事。`,
+    restoreFailed: '恢復已歸檔賽事失敗',
+    closeNoticeAria: '關閉提示',
+    roleTabsAria: '我的賽事角色切換',
+  },
+  'zh-CN': {
+    loadFailed: '加载赛事数据失败',
+    archivedNotice: (n) => `已归档 ${n} 场赛事（可随时展开「恢复已归档」还原）。`,
+    archiveFailed: '归档赛事失败',
+    restoredNotice: (n) => `已恢复 ${n} 场已归档赛事。`,
+    restoreFailed: '恢复已归档赛事失败',
+    closeNoticeAria: '关闭提示',
+    roleTabsAria: '我的赛事角色切换',
+  },
+  en: {
+    loadFailed: 'Failed to load tournaments',
+    archivedNotice: (n) => `Archived ${n} tournament(s). You can restore them anytime.`,
+    archiveFailed: 'Failed to archive tournaments',
+    restoredNotice: (n) => `Restored ${n} archived tournament(s).`,
+    restoreFailed: 'Failed to restore archived tournaments',
+    closeNoticeAria: 'Dismiss notice',
+    roleTabsAria: 'My Events role switcher',
+  },
+  ja: {
+    loadFailed: '大会データの読み込みに失敗しました',
+    archivedNotice: (n) => `${n} 件の大会をアーカイブしました（いつでも復元可能）。`,
+    archiveFailed: 'アーカイブに失敗しました',
+    restoredNotice: (n) => `${n} 件のアーカイブ大会を復元しました。`,
+    restoreFailed: '復元に失敗しました',
+    closeNoticeAria: '通知を閉じる',
+    roleTabsAria: 'マイ大会の役割切替',
+  },
+  th: {
+    loadFailed: 'โหลดข้อมูลการแข่งขันไม่สำเร็จ',
+    archivedNotice: (n) => `เก็บถาวรแล้ว ${n} รายการ (สามารถกู้คืนได้ทุกเมื่อ)`,
+    archiveFailed: 'เก็บถาวรไม่สำเร็จ',
+    restoredNotice: (n) => `กู้คืนแล้ว ${n} รายการ`,
+    restoreFailed: 'กู้คืนไม่สำเร็จ',
+    closeNoticeAria: 'ปิดการแจ้งเตือน',
+    roleTabsAria: 'สลับบทบาทการแข่งขันของฉัน',
+  },
+};
+
 export function MyEventsView({ onNavigate }: MyEventsViewProps) {
   const { user, demoLogin, demoLoginEnabled, openAuthModal } = useAuth();
   const { resolvedTheme } = useTheme();
   const { locale, t, formatNumber } = useI18n();
+  const extraCopy = EVENTS_EXTRA_COPY[locale] ?? EVENTS_EXTRA_COPY['zh-HK'];
   const isLight = resolvedTheme === 'light';
+  const archiveBusyRef = useRef(false);
 
   const [roleTab, setRoleTab] = useState<'REGISTERED' | 'MANAGED'>('REGISTERED');
   const [squareExpanded, setSquareExpanded] = useState(true);
@@ -196,13 +257,13 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
           setSquareUpdatedAt(sqRes.updatedAt);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : '載入賽事資料失敗');
+        setError(err instanceof Error ? err.message : extraCopy.loadFailed);
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [user],
+    [user, extraCopy.loadFailed],
   );
 
   useEffect(() => {
@@ -243,7 +304,8 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
   };
 
   const handleConfirmArchive = async () => {
-    if (!user || selectedIds.length === 0) return;
+    if (!user || selectedIds.length === 0 || archiveBusyRef.current) return;
+    archiveBusyRef.current = true;
     setArchiveBusy(true);
     setError(null);
     try {
@@ -270,19 +332,21 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
       setArchivedMeta(mergedMeta);
       writeArchivedMeta(user.bladerId, mergedMeta);
 
-      setStatusNotice(`已歸檔 ${selectedIds.length} 場賽事（可隨時展開「恢復已歸檔」還原）。`);
+      setStatusNotice(extraCopy.archivedNotice(selectedIds.length));
       setSelectedIds([]);
       setArchiveMode(false);
       await loadData({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '歸檔賽事失敗');
+      setError(err instanceof Error ? err.message : extraCopy.archiveFailed);
     } finally {
+      archiveBusyRef.current = false;
       setArchiveBusy(false);
     }
   };
 
   const handleRestoreArchived = async (entries: ArchivedMetaEntry[]) => {
-    if (!user || entries.length === 0) return;
+    if (!user || entries.length === 0 || archiveBusyRef.current) return;
+    archiveBusyRef.current = true;
     setArchiveBusy(true);
     setError(null);
     try {
@@ -313,12 +377,13 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
       );
       setArchivedMeta(remaining);
       writeArchivedMeta(user.bladerId, remaining);
-      setStatusNotice(`已恢復 ${entries.length} 場已歸檔賽事。`);
+      setStatusNotice(extraCopy.restoredNotice(entries.length));
       if (remaining.length === 0) setShowRestorePanel(false);
       await loadData({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '恢復已歸檔賽事失敗');
+      setError(err instanceof Error ? err.message : extraCopy.restoreFailed);
     } finally {
+      archiveBusyRef.current = false;
       setArchiveBusy(false);
     }
   };
@@ -599,7 +664,7 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            aria-label="關閉提示"
+            aria-label={extraCopy.closeNoticeAria}
             className="rounded-full p-1 opacity-80 hover:opacity-100"
           >
             <X size={14} />
@@ -679,7 +744,7 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
               {/* Dual-Pill Role Switcher: Cobalt Blue Player vs Crimson Organizer/Judge */}
               <div
                 role="tablist"
-                aria-label="我的賽事角色切換"
+                aria-label={extraCopy.roleTabsAria}
                 className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#05070B] p-1.5 sm:inline-grid sm:w-auto"
               >
                 <button

@@ -26,6 +26,8 @@ import {
   PART_BY_ID,
   formatComboDisplay,
 } from '../../lib/partsHelpers.ts';
+import { useI18n, type AppLocale } from '../../lib/i18n.tsx';
+import { makeZhText } from '../../lib/zhText.ts';
 
 interface PlayersDecksTabProps {
   tournamentStatus: TournamentStatus;
@@ -48,10 +50,14 @@ interface PlayersDecksTabProps {
   onOpenProfile?: (handle: string) => void;
 }
 
-function getOperationalStatusBadge(player: TournamentPlayer): {
+function getOperationalStatusBadge(
+  player: TournamentPlayer,
+  locale: AppLocale,
+): {
   label: string;
   cls: string;
 } {
+  const zh = makeZhText(locale);
   const status: PlayerOperationalStatus =
     player.playerStatus ??
     (player.droppedAfterRound !== null
@@ -65,45 +71,50 @@ function getOperationalStatusBadge(player: TournamentPlayer): {
   switch (status) {
     case 'PLAYING_TABLE':
       return {
-        label: `第 ${player.activeTableNumber ?? '?'} 桌對戰中`,
+        label: zh(`第 ${player.activeTableNumber ?? '?'} 桌對戰中`, `Table ${player.activeTableNumber ?? '?'} Live`),
         cls: 'border-[#FFB020]/50 bg-[#FFB020]/16 text-[#FFB020]',
       };
     case 'WAITING_PAIRING':
       return {
-        label: '等待對陣',
+        label: zh('等待對陣', 'Waiting'),
         cls: 'border-[#00D4FF]/45 bg-[#00D4FF]/14 text-[#00D4FF]',
       };
     case 'CHECKED_IN':
       return {
-        label: '已簽到',
+        label: zh('已簽到', 'Checked In'),
         cls: 'border-[#10B981]/45 bg-[#10B981]/14 text-[#10B981]',
       };
     case 'DROPPED':
       return {
-        label: '已退賽',
+        label: zh('已退賽', 'Dropped'),
         cls: 'border-[#FF3B5C]/50 bg-[#FF3B5C]/14 text-[#FF8CA0]',
       };
     default:
       return {
-        label: '已報名',
+        label: zh('已報名', 'Registered'),
         cls: 'border-white/15 bg-white/8 text-[#CBD5E1]',
       };
   }
 }
 
-function renderPureTextSnapshotSlots(snap: DeckSnapshot | null, redacted?: boolean) {
+function renderPureTextSnapshotSlots(
+  snap: DeckSnapshot | null,
+  locale: AppLocale,
+  redacted?: boolean,
+) {
+  const zh = makeZhText(locale);
   if (redacted) {
     return (
       <div className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-[#05070B] px-3 py-2 text-xs text-[#8B97A8]">
         <Lock size={14} className="text-[#FFB020]" />
-        <span>預賽封閉牌表（僅本人及裁判可見）</span>
+        <span>{zh('預賽封閉牌表（僅本人及裁判可見）', 'Closed Decklist (Owner & Judges Only)')}</span>
       </div>
     );
   }
   if (!snap) {
     return (
       <div className="rounded-xl border border-white/6 bg-[#05070B]/60 px-3 py-2 text-xs text-[#6E7E94]">
-        尚未填寫 3on3 配置
+        {zh('尚未填寫 3on3 配置', '3on3 deck not submitted')}
       </div>
     );
   }
@@ -134,7 +145,7 @@ function renderPureTextSnapshotSlots(snap: DeckSnapshot | null, redacted?: boole
                   style={{ backgroundColor: typeInfo.color }}
                 />
               )}
-              <span className="truncate text-[#F4F7FA]">{formatComboDisplay(slot.partIds)}</span>
+              <span className="truncate text-[#F4F7FA]">{formatComboDisplay(slot.partIds, locale)}</span>
             </div>
             {lineInfo && (
               <span
@@ -163,6 +174,8 @@ export function PlayersDecksTab({
   onDropOrRestorePlayer,
   onOpenProfile,
 }: PlayersDecksTabProps) {
+  const { locale } = useI18n();
+  const zh = makeZhText(locale);
   const [busyPlayerId, setBusyPlayerId] = useState<string | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkRawText, setBulkRawText] = useState('');
@@ -260,8 +273,10 @@ export function PlayersDecksTab({
           <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F7FA]">
             <UsersThree size={16} className="text-[#00D4FF]" />
             <span>
-              正選 {players.length} 人 · 已簽到 {statusCounts.checkedIn} 人
-              {statusCounts.dropped > 0 ? ` · 已退賽 ${statusCounts.dropped} 人` : ''}
+              {zh(
+                `正選 ${players.length} 人 · 已簽到 ${statusCounts.checkedIn} 人${statusCounts.dropped > 0 ? ` · 已退賽 ${statusCounts.dropped} 人` : ''}`,
+                `Roster ${players.length} · Checked In ${statusCounts.checkedIn}${statusCounts.dropped > 0 ? ` · Dropped ${statusCounts.dropped}` : ''}`,
+              )}
             </span>
           </span>
           <span className="rounded-full bg-[#00D4FF]/12 px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#00D4FF]">
@@ -278,19 +293,21 @@ export function PlayersDecksTab({
               setShowBulkModal(true);
             }}
             title={
-              isRosterEditable ? '直接貼上微信 / WhatsApp 接龍名單' : '開賽後已鎖定名單匯入'
+              isRosterEditable
+                ? zh('直接貼上微信 / WhatsApp 接龍名單', 'Paste WeChat / WhatsApp signup list')
+                : zh('開賽後已鎖定名單匯入', 'Roster locked after start')
             }
             className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/14 px-3.5 py-1.5 text-xs font-bold text-[#00D4FF] transition hover:bg-[#00D4FF] hover:text-[#05070B] disabled:opacity-40"
           >
             <ClipboardText size={14} weight="bold" />
-            <span>批量貼上接龍名單</span>
+            <span>{zh('批量貼上接龍名單', 'Bulk Paste Roster')}</span>
           </button>
         </div>
       </div>
 
       {actionBanner && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#10B981]/40 bg-[#10B981]/12 px-4 py-2.5 text-xs font-semibold text-[#10B981]">
-          <span>{actionBanner}</span>
+          <span>{zh(actionBanner)}</span>
           <button
             type="button"
             onClick={() => setActionBanner(null)}
@@ -307,10 +324,13 @@ export function PlayersDecksTab({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-xs font-extrabold text-[#FFB020]">
-                候補名單池 ({waitlist.length} 人等待補錄)
+                {zh(`候補名單池 (${waitlist.length} 人等待補錄)`, `Waitlist Pool (${waitlist.length} waiting)`)}
               </div>
               <p className="mt-0.5 text-[11px] text-[#FDE68A]">
-                使用密碼學隨機抽籤從候補池公正抽出補錄名額，自動建立選手檔案與檢錄票號。
+                {zh(
+                  '使用密碼學隨機抽籤從候補池公正抽出補錄名額，自動建立選手檔案與檢錄票號。',
+                  'Fair cryptographic random draw from waitlist with automatic check-in ticket generation.',
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -322,7 +342,7 @@ export function PlayersDecksTab({
                 onChange={(e) =>
                   setDrawCount(Math.max(1, Math.min(waitlist.length, Number(e.target.value) || 1)))
                 }
-                aria-label="候補抽選人數"
+                aria-label={zh('候補抽選人數', 'Waitlist draw count')}
                 className="font-mono-num w-16 rounded-full border border-[#FFB020]/50 bg-[#05070B] px-3 py-1.5 text-center text-xs font-bold text-white"
               />
               <button
@@ -332,7 +352,7 @@ export function PlayersDecksTab({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB020] px-4 py-1.5 text-xs font-extrabold text-[#05070B] hover:bg-[#FFC24D] disabled:opacity-45"
               >
                 <DiceFive size={15} weight="fill" />
-                <span>{drawBusy ? '抽籤中...' : '抽選補錄名單'}</span>
+                <span>{drawBusy ? zh('抽籤中...', 'Drawing...') : zh('抽選補錄名單', 'Draw Waitlist')}</span>
               </button>
             </div>
           </div>
@@ -362,7 +382,7 @@ export function PlayersDecksTab({
           const hasDiff =
             Boolean(reg?.phase2Changed) ||
             (Boolean(p1) && Boolean(p2) && p1?.contentHash !== p2?.contentHash);
-          const statusBadge = getOperationalStatusBadge(player);
+          const statusBadge = getOperationalStatusBadge(player, locale);
           const isDropped =
             player.droppedAfterRound !== null || player.playerStatus === 'DROPPED';
           const isBusy = busyPlayerId === player.playerId;
@@ -397,7 +417,7 @@ export function PlayersDecksTab({
                     {hasDiff && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/50 bg-[#FFB020]/14 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
                         <ArrowsLeftRight size={11} />
-                        Phase 2 已換裝
+                        {zh('Phase 2 已換裝', 'Phase 2 Updated')}
                       </span>
                     )}
                   </div>
@@ -407,7 +427,9 @@ export function PlayersDecksTab({
                       <span>· Glicko {Math.round(player.glickoRating)}</span>
                     )}
                     {player.dropReason && (
-                      <span className="text-[#FF8CA0]">· 退賽備註：{player.dropReason}</span>
+                      <span className="text-[#FF8CA0]">
+                        · {zh('退賽備註：', 'Drop Note: ')}{player.dropReason}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -417,7 +439,11 @@ export function PlayersDecksTab({
                   <button
                     type="button"
                     disabled={isBusy || isDropped || !isRosterEditable}
-                    title={isRosterEditable ? '切換選手現場簽到狀態' : '開賽後已鎖定簽到狀態'}
+                    title={
+                      isRosterEditable
+                        ? zh('切換選手現場簽到狀態', 'Toggle player check-in')
+                        : zh('開賽後已鎖定簽到狀態', 'Check-in locked after start')
+                    }
                     onClick={async () => {
                       setBusyPlayerId(player.playerId);
                       try {
@@ -435,7 +461,7 @@ export function PlayersDecksTab({
                     }`}
                   >
                     <CheckCircle size={12} weight={player.checkedIn ? 'fill' : 'regular'} />
-                    <span>{player.checkedIn ? '已簽到' : '簽到'}</span>
+                    <span>{player.checkedIn ? zh('已簽到', 'Checked In') : zh('簽到', 'Check In')}</span>
                   </button>
 
                   {isDropped ? (
@@ -456,7 +482,7 @@ export function PlayersDecksTab({
                       className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/45 bg-[#10B981]/12 px-2.5 py-1 text-[11px] font-bold text-[#10B981] hover:bg-[#10B981]/24"
                     >
                       <ArrowCounterClockwise size={12} weight="bold" />
-                      <span>恢復參賽</span>
+                      <span>{zh('恢復參賽', 'Restore')}</span>
                     </button>
                   ) : (
                     <button
@@ -469,7 +495,7 @@ export function PlayersDecksTab({
                       className="inline-flex items-center gap-1 rounded-full border border-[#FF3B5C]/35 bg-[#FF3B5C]/8 px-2.5 py-1 text-[11px] font-bold text-[#FF8CA0] hover:bg-[#FF3B5C]/20"
                     >
                       <Prohibit size={12} weight="bold" />
-                      <span>退賽 (Drop)</span>
+                      <span>{zh('退賽 (Drop)', 'Drop')}</span>
                     </button>
                   )}
 
@@ -479,7 +505,7 @@ export function PlayersDecksTab({
                     className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/45 bg-[#00D4FF]/12 px-3 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF] hover:text-[#05070B]"
                   >
                     <PencilSimple size={12} weight="bold" />
-                    <span>編輯 / 填寫 3on3 配置</span>
+                    <span>{zh('編輯 / 填寫 3on3 配置', 'Edit 3on3 Deck')}</span>
                   </button>
                 </div>
               </div>
@@ -487,19 +513,20 @@ export function PlayersDecksTab({
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <div className="mb-1.5 text-[11px] font-mono-num text-[#8B97A8]">
-                    Phase 1 · 預賽配置快照
+                    {zh('Phase 1 · 預賽配置快照', 'Phase 1 · Prelim Deck')}
                   </div>
-                  {renderPureTextSnapshotSlots(p1, reg?.phase1Redacted)}
+                  {renderPureTextSnapshotSlots(p1, locale, reg?.phase1Redacted)}
                 </div>
                 <div>
                   <div className="mb-1.5 text-[11px] font-mono-num text-[#00D4FF]">
-                    Phase 2 · 淘汰賽配置 {reg?.phase2ClonedFromPhase1 ? '(自動沿用)' : ''}
+                    {zh('Phase 2 · 淘汰賽配置', 'Phase 2 · Top Cut Deck')}{' '}
+                    {reg?.phase2ClonedFromPhase1 ? zh('(自動沿用)', '(Carried Over)') : ''}
                   </div>
                   {p2 || reg?.phase2Redacted ? (
-                    renderPureTextSnapshotSlots(p2, reg?.phase2Redacted)
+                    renderPureTextSnapshotSlots(p2, locale, reg?.phase2Redacted)
                   ) : (
                     <div className="rounded-xl border border-dashed border-white/8 bg-[#05070B]/40 px-3 py-2 text-xs text-[#6E7E94]">
-                      未晉級淘汰賽或尚未解鎖 Phase 2
+                      {zh('未晉級淘汰賽或尚未解鎖 Phase 2', 'Not in Top Cut or Phase 2 locked')}
                     </div>
                   )}
                 </div>
@@ -512,7 +539,7 @@ export function PlayersDecksTab({
       {/* Bulk Paste Roster Modal */}
       {showBulkModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setShowBulkModal(false)}
         >
           <div className="bezel-outer w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
@@ -520,10 +547,13 @@ export function PlayersDecksTab({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">
-                    批量貼上接龍名單
+                    {zh('批量貼上接龍名單', 'Bulk Paste Signup List')}
                   </h3>
                   <p className="mt-0.5 text-xs text-[#8B97A8]">
-                    直接貼上微信 / WhatsApp 接龍，自動剔除 1. / 1、/ (1) 序號並過濾重複名字；超出名額上限者自動進入候補池。
+                    {zh(
+                      '直接貼上微信 / WhatsApp 接龍，自動剔除 1. / 1、/ (1) 序號並過濾重複名字；超出名額上限者自動進入候補池。',
+                      'Paste WeChat / WhatsApp lists directly — numbering and duplicates are auto-stripped; overflow joins waitlist.',
+                    )}
                   </p>
                 </div>
                 <button
@@ -537,7 +567,7 @@ export function PlayersDecksTab({
 
               {bulkError && (
                 <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF8CA0]">
-                  {bulkError}
+                  {zh(bulkError)}
                 </div>
               )}
 
@@ -556,7 +586,7 @@ export function PlayersDecksTab({
                   onChange={(e) => setBulkAutoCheckIn(e.target.checked)}
                   className="accent-[#00D4FF]"
                 />
-                <span>匯入正選選手時同步標記為「已簽到」</span>
+                <span>{zh('匯入正選選手時同步標記為「已簽到」', 'Mark imported players as Checked In')}</span>
               </label>
 
               <div className="flex justify-end gap-2">
@@ -565,14 +595,14 @@ export function PlayersDecksTab({
                   onClick={() => setShowBulkModal(false)}
                   className="rounded-full border border-white/14 px-4 py-2 text-xs text-[#A6B4C8]"
                 >
-                  取消
+                  {zh('取消', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={bulkBusy}
                   className="rounded-full bg-[#00D4FF] px-5 py-2 text-xs font-extrabold text-[#05070B] hover:bg-[#3CE0FF] disabled:opacity-50"
                 >
-                  {bulkBusy ? '匯入中...' : '確認批量匯入'}
+                  {bulkBusy ? zh('匯入中...', 'Importing...') : zh('確認批量匯入', 'Import Roster')}
                 </button>
               </div>
             </form>
@@ -583,7 +613,7 @@ export function PlayersDecksTab({
       {/* Drop Player Confirmation Modal */}
       {dropTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setDropTarget(null)}
         >
           <div className="bezel-outer w-full max-w-md" onClick={(e) => e.stopPropagation()}>
@@ -592,7 +622,7 @@ export function PlayersDecksTab({
                 <div className="flex items-center gap-2 text-[#FF8CA0]">
                   <WarningCircle size={20} weight="fill" className="text-[#FF3B5C]" />
                   <h3 className="font-display text-lg font-extrabold text-[#F4F7FA]">
-                    退賽確認：{dropTarget.name}
+                    {zh('退賽確認：', 'Confirm Drop: ')}{dropTarget.name}
                   </h3>
                 </div>
                 <button
@@ -605,15 +635,20 @@ export function PlayersDecksTab({
               </div>
 
               <div className="rounded-2xl border border-[#10B981]/35 bg-[#10B981]/10 px-3.5 py-2.5 text-xs text-[#A7F3D0]">
-                退賽保護原則：該選手已完成的<strong>所有歷史對局比分、小分與對手 OMW% 均會完整保留</strong>，不會破壞既有積分榜，僅停止後續配對並可隨時撤銷退賽。
+                {zh(
+                  '退賽保護原則：該選手已完成的所有歷史對局比分、小分與對手 OMW% 均會完整保留，不會破壞既有積分榜，僅停止後續配對並可隨時撤銷退賽。',
+                  'All completed match scores and opponent OMW% remain intact. Only future pairings stop, and drop can be undone anytime.',
+                )}
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#F4F7FA]">退賽原因（選填）</label>
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {zh('退賽原因（選填）', 'Reason (Optional)')}
+                </label>
                 <input
                   value={dropReason}
                   onChange={(e) => setDropReason(e.target.value)}
-                  placeholder="例如：個人行程提前離場"
+                  placeholder={zh('例如：個人行程提前離場', 'e.g. Had to leave early')}
                   className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-xs text-white"
                 />
               </div>
@@ -624,14 +659,14 @@ export function PlayersDecksTab({
                   onClick={() => setDropTarget(null)}
                   className="rounded-full border border-white/14 px-4 py-2 text-xs text-[#A6B4C8]"
                 >
-                  取消
+                  {zh('取消', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={dropBusy}
                   className="rounded-full bg-[#FF3B5C] px-5 py-2 text-xs font-extrabold text-white hover:bg-[#FF5573] disabled:opacity-50"
                 >
-                  {dropBusy ? '處理中...' : '確認標記退賽'}
+                  {dropBusy ? zh('處理中...', 'Processing...') : zh('確認標記退賽', 'Confirm Drop')}
                 </button>
               </div>
             </form>

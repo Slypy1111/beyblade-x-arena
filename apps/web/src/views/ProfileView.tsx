@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BookmarkSimple,
@@ -21,7 +21,7 @@ import {
 } from '@phosphor-icons/react';
 import { ApiError, api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
-import { useI18n } from '../lib/i18n.tsx';
+import { useI18n, type AppLocale } from '../lib/i18n.tsx';
 import { generateWhiteBackedQrDataUrl } from '../lib/posterGenerator.ts';
 import {
   BEY_TYPE_LABELS,
@@ -40,6 +40,100 @@ import { TextDeckEditorModal } from '../components/TextDeckEditorModal.tsx';
 import { PersonalCardSheet } from '../components/PersonalCardSheet.tsx';
 
 const WEBAUTHN_PASSKEY_ENABLED = import.meta.env.VITE_ENABLE_WEBAUTHN === 'true';
+
+const PROFILE_SAFETY_COPY: Record<
+  AppLocale,
+  {
+    safetyTitle: string;
+    safetyDesc: string;
+    privacyBtn: string;
+    supportBtn: string;
+    deleteBtn: string;
+    deleteModalTitle: string;
+    deleteModalDesc: string;
+    confirmDeleteBtn: string;
+    deleteFailed: string;
+    notFoundErr: string;
+    updatedMsg: string;
+    updateFailed: string;
+  }
+> = {
+  'zh-HK': {
+    safetyTitle: '帳號安全與私隱管理',
+    safetyDesc: '你可隨時查閱私隱政策、聯絡支援團隊，或永久刪除你的 BX Arena 帳號與所有個人資料。',
+    privacyBtn: '私隱政策',
+    supportBtn: '技術支援',
+    deleteBtn: '永久刪除帳號',
+    deleteModalTitle: '確認永久刪除帳號？',
+    deleteModalDesc:
+      '此操作不可復原：系統將立即清除你的電郵、登入憑證、微信綁定、個人配裝庫與俱樂部會籍（歷史已完賽紀錄將匿名顯示為 Deleted Blader）。請在下方輸入 DELETE 確認：',
+    confirmDeleteBtn: '確認永久刪除',
+    deleteFailed: '刪除帳號失敗，請確認輸入 DELETE 並稍後再試。',
+    notFoundErr: '找不到此陀螺手檔案',
+    updatedMsg: '個人資料與 @handle 已更新！',
+    updateFailed: '更新失敗',
+  },
+  'zh-CN': {
+    safetyTitle: '账号安全与隐私管理',
+    safetyDesc: '你可随时查阅隐私政策、联系支持团队，或永久删除你的 BX Arena 账号与所有个人数据。',
+    privacyBtn: '隐私政策',
+    supportBtn: '技术支持',
+    deleteBtn: '永久删除账号',
+    deleteModalTitle: '确认永久删除账号？',
+    deleteModalDesc:
+      '此操作不可恢复：系统将立即清除你的邮箱、登录凭证、微信绑定、个人配装库与俱乐部会籍（历史已完赛记录将匿名显示为 Deleted Blader）。请在下方输入 DELETE 确认：',
+    confirmDeleteBtn: '确认永久删除',
+    deleteFailed: '删除账号失败，请确认输入 DELETE 后重试。',
+    notFoundErr: '未找到该陀螺手档案',
+    updatedMsg: '个人资料与 @handle 已更新！',
+    updateFailed: '更新失败',
+  },
+  en: {
+    safetyTitle: 'Account Safety & Privacy',
+    safetyDesc: 'Review our Privacy Policy, contact support@bxarena.com, or permanently delete your BX Arena account and personal data.',
+    privacyBtn: 'Privacy Policy',
+    supportBtn: 'Support',
+    deleteBtn: 'Delete Account',
+    deleteModalTitle: 'Permanently Delete Account?',
+    deleteModalDesc:
+      'This cannot be undone. Your email, sessions, WeChat link, saved garage loadouts, and club memberships will be permanently erased (completed historical matches remain anonymized as "Deleted Blader"). Type DELETE to confirm:',
+    confirmDeleteBtn: 'Confirm Permanent Delete',
+    deleteFailed: 'Account deletion failed. Please type DELETE and try again.',
+    notFoundErr: 'Blader profile not found',
+    updatedMsg: 'Profile and @handle updated!',
+    updateFailed: 'Failed to update profile',
+  },
+  ja: {
+    safetyTitle: 'アカウント安全・プライバシー管理',
+    safetyDesc: 'プライバシーポリシーの確認、サポート窓口への連絡、またはBX Arenaアカウントと個人データの完全削除が行えます。',
+    privacyBtn: 'プライバシーポリシー',
+    supportBtn: 'サポート',
+    deleteBtn: 'アカウントを完全削除',
+    deleteModalTitle: 'アカウントを完全に削除しますか？',
+    deleteModalDesc:
+      'この操作は取り消せません。メール・ログイン情報・保存済みデッキ・クラブ所属は即時削除されます（過去の完了済み試合記録は「Deleted Blader」として匿名保持されます）。確認のため下に DELETE と入力してください：',
+    confirmDeleteBtn: '完全削除を確定',
+    deleteFailed: 'アカウント削除に失敗しました。DELETE と入力して再試行してください。',
+    notFoundErr: 'ブレーダープロフィールが見つかりません',
+    updatedMsg: 'プロフィールと @handle を更新しました！',
+    updateFailed: '更新に失敗しました',
+  },
+  th: {
+    safetyTitle: 'ความปลอดภัยบัญชีและความเป็นส่วนตัว',
+    safetyDesc: 'อ่านนโยบายความเป็นส่วนตัว ติดต่อทีมช่วยเหลือ หรือลบบัญชี BX Arena และข้อมูลส่วนตัวของคุณอย่างถาวร',
+    privacyBtn: 'นโยบายความเป็นส่วนตัว',
+    supportBtn: 'ช่วยเหลือ',
+    deleteBtn: 'ลบบัญชีถาวร',
+    deleteModalTitle: 'ยืนยันการลบบัญชีถาวร?',
+    deleteModalDesc:
+      'ไม่สามารถย้อนกลับได้ ระบบจะลบอีเมล เซสชัน เด็คที่บันทึก และสมาชิกคลับทั้งหมดทันที (ประวัติแมตช์ที่จบแล้วจะแสดงแบบไม่ระบุตัวตนเป็น Deleted Blader) พิมพ์ DELETE ด้านล่างเพื่อยืนยัน:',
+    confirmDeleteBtn: 'ยืนยันลบบัญชีถาวร',
+    deleteFailed: 'ลบบัญชีไม่สำเร็จ กรุณาพิมพ์ DELETE แล้วลองใหม่',
+    notFoundErr: 'ไม่พบโปรไฟล์ผู้เล่นนี้',
+    updatedMsg: 'อัปเดตโปรไฟล์และ @handle เรียบร้อยแล้ว!',
+    updateFailed: 'อัปเดตไม่สำเร็จ',
+  },
+};
 
 interface ProfileViewProps {
   mode: 'me' | 'public';
@@ -182,6 +276,9 @@ function FinishRadarChart({ radar }: { radar: FinishRadar }) {
 export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const { user, loading: authLoading, openAuthModal, refreshUser, logout, deleteAccount } = useAuth();
   const { locale, t, formatNumber, formatDate } = useI18n();
+  const safetyCopy = PROFILE_SAFETY_COPY[locale] ?? PROFILE_SAFETY_COPY['zh-HK'];
+  const saveBusyRef = useRef(false);
+  const deleteBusyRef = useRef(false);
   const [profile, setProfile] = useState<PublicBladerProfile | null>(null);
   const [garage, setGarage] = useState<SavedLoadout[]>([]);
   const [loading, setLoading] = useState(true);
@@ -253,7 +350,7 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
         setGarage(pub.publicLoadouts);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '找不到此陀螺手檔案');
+      setError(err instanceof Error ? err.message : safetyCopy.notFoundErr);
     } finally {
       setLoading(false);
     }
@@ -265,17 +362,20 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveBusyRef.current) return;
+    saveBusyRef.current = true;
     setSaveBusy(true);
     setStatusMsg(null);
     try {
       await api.updateAuthProfile(editForm);
       await refreshUser();
       setEditing(false);
-      setStatusMsg('個人資料與 @handle 已更新！');
+      setStatusMsg(safetyCopy.updatedMsg);
       await loadProfileData();
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : '更新失敗');
+      setStatusMsg(err instanceof Error ? err.message : safetyCopy.updateFailed);
     } finally {
+      saveBusyRef.current = false;
       setSaveBusy(false);
     }
   };
@@ -388,10 +488,10 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('/u/nam_mk')}
+                onClick={() => onNavigate('/leaderboard')}
                 className="rounded-full border border-white/15 bg-[#05070B] px-5 py-3 text-xs font-bold text-[#F4F7FA]"
               >
-                {t('profile.sampleProfileBtn')}
+                {t('nav.leaderboard')}
               </button>
             </div>
           </div>
@@ -998,14 +1098,10 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-sm font-bold text-[#F4F7FA]">
-                {locale === 'zh-HK' || locale === 'zh-CN'
-                  ? '帳號安全與私隱管理'
-                  : 'Account Safety & Privacy'}
+                {safetyCopy.safetyTitle}
               </h3>
               <p className="mt-1 text-xs text-[#8B97A8]">
-                {locale === 'zh-HK' || locale === 'zh-CN'
-                  ? '你可隨時查閱私隱政策、聯絡支援團隊，或永久刪除你的 BX Arena 帳號與所有個人資料。'
-                  : 'Review our Privacy Policy, contact support@bxarena.com, or permanently delete your BX Arena account and personal data.'}
+                {safetyCopy.safetyDesc}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1014,14 +1110,14 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                 onClick={() => onNavigate('/privacy')}
                 className="rounded-full border border-white/12 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-white transition"
               >
-                {locale === 'zh-HK' || locale === 'zh-CN' ? '私隱政策' : 'Privacy Policy'}
+                {safetyCopy.privacyBtn}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/support')}
                 className="rounded-full border border-white/12 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-white transition"
               >
-                {locale === 'zh-HK' || locale === 'zh-CN' ? '技術支援' : 'Support'}
+                {safetyCopy.supportBtn}
               </button>
               <button
                 type="button"
@@ -1034,9 +1130,7 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3.5 py-1.5 text-xs font-bold text-[#FF3B5C] hover:bg-[#FF3B5C]/22 transition"
               >
                 <Trash size={13} weight="bold" />
-                <span>
-                  {locale === 'zh-HK' || locale === 'zh-CN' ? '永久刪除帳號' : 'Delete Account'}
-                </span>
+                <span>{safetyCopy.deleteBtn}</span>
               </button>
             </div>
           </div>
@@ -1045,18 +1139,16 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
 
       {deleteDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           onClick={() => !deleteBusy && setDeleteDialogOpen(false)}
         >
-          <div className="bezel-outer w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+          <div className="bezel-outer my-auto w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <div className="bezel-inner p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-extrabold text-[#FF3B5C]">
-                  {locale === 'zh-HK' || locale === 'zh-CN'
-                    ? '確認永久刪除帳號？'
-                    : 'Permanently Delete Account?'}
+                  {safetyCopy.deleteModalTitle}
                 </h3>
                 <button
                   type="button"
@@ -1068,15 +1160,16 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                 </button>
               </div>
               <p className="text-xs leading-relaxed text-[#CBD5E1]">
-                {locale === 'zh-HK' || locale === 'zh-CN'
-                  ? '此操作不可復原：系統將立即清除你的電郵、登入憑證、微信綁定、個人配裝庫與俱樂部會籍（歷史已完賽紀錄將匿名顯示為 Deleted Blader）。請在下方輸入 DELETE 確認：'
-                  : 'This cannot be undone. Your email, sessions, WeChat link, saved garage loadouts, and club memberships will be permanently erased (completed historical matches remain anonymized as "Deleted Blader"). Type DELETE to confirm:'}
+                {safetyCopy.deleteModalDesc}
               </p>
               <input
                 type="text"
                 data-testid="delete-account-confirm-input"
                 value={deleteConfirmInput}
-                onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                onChange={(e) => {
+                  setDeleteError(null);
+                  setDeleteConfirmInput(e.target.value);
+                }}
                 placeholder="DELETE"
                 className="w-full rounded-xl border border-[#FF3B5C]/40 bg-[#05070B] px-3.5 py-2.5 font-mono-num text-sm uppercase text-[#F4F7FA] focus:border-[#FF3B5C] focus:outline-none"
               />
@@ -1099,6 +1192,8 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                   data-testid="confirm-delete-account-btn"
                   disabled={deleteBusy || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
                   onClick={async () => {
+                    if (deleteBusyRef.current) return;
+                    deleteBusyRef.current = true;
                     setDeleteBusy(true);
                     setDeleteError(null);
                     try {
@@ -1107,19 +1202,16 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                       onNavigate('/');
                     } catch (err) {
                       setDeleteError(
-                        err instanceof Error ? err.message : 'Account deletion failed.',
+                        err instanceof Error ? err.message : safetyCopy.deleteFailed,
                       );
                     } finally {
+                      deleteBusyRef.current = false;
                       setDeleteBusy(false);
                     }
                   }}
                   className="rounded-full bg-[#FF3B5C] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-40"
                 >
-                  {deleteBusy
-                    ? '...'
-                    : locale === 'zh-HK' || locale === 'zh-CN'
-                      ? '確認永久刪除'
-                      : 'Confirm Permanent Delete'}
+                  {deleteBusy ? '...' : safetyCopy.confirmDeleteBtn}
                 </button>
               </div>
             </div>
@@ -1176,10 +1268,10 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
       {/* White-Backed Check-In QR Ticket Modal */}
       {qrTicketModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
           onClick={() => setQrTicketModal(null)}
         >
-          <div className="bezel-outer w-full max-w-xs" onClick={(e) => e.stopPropagation()}>
+          <div className="bezel-outer my-auto w-full max-w-xs" onClick={(e) => e.stopPropagation()}>
             <div className="bezel-inner p-6 text-center space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#F4F7FA]">
