@@ -1,8 +1,8 @@
 const apiClient = require('../../utils/api-client');
 
 function extractHostLabel(url) {
-  if (typeof url !== 'string') return 'beyblade.xtradereverse.com';
-  return url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || 'beyblade.xtradereverse.com';
+  if (typeof url !== 'string') return 'bxarena.com';
+  return url.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || 'bxarena.com';
 }
 
 function isSyntheticWechatEmail(email) {
@@ -42,7 +42,7 @@ function formatLinkError(err) {
 Page({
   data: {
     apiBaseUrl: '',
-    apiHostLabel: 'beyblade.xtradereverse.com',
+    apiHostLabel: 'bxarena.com',
     isLocalEndpoint: false,
     connectionState: 'checking',
     connectionLabel: '連線檢查中…',

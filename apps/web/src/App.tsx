@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { SplashScreen } from '@capacitor/splash-screen';
+import { StatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { MotionConfig } from 'motion/react';
 import {
   ArrowClockwise,
   CalendarCheck,
+  Camera,
   CaretDown,
   Check,
   Compass,
@@ -23,6 +27,7 @@ import {
   Wrench,
   X,
 } from '@phosphor-icons/react';
+import { isNativeCapacitor } from './lib/runtimeConfig.ts';
 import { AuthProvider, useAuth } from './lib/auth.tsx';
 import { ThemeProvider, useTheme, type ThemeMode } from './lib/theme.tsx';
 import {
@@ -60,6 +65,8 @@ import { MetaView } from './views/MetaView.tsx';
 import { ProfileView } from './views/ProfileView.tsx';
 import { IosPwaBanner } from './components/IosPwaBanner.tsx';
 import { MobileHubView } from './components/MobileHubView.tsx';
+import { LegalSupportView } from './views/LegalSupportView.tsx';
+import { QrCameraScannerModal, extractRouteFromQrPayload } from './components/QrCameraScannerModal.tsx';
 
 const CENTER_NAV: Array<{
   key: 'home' | 'events' | 'clubs' | 'stores' | 'leaderboard' | 'referees';
@@ -112,10 +119,43 @@ function ArenaShell() {
   const [activeTournamentId, setActiveTournamentId] = useState<string>('hk-mk-gp-35');
   const [moreDrawerOpen, setMoreDrawerOpen] = useState(false);
   const [localeMenuOpen, setLocaleMenuOpen] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [pwaState, setPwaState] = useState<PwaInstallState>(getPwaInstallState);
   const localeMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => subscribePwaInstall(setPwaState), []);
+
+  // Native Capacitor iOS/Android shell hooks: Universal Links, foreground resume catch-up, StatusBar & SplashScreen
+  useEffect(() => {
+    if (!isNativeCapacitor()) return;
+    void StatusBar.setStyle({ style: StatusBarStyle.Dark }).catch(() => {});
+    void SplashScreen.hide().catch(() => {});
+
+    let urlHandle: { remove: () => Promise<void> } | null = null;
+    let stateHandle: { remove: () => Promise<void> } | null = null;
+
+    void CapApp.addListener('appUrlOpen', ({ url }) => {
+      const target = extractRouteFromQrPayload(url);
+      if (target) {
+        navigatePath(target);
+      }
+    }).then((h) => {
+      urlHandle = h;
+    });
+
+    void CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('online'));
+      }
+    }).then((h) => {
+      stateHandle = h;
+    });
+
+    return () => {
+      void urlHandle?.remove();
+      void stateHandle?.remove();
+    };
+  }, []);
 
   const showPwaInstall = pwaState.canInstall && !pwaState.dismissed && !pwaState.isInstalled;
 
@@ -442,7 +482,17 @@ function ArenaShell() {
         )}
 
         {route.name === 'mobile' && <MobileHubView onNavigate={navigate} />}
+
+        {route.name === 'privacy' && <LegalSupportView mode="privacy" onNavigate={navigate} />}
+
+        {route.name === 'support' && <LegalSupportView mode="support" onNavigate={navigate} />}
       </main>
+
+      <QrCameraScannerModal
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        onDetectedPath={(path) => navigate(path)}
+      />
 
       {/* Clean Minimal Footer */}
       <footer className="border-t border-white/6 bg-[#05070B]/90">
@@ -509,6 +559,22 @@ function ArenaShell() {
             >
               <DeviceMobile size={13} weight="bold" className="shrink-0" />
               <span>{t('nav.footerMobileApp')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="footer-privacy-link"
+              onClick={() => navigate('/privacy')}
+              className="hover:text-[#00D4FF] transition"
+            >
+              Privacy
+            </button>
+            <button
+              type="button"
+              data-testid="footer-support-link"
+              onClick={() => navigate('/support')}
+              className="hover:text-[#00D4FF] transition"
+            >
+              Support
             </button>
             {showPwaInstall && (
               <span
@@ -698,6 +764,22 @@ function ArenaShell() {
 
               <button
                 type="button"
+                data-testid="drawer-scan-qr-btn"
+                onClick={() => {
+                  setMoreDrawerOpen(false);
+                  setQrScannerOpen(true);
+                }}
+                className="flex min-h-[48px] items-center justify-between rounded-2xl border border-[#00D4FF]/35 bg-[#00D4FF]/10 px-4 py-3 text-sm font-bold text-[#00D4FF]"
+              >
+                <span className="inline-flex items-center gap-3">
+                  <Camera size={18} weight="bold" />
+                  <span>{locale === 'zh-HK' || locale === 'zh-CN' ? '掃碼報名賽事' : 'Scan Tournament QR'}</span>
+                </span>
+                <span className="text-xs text-[#A6B4C8]">Camera</span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="drawer-mobile-app-link"
                 onClick={() => navigate('/mobile')}
                 className="flex min-h-[48px] items-center justify-between rounded-2xl border border-white/10 bg-[#05070B] px-4 py-3 text-sm font-bold text-[#F4F7FA]"
@@ -708,6 +790,23 @@ function ArenaShell() {
                 </span>
                 <span className="text-xs text-[#8B97A8]">{t('nav.drawerMobileSub')}</span>
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/privacy')}
+                  className="rounded-xl border border-white/10 bg-[#05070B] px-3 py-2.5 text-xs font-bold text-[#A6B4C8]"
+                >
+                  Privacy Policy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/support')}
+                  className="rounded-xl border border-white/10 bg-[#05070B] px-3 py-2.5 text-xs font-bold text-[#A6B4C8]"
+                >
+                  Support
+                </button>
+              </div>
 
               {showPwaInstall && (
                 <div

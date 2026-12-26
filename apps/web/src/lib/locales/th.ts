@@ -723,7 +723,7 @@ export const th: LocaleDictionary = {
   'mobile.iosTitle': 'แอปเต็มจอ iPhone (หน้าจอโฮม Safari ฟรีไม่ต้องรอ)',
   'mobile.iosSub': 'เปิดใช้งานเต็มจอไร้แถบ URL รองรับการจดคะแนนออฟไลน์แม้ในสนามชั้นใต้ดิน',
   'mobile.iosQrCaption': 'ใช้กล้อง iPhone สแกนเพื่อเปิดใน Safari',
-  'mobile.iosStep1': 'เปิด beyblade.xtradereverse.com ด้วยเบราว์เซอร์ Safari บน iPhone (ไม่ใช่ใน WeChat)',
+  'mobile.iosStep1': 'เปิด bxarena.com ด้วยเบราว์เซอร์ Safari บน iPhone (ไม่ใช่ใน WeChat)',
   'mobile.iosStep2': 'แตะไอคอน "แชร์" (กล่องมีลูกศรชี้ขึ้น) ตรงกลางด้านล่างสุดของหน้าจอ Safari',
   'mobile.iosStep3': 'เลื่อนลงแตะ "เพิ่มไปยังหน้าจอโฮม" แล้วแตะ "เพิ่ม" ไอคอนแอปเต็มจอจะขึ้นทันที',
   'mobile.iosVisualTitle': 'ภาพประกอบ 15 วินาที: แตะแค่ 3 ครั้ง',

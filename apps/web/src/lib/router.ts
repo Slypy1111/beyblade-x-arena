@@ -20,7 +20,9 @@ export type RouteMatch =
     }
   | { name: 'me' }
   | { name: 'profile'; handle: string }
-  | { name: 'mobile' };
+  | { name: 'mobile' }
+  | { name: 'privacy' }
+  | { name: 'support' };
 
 const SAFE_RETURN_PREFIXES = [
   '/',
@@ -39,6 +41,8 @@ const SAFE_RETURN_PREFIXES = [
   '/me',
   '/u/',
   '/mobile',
+  '/privacy',
+  '/support',
 ];
 
 export const RETURN_TO_QUERY_ALLOWLIST: ReadonlySet<string> = new Set([
@@ -165,6 +169,8 @@ export function parseLocation(pathname: string, search = ''): RouteMatch {
 
   if (cleanPath === '/' || cleanPath === '/index.html') return { name: 'home' };
   if (cleanPath === '/mobile') return { name: 'mobile' };
+  if (cleanPath === '/privacy') return { name: 'privacy' };
+  if (cleanPath === '/support') return { name: 'support' };
   if (cleanPath === '/events') return { name: 'events' };
   if (cleanPath === '/clubs') return { name: 'clubs' };
 

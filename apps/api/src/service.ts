@@ -177,11 +177,15 @@ import {
   AuthRuntimeStore,
   createSessionRecord,
   deriveHandleFromEmail,
+  dispatchOtpEmailViaCloudflare,
   dispatchOtpEmailViaResend,
   generateBladerId,
   generateSixDigitOtp,
   HANDLE_PATTERN,
+  hasCloudflareEmailConfig,
+  hasResendEmailConfig,
   hashSessionToken,
+  isAppleReviewAccount,
   isWechatSyntheticEmail,
   normalizeEmail,
   normalizeHandleInput,
@@ -189,11 +193,13 @@ import {
   resolveContributorBadge,
   toAuthUserDto,
   validateReturnTo,
+  verifyAppleReviewOtp,
   type OtpRuntimeOptions,
 } from './auth.js';
 import type { RealtimeHub } from './realtime.js';
 import {
   buildSyntheticBoutsForScore,
+  createProductionInitialSnapshot,
   createSeedSnapshot,
   DECK_ARCHETYPES,
   inferRegionFromCountry,
@@ -475,12 +481,29 @@ export class ArenaService {
     this.loadOrSeed();
   }
 
+  isProductionSeedMode(): boolean {
+    return (process.env.SEED_MODE ?? '').trim().toLowerCase() === 'production';
+  }
+
+  isDemoLoginEnabled(): boolean {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_LOGIN !== 'true') {
+      return false;
+    }
+    return !this.isProductionSeedMode() || process.env.ALLOW_DEMO_LOGIN === 'true';
+  }
+
   private ensureV2Collections(): void {
     const nowUtc = Date.now();
-    if (!this.store.users || Object.keys(this.store.users).length === 0) {
-      this.store.users = buildV5SeedUsers(buildSeedUsers(nowUtc), nowUtc);
-    } else if (!this.store.users['bld_hk_benj'] || !this.store.users['bld_hk_qa_player']) {
-      this.store.users = buildV5SeedUsers(this.store.users, nowUtc);
+    const isProdSeed = this.isProductionSeedMode();
+
+    if (!this.store.users) {
+      this.store.users = isProdSeed ? {} : buildV5SeedUsers(buildSeedUsers(nowUtc), nowUtc);
+    } else if (!isProdSeed) {
+      if (Object.keys(this.store.users).length === 0) {
+        this.store.users = buildV5SeedUsers(buildSeedUsers(nowUtc), nowUtc);
+      } else if (!this.store.users['bld_hk_benj'] || !this.store.users['bld_hk_qa_player']) {
+        this.store.users = buildV5SeedUsers(this.store.users, nowUtc);
+      }
     }
     if (!this.store.sessions) {
       this.store.sessions = {};
@@ -516,82 +539,99 @@ export class ArenaService {
       }
       this.store.stores = merged;
     }
-    if (!this.store.sparringBeacons || this.store.sparringBeacons.length === 0) {
+    if (!this.store.sparringBeacons) {
+      this.store.sparringBeacons = isProdSeed ? [] : build6ActiveSparringBeacons(nowUtc);
+    } else if (!isProdSeed && this.store.sparringBeacons.length === 0) {
       this.store.sparringBeacons = build6ActiveSparringBeacons(nowUtc);
     }
-    if (!this.store.leaderboardEntries || this.store.leaderboardEntries.length === 0) {
+    if (!this.store.leaderboardEntries) {
+      this.store.leaderboardEntries = isProdSeed ? [] : buildSeedCommunityLeaderboard();
+    } else if (!isProdSeed && this.store.leaderboardEntries.length === 0) {
       this.store.leaderboardEntries = buildSeedCommunityLeaderboard();
     }
     if (!this.store.leaderboardPendingSubmissions) {
       this.store.leaderboardPendingSubmissions = [];
     }
-    // Backfill v5 clubs, club members, announcements, join requests, referees & witness bookings
-    if (!this.store.clubs || this.store.clubs.length === 0) {
-      const seededClubs = buildV5SeedClubs(nowUtc);
-      this.store.clubs = seededClubs.clubs;
-      this.store.clubMembers = seededClubs.clubMembers;
-      this.store.clubAnnouncements = seededClubs.clubAnnouncements;
-      this.store.clubJoinRequests = seededClubs.clubJoinRequests;
+    if (!this.store.clubs || (!isProdSeed && this.store.clubs.length === 0)) {
+      if (isProdSeed) {
+        this.store.clubs = [];
+        this.store.clubMembers = this.store.clubMembers ?? [];
+        this.store.clubAnnouncements = this.store.clubAnnouncements ?? [];
+        this.store.clubJoinRequests = this.store.clubJoinRequests ?? [];
+      } else {
+        const seededClubs = buildV5SeedClubs(nowUtc);
+        this.store.clubs = seededClubs.clubs;
+        this.store.clubMembers = seededClubs.clubMembers;
+        this.store.clubAnnouncements = seededClubs.clubAnnouncements;
+        this.store.clubJoinRequests = seededClubs.clubJoinRequests;
+      }
     } else {
       if (!this.store.clubMembers) this.store.clubMembers = [];
       if (!this.store.clubAnnouncements) this.store.clubAnnouncements = [];
       if (!this.store.clubJoinRequests) this.store.clubJoinRequests = [];
     }
-    if (!this.store.refereeProfiles || this.store.refereeProfiles.length === 0) {
-      const seededRefs = buildV5SeedReferees(nowUtc);
-      this.store.refereeProfiles = seededRefs.refereeProfiles;
-      if (!this.store.witnessBookings || this.store.witnessBookings.length === 0) {
-        this.store.witnessBookings = seededRefs.witnessBookings;
+    if (!this.store.refereeProfiles || (!isProdSeed && this.store.refereeProfiles.length === 0)) {
+      if (isProdSeed) {
+        this.store.refereeProfiles = [];
+        this.store.witnessBookings = this.store.witnessBookings ?? [];
+      } else {
+        const seededRefs = buildV5SeedReferees(nowUtc);
+        this.store.refereeProfiles = seededRefs.refereeProfiles;
+        if (!this.store.witnessBookings || this.store.witnessBookings.length === 0) {
+          this.store.witnessBookings = seededRefs.witnessBookings;
+        }
       }
     } else if (!this.store.witnessBookings) {
       this.store.witnessBookings = [];
     }
 
-    // Backfill v3/v4/v5 seeded multi-city LIVE / MOMO / UX10 / Round-Robin / Timed Ranked Live / Upcoming HK tournaments & pin links
-    const requiredSeededTournamentIds = [
-      'hk-kt-rr-6',
-      'hk-mk-ranked-live',
-      'hk-wc-cx-open',
-      'hk-momo-s1-18',
-      'hk-ux10-ranked-19',
-      'jp-akiba-16u8l',
-      'th-bkk-gp-64',
-      'tw-tpe-open-32',
-      'cn-sz-open-32',
-      'kr-seoul-gp-32',
-    ];
-    const missingAnySeededTournament = requiredSeededTournamentIds.some(
-      (tid) => !this.store.tournaments[tid],
-    );
-    const hasUnlinkedLivePin = Object.values(this.store.globePins).some(
-      (pin) => pin.status === 'LIVE_PULSING' && !pin.tournamentId,
-    );
-    if (missingAnySeededTournament || hasUnlinkedLivePin) {
-      const fresh = createSeedSnapshot(nowUtc);
-      for (const tid of requiredSeededTournamentIds) {
-        if (!this.store.tournaments[tid] && fresh.tournaments[tid]) {
-          this.store.tournaments[tid] = fresh.tournaments[tid]!;
+    // Backfill v3/v4/v5 seeded multi-city tournaments only in demo/dev mode
+    if (!isProdSeed) {
+      const requiredSeededTournamentIds = [
+        'hk-kt-rr-6',
+        'hk-mk-ranked-live',
+        'hk-wc-cx-open',
+        'hk-momo-s1-18',
+        'hk-ux10-ranked-19',
+        'jp-akiba-16u8l',
+        'th-bkk-gp-64',
+        'tw-tpe-open-32',
+        'cn-sz-open-32',
+        'kr-seoul-gp-32',
+      ];
+      const missingAnySeededTournament = requiredSeededTournamentIds.some(
+        (tid) => !this.store.tournaments[tid],
+      );
+      const hasUnlinkedLivePin = Object.values(this.store.globePins).some(
+        (pin) => pin.status === 'LIVE_PULSING' && !pin.tournamentId,
+      );
+      if (missingAnySeededTournament || hasUnlinkedLivePin) {
+        const fresh = createSeedSnapshot(nowUtc);
+        for (const tid of requiredSeededTournamentIds) {
+          if (!this.store.tournaments[tid] && fresh.tournaments[tid]) {
+            this.store.tournaments[tid] = fresh.tournaments[tid]!;
+          }
         }
-      }
-      for (const [pinId, freshPin] of Object.entries(fresh.globePins)) {
-        const existingPin = this.store.globePins[pinId];
-        if (!existingPin) {
-          this.store.globePins[pinId] = freshPin;
-        } else if (freshPin.tournamentId && !existingPin.tournamentId) {
-          this.store.globePins[pinId] = {
-            ...existingPin,
-            name: freshPin.name,
-            localeNames: freshPin.localeNames,
-            checkedInPlayers: freshPin.checkedInPlayers,
-            maxPlayers: freshPin.maxPlayers,
-            tournamentId: freshPin.tournamentId,
-            joinCode: freshPin.joinCode,
-          };
+        for (const [pinId, freshPin] of Object.entries(fresh.globePins)) {
+          const existingPin = this.store.globePins[pinId];
+          if (!existingPin) {
+            this.store.globePins[pinId] = freshPin;
+          } else if (freshPin.tournamentId && !existingPin.tournamentId) {
+            this.store.globePins[pinId] = {
+              ...existingPin,
+              name: freshPin.name,
+              localeNames: freshPin.localeNames,
+              checkedInPlayers: freshPin.checkedInPlayers,
+              maxPlayers: freshPin.maxPlayers,
+              tournamentId: freshPin.tournamentId,
+              joinCode: freshPin.joinCode,
+            };
+          }
         }
-      }
-      for (const [pid, rating] of Object.entries(fresh.glickoRatings)) {
-        if (!this.store.glickoRatings[pid]) {
-          this.store.glickoRatings[pid] = rating;
+        for (const [pid, rating] of Object.entries(fresh.glickoRatings)) {
+          if (!this.store.glickoRatings[pid]) {
+            this.store.glickoRatings[pid] = rating;
+          }
         }
       }
     }
@@ -778,7 +818,9 @@ export class ArenaService {
     eventSeq: number;
   } {
     this.authRuntime.clear();
-    this.store = createSeedSnapshot(Date.now());
+    this.store = this.isProductionSeedMode()
+      ? createProductionInitialSnapshot(Date.now())
+      : createSeedSnapshot(Date.now());
     this.ensureV2Collections();
     this.rehydrateProcessorFromStore();
     // Synchronize stored syncEvents with processor-assigned eventSeqs
@@ -808,6 +850,9 @@ export class ArenaService {
     version: string;
     uptimeMs: number;
     eventSeq: number;
+    seedMode: 'production' | 'demo';
+    demoLoginEnabled: boolean;
+    minClientVersions: { ios: string; android: string; miniprogram: string };
     storageEngine: StorageEngineKind;
     sqliteJournalMode: string | null;
     dbSizeBytes: number | null;
@@ -824,6 +869,13 @@ export class ArenaService {
       version: '0.1.0',
       uptimeMs: Date.now() - this.startedAtMs,
       eventSeq: this.processor.getLatestSeq(),
+      seedMode: this.isProductionSeedMode() ? 'production' : 'demo',
+      demoLoginEnabled: this.isDemoLoginEnabled(),
+      minClientVersions: {
+        ios: '1.0.0',
+        android: '1.0.0',
+        miniprogram: '1.0.0',
+      },
       storageEngine: storageStats.storageEngine,
       sqliteJournalMode: storageStats.sqliteJournalMode,
       dbSizeBytes: storageStats.dbSizeBytes,
@@ -4397,12 +4449,29 @@ export class ArenaService {
       });
     }
 
+    if (isAppleReviewAccount(email)) {
+      return {
+        ok: true,
+        expiresInSeconds: OTP_TTL_SECONDS,
+      };
+    }
+
     const { code } = this.authRuntime.issueOtpChallenge(
       email,
       input.returnTo ? returnToCheck.safeReturnTo : null,
     );
 
-    if (process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM_EMAIL?.trim()) {
+    if (hasCloudflareEmailConfig()) {
+      try {
+        await dispatchOtpEmailViaCloudflare(email, code);
+      } catch (err) {
+        throw new HttpServiceError(
+          502,
+          'OTP_DELIVERY_FAILED',
+          err instanceof Error ? err.message : 'Failed to dispatch verification email via Cloudflare.',
+        );
+      }
+    } else if (hasResendEmailConfig()) {
       try {
         await dispatchOtpEmailViaResend(email, code);
       } catch (err) {
@@ -4412,6 +4481,16 @@ export class ArenaService {
           err instanceof Error ? err.message : 'Failed to dispatch verification email.',
         );
       }
+    } else if (
+      process.env.NODE_ENV === 'production' &&
+      this.isProductionSeedMode() &&
+      !this.authRuntime.hasExternalMailer()
+    ) {
+      throw new HttpServiceError(
+        503,
+        'OTP_MAILER_UNCONFIGURED',
+        'Transactional email delivery is not configured on this server.',
+      );
     }
 
     const response: {
@@ -4466,14 +4545,19 @@ export class ArenaService {
         : undefined;
 
     const email = normalizeEmail(input.email);
-    const verified = this.authRuntime.verifyOtpChallenge(email, input.code);
-    if (!verified.ok) {
-      throw new HttpServiceError(401, verified.errorCode, verified.message, {
-        remainingAttempts: verified.remainingAttempts,
-      });
+    const isReviewerMatch = verifyAppleReviewOtp(email, input.code);
+    let storedReturnTo: string | null = null;
+    if (!isReviewerMatch) {
+      const verified = this.authRuntime.verifyOtpChallenge(email, input.code);
+      if (!verified.ok) {
+        throw new HttpServiceError(401, verified.errorCode, verified.message, {
+          remainingAttempts: verified.remainingAttempts,
+        });
+      }
+      storedReturnTo = verified.storedReturnTo;
     }
 
-    const finalReturnToCheck = validateReturnTo(input.returnTo ?? verified.storedReturnTo ?? '/');
+    const finalReturnToCheck = validateReturnTo(input.returnTo ?? storedReturnTo ?? '/');
     const safeReturnTo = finalReturnToCheck.valid ? finalReturnToCheck.safeReturnTo : '/';
 
     const users = this.getUsersMap();
@@ -4802,6 +4886,88 @@ export class ArenaService {
       }
     }
     return { ok: true };
+  }
+
+  /**
+   * Apple App Store Review Guideline 5.1.1(v) self-service account deletion.
+   * Atomically revokes all sessions/link codes, erases user PII and garage,
+   * and anonymizes completed tournament records to preserve bracket integrity.
+   */
+  deleteAccount(
+    user: UserAccount,
+    input: { confirmPhrase: string },
+  ): { ok: true; deletedBladerId: string } {
+    if (input.confirmPhrase.trim().toUpperCase() !== 'DELETE') {
+      throw new HttpServiceError(
+        400,
+        'DELETE_CONFIRMATION_REQUIRED',
+        'Please type DELETE to confirm permanent account deletion.',
+      );
+    }
+
+    const targetId = user.bladerId;
+    const users = this.getUsersMap();
+    const sessions = this.getSessionsMap();
+    for (const [tokenHash, sess] of Object.entries(sessions)) {
+      if (sess.bladerId === targetId) {
+        delete sessions[tokenHash];
+      }
+    }
+
+    const linkCodes = this.getAccountLinkCodesMap();
+    for (const [code, rec] of Object.entries(linkCodes)) {
+      if (rec.issuerBladerId === targetId || rec.consumedByBladerId === targetId) {
+        delete linkCodes[code];
+      }
+    }
+
+    delete users[targetId];
+
+    this.store.clubMembers = this.getClubMembersArray().filter((m) => m.bladerId !== targetId);
+    this.store.clubJoinRequests = this.getClubJoinRequestsArray().filter(
+      (r) => r.bladerId !== targetId,
+    );
+    this.store.refereeProfiles = this.getRefereeProfilesArray().filter(
+      (r) => r.bladerId !== targetId,
+    );
+    this.store.sparringBeacons = (this.store.sparringBeacons ?? []).filter(
+      (b) => b.hostBladerId !== targetId,
+    );
+    this.store.ugcBlocks = (this.store.ugcBlocks ?? []).filter(
+      (b) => b.blockerUserId !== targetId && b.blockedUserId !== targetId,
+    );
+
+    for (const post of this.store.discussions ?? []) {
+      if (post.authorId === targetId) {
+        post.authorName = 'Deleted Blader';
+      }
+    }
+    for (const ann of this.getClubAnnouncementsArray()) {
+      if (ann.authorBladerId === targetId) {
+        ann.authorDisplayName = 'Deleted Blader';
+      }
+    }
+    for (const t of Object.values(this.store.tournaments ?? {})) {
+      if (t.organizerBladerId === targetId) {
+        t.organizerBladerId = null;
+      }
+      for (const p of t.players) {
+        if (p.bladerId === targetId || p.userId === targetId) {
+          p.name = 'Deleted Blader';
+          p.handle = 'deleted_blader';
+          p.bladerId = undefined;
+          p.userId = undefined;
+        }
+      }
+      for (const j of t.judges ?? []) {
+        if (j.bladerId === targetId) {
+          j.bladerId = null;
+        }
+      }
+    }
+
+    this.persist();
+    return { ok: true, deletedBladerId: targetId };
   }
 
   updateAuthProfile(
@@ -9087,8 +9253,16 @@ export class ArenaService {
     viewer?: UserAccount | null,
   ): ClubSummaryItem {
     const members = this.getClubMembersArray().filter((m) => m.clubId === club.clubId);
+    const blockedAuthorIds = viewer
+      ? new Set(
+          (this.store.ugcBlocks ?? [])
+            .filter((b) => b.blockerUserId === viewer.bladerId)
+            .map((b) => b.blockedUserId),
+        )
+      : new Set<string>();
+
     const announcements = this.getClubAnnouncementsArray()
-      .filter((a) => a.clubId === club.clubId)
+      .filter((a) => a.clubId === club.clubId && !blockedAuthorIds.has(a.authorBladerId))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt));
     const lbRow = leaderboardByClubId.get(club.clubId) ?? null;
 
@@ -9233,8 +9407,16 @@ export class ArenaService {
           a.joinedAt.localeCompare(b.joinedAt),
       );
 
+    const blockedAuthorIds = viewer
+      ? new Set(
+          (this.store.ugcBlocks ?? [])
+            .filter((b) => b.blockerUserId === viewer.bladerId)
+            .map((b) => b.blockedUserId),
+        )
+      : new Set<string>();
+
     const announcements = this.getClubAnnouncementsArray()
-      .filter((a) => a.clubId === club.clubId)
+      .filter((a) => a.clubId === club.clubId && !blockedAuthorIds.has(a.authorBladerId))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt));
 
     const myMembership = viewer
@@ -9429,6 +9611,67 @@ export class ArenaService {
     club.updatedAt = new Date().toISOString();
     this.persist();
     return { ok: true, club };
+  }
+
+  reportClubAnnouncement(
+    user: UserAccount,
+    clubId: string,
+    annId: string,
+    input: {
+      reason?: UgcReportReason;
+      details?: string;
+      blockAuthor?: boolean;
+    },
+  ): {
+    ok: true;
+    report: UgcReportDto;
+    blocked: boolean;
+  } {
+    this.getClubOrThrow(clubId);
+    const ann = this.getClubAnnouncementsArray().find(
+      (a) => a.clubId === clubId && a.announcementId === annId,
+    );
+    if (!ann) {
+      throw new HttpServiceError(
+        404,
+        'ANNOUNCEMENT_NOT_FOUND',
+        `Club announcement "${annId}" not found.`,
+      );
+    }
+
+    const reporterUserId = user.bladerId;
+    const cleanDetails =
+      input.details !== undefined
+        ? sanitizeDisplayText(input.details, { maxLength: 1000, allowNewlines: true }) || undefined
+        : undefined;
+    const now = Date.now();
+    const reportDto: UgcReportDto = {
+      reportId: `rep-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      reporterUserId,
+      targetUserId: ann.authorBladerId,
+      contentKind: 'CLUB_ANNOUNCEMENT',
+      contentId: ann.announcementId,
+      reason: input.reason ?? 'HARASSMENT_OR_HATE',
+      details: cleanDetails,
+      createdAtUtc: now,
+    };
+
+    const validated = validateUgcReport(reportDto);
+    this.store.ugcReports.push(validated);
+
+    let blocked = false;
+    if (input.blockAuthor && ann.authorBladerId !== reporterUserId) {
+      this.store.ugcBlocks.push({
+        blockerUserId: reporterUserId,
+        blockedUserId: ann.authorBladerId,
+        reason: cleanDetails ?? input.reason,
+        createdAtUtc: now,
+      });
+      blocked = true;
+    }
+
+    this.persist();
+    return { ok: true, report: validated, blocked };
   }
 
   async createClubAnnouncement(

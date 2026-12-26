@@ -1,0 +1,12 @@
+dbs:
+  - path: /app/data/arena.sqlite
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: arena.sqlite
+        endpoint: ${LITESTREAM_ENDPOINT}
+        region: auto
+        force-path-style: true
+        sync-interval: 1s
+        snapshot-interval: 1h
+        retention: 72h

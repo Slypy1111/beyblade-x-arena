@@ -22,7 +22,7 @@ const MP_ROOT = path.resolve(__dirname, '..');
 const PROJECT_CONFIG_PATH = path.join(MP_ROOT, 'project.config.json');
 
 const APPID_RE = /^wx[0-9a-f]{16}$/i;
-const DEFAULT_API_ORIGIN = 'https://beyblade.xtradereverse.com';
+const DEFAULT_API_ORIGIN = 'https://bxarena.com';
 
 function printHelp() {
   console.log(`Beyblade X Arena — WeChat Mini Program Release Configurator

@@ -154,7 +154,7 @@ function writeArchivedMeta(bladerId: string, entries: ArchivedMetaEntry[]): void
 }
 
 export function MyEventsView({ onNavigate }: MyEventsViewProps) {
-  const { user, demoLogin, openAuthModal } = useAuth();
+  const { user, demoLogin, demoLoginEnabled, openAuthModal } = useAuth();
   const { resolvedTheme } = useTheme();
   const { locale, t, formatNumber } = useI18n();
   const isLight = resolvedTheme === 'light';
@@ -628,7 +628,7 @@ export function MyEventsView({ onNavigate }: MyEventsViewProps) {
             </div>
 
             <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:min-w-[270px]">
-              {import.meta.env.DEV && (
+              {import.meta.env.DEV && demoLoginEnabled && (
                 <>
                   <button
                     type="button"

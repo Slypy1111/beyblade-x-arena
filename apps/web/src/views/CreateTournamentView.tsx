@@ -862,7 +862,7 @@ export function CreateTournamentView({ initialMode, onNavigate }: CreateTourname
           const created = res.tournament;
           const joinCode = created.joinCode ?? 'BX26-OPEN';
           const origin =
-            typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+            typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
 
           setCreatedPoster({
             tournamentId: created.id,

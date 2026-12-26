@@ -180,13 +180,17 @@ function FinishRadarChart({ radar }: { radar: FinishRadar }) {
 }
 
 export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
-  const { user, loading: authLoading, openAuthModal, refreshUser, logout } = useAuth();
+  const { user, loading: authLoading, openAuthModal, refreshUser, logout, deleteAccount } = useAuth();
   const { locale, t, formatNumber, formatDate } = useI18n();
   const [profile, setProfile] = useState<PublicBladerProfile | null>(null);
   const [garage, setGarage] = useState<SavedLoadout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [personalCardOpen, setPersonalCardOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Profile Edit State (self-only)
   const [editing, setEditing] = useState(false);
@@ -429,7 +433,7 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const totalWins = profile.tournamentsJoined.reduce((s, item) => s + item.wins, 0);
   const totalLosses = profile.tournamentsJoined.reduce((s, item) => s + item.losses, 0);
   const shareOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+    typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
   const profileShareUrl = `${shareOrigin}/u/${encodeURIComponent(profile.handle)}?ref=${encodeURIComponent(profile.handle)}`;
   const profileDeckLines = garage[0]?.slots.map(
     (s, idx) => `#${idx + 1} ${formatComboDisplay(s.partIds, locale)}`,
@@ -984,6 +988,144 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
           )}
         </div>
       </div>
+
+      {/* Apple Guideline 5.1.1(v) Account Safety, Privacy & Permanent Account Deletion */}
+      {isSelf && (
+        <div
+          data-testid="profile-account-safety-card"
+          className="bezel-card rounded-3xl p-6 space-y-4 border border-white/10"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-bold text-[#F4F7FA]">
+                {locale === 'zh-HK' || locale === 'zh-CN'
+                  ? '帳號安全與私隱管理'
+                  : 'Account Safety & Privacy'}
+              </h3>
+              <p className="mt-1 text-xs text-[#8B97A8]">
+                {locale === 'zh-HK' || locale === 'zh-CN'
+                  ? '你可隨時查閱私隱政策、聯絡支援團隊，或永久刪除你的 BX Arena 帳號與所有個人資料。'
+                  : 'Review our Privacy Policy, contact support@bxarena.com, or permanently delete your BX Arena account and personal data.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/privacy')}
+                className="rounded-full border border-white/12 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-white transition"
+              >
+                {locale === 'zh-HK' || locale === 'zh-CN' ? '私隱政策' : 'Privacy Policy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/support')}
+                className="rounded-full border border-white/12 bg-[#05070B] px-3.5 py-1.5 text-xs font-bold text-[#A6B4C8] hover:border-[#00D4FF]/50 hover:text-white transition"
+              >
+                {locale === 'zh-HK' || locale === 'zh-CN' ? '技術支援' : 'Support'}
+              </button>
+              <button
+                type="button"
+                data-testid="open-delete-account-btn"
+                onClick={() => {
+                  setDeleteConfirmInput('');
+                  setDeleteError(null);
+                  setDeleteDialogOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 px-3.5 py-1.5 text-xs font-bold text-[#FF3B5C] hover:bg-[#FF3B5C]/22 transition"
+              >
+                <Trash size={13} weight="bold" />
+                <span>
+                  {locale === 'zh-HK' || locale === 'zh-CN' ? '永久刪除帳號' : 'Delete Account'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteDialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !deleteBusy && setDeleteDialogOpen(false)}
+        >
+          <div className="bezel-outer w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="bezel-inner p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-extrabold text-[#FF3B5C]">
+                  {locale === 'zh-HK' || locale === 'zh-CN'
+                    ? '確認永久刪除帳號？'
+                    : 'Permanently Delete Account?'}
+                </h3>
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => setDeleteDialogOpen(false)}
+                  className="rounded-full border border-white/10 p-1.5 text-[#A6B4C8]"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed text-[#CBD5E1]">
+                {locale === 'zh-HK' || locale === 'zh-CN'
+                  ? '此操作不可復原：系統將立即清除你的電郵、登入憑證、微信綁定、個人配裝庫與俱樂部會籍（歷史已完賽紀錄將匿名顯示為 Deleted Blader）。請在下方輸入 DELETE 確認：'
+                  : 'This cannot be undone. Your email, sessions, WeChat link, saved garage loadouts, and club memberships will be permanently erased (completed historical matches remain anonymized as "Deleted Blader"). Type DELETE to confirm:'}
+              </p>
+              <input
+                type="text"
+                data-testid="delete-account-confirm-input"
+                value={deleteConfirmInput}
+                onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                placeholder="DELETE"
+                className="w-full rounded-xl border border-[#FF3B5C]/40 bg-[#05070B] px-3.5 py-2.5 font-mono-num text-sm uppercase text-[#F4F7FA] focus:border-[#FF3B5C] focus:outline-none"
+              />
+              {deleteError && (
+                <div className="rounded-xl border border-[#FF3B5C]/40 bg-[#FF3B5C]/12 px-3 py-2 text-xs text-[#FF3B5C]">
+                  {deleteError}
+                </div>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => setDeleteDialogOpen(false)}
+                  className="rounded-full border border-white/12 px-4 py-2 text-xs font-bold text-[#A6B4C8]"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-delete-account-btn"
+                  disabled={deleteBusy || deleteConfirmInput.trim().toUpperCase() !== 'DELETE'}
+                  onClick={async () => {
+                    setDeleteBusy(true);
+                    setDeleteError(null);
+                    try {
+                      await deleteAccount(deleteConfirmInput);
+                      setDeleteDialogOpen(false);
+                      onNavigate('/');
+                    } catch (err) {
+                      setDeleteError(
+                        err instanceof Error ? err.message : 'Account deletion failed.',
+                      );
+                    } finally {
+                      setDeleteBusy(false);
+                    }
+                  }}
+                  className="rounded-full bg-[#FF3B5C] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-40"
+                >
+                  {deleteBusy
+                    ? '...'
+                    : locale === 'zh-HK' || locale === 'zh-CN'
+                      ? '確認永久刪除'
+                      : 'Confirm Permanent Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inline Pure-Text 3on3 Loadout Editor Modal */}
       <TextDeckEditorModal

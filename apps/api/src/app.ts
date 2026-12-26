@@ -71,12 +71,14 @@ const ALWAYS_ALLOWED_ORIGINS = new Set([
   'http://localhost',
   'capacitor://localhost',
   'ionic://localhost',
+  'bxarena://localhost',
   'beybladex://localhost',
-  'https://beyblade.xtradereverse.com',
+  'https://bxarena.com',
+  'https://www.bxarena.com',
 ]);
 
 const DEV_LOCAL_ORIGIN_RE =
-  /^(?:https?:\/\/(?:localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::\d{1,5})?|capacitor:\/\/localhost|ionic:\/\/localhost|beybladex:\/\/localhost)$/i;
+  /^(?:https?:\/\/(?:localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::\d{1,5})?|capacitor:\/\/localhost|ionic:\/\/localhost|bxarena:\/\/localhost|beybladex:\/\/localhost)$/i;
 
 function isAllowedCorsOrigin(origin?: string): boolean {
   if (!origin) return true;
@@ -892,10 +894,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
 
   app.get('/api/auth/me', async (req) => {
     const user = service.getUserFromSessionToken(readSessionCookie(req));
+    const demoLoginEnabled = service.isDemoLoginEnabled();
     if (!user) {
-      return { authenticated: false, user: null };
+      return { authenticated: false, user: null, demoLoginEnabled };
     }
-    return { authenticated: true, user: toAuthUserDto(user) };
+    return { authenticated: true, user: toAuthUserDto(user), demoLoginEnabled };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -903,6 +906,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     service.logoutSession(token);
     clearSessionCookies(req, reply);
     return { ok: true };
+  });
+
+  app.delete('/api/auth/account', async (req, reply) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const body = z.object({ confirmPhrase: z.string().min(1).max(32) }).parse(req.body ?? {});
+    const result = service.deleteAccount(user, body);
+    clearSessionCookies(req, reply);
+    return result;
   });
 
   app.patch('/api/auth/profile', async (req) => {
@@ -1869,6 +1880,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     const user = service.requireAuthUser(readSessionCookie(req));
     const { clubId, annId } = req.params as { clubId: string; annId: string };
     return service.deleteClubAnnouncement(user, clubId, annId);
+  });
+
+  app.post('/api/clubs/:clubId/announcements/:annId/report', async (req) => {
+    const user = service.requireAuthUser(readSessionCookie(req));
+    const { clubId, annId } = req.params as { clubId: string; annId: string };
+    const body = ReportDiscussionBodySchema.parse(req.body ?? {});
+    return service.reportClubAnnouncement(user, clubId, annId, body);
   });
 
   app.post('/api/clubs/:clubId/join-requests', async (req, reply) => {

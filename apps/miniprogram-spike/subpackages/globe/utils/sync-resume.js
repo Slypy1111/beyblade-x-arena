@@ -12,8 +12,8 @@ const WECHAT_BG_CUTOFF_MS = 5000;
 const CURSOR_KEY = 'bxa_globe_event_seq_cursor';
 const API_BASE_URL_KEY = 'bxa_mp_api_base_url';
 const SESSION_TOKEN_KEY = 'bxa_mp_session_token';
-const DEFAULT_DEV_API_BASE_URL = 'https://beyblade.xtradereverse.com';
-const RELEASE_API_BASE_URL = 'https://beyblade.xtradereverse.com';
+const DEFAULT_DEV_API_BASE_URL = 'https://bxarena.com';
+const RELEASE_API_BASE_URL = 'https://bxarena.com';
 const CLIENT_SURFACE = 'WECHAT_MINIPROGRAM';
 
 function normalizeBaseUrl(rawUrl) {

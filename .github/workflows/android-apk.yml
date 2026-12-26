@@ -48,7 +48,7 @@ jobs:
 
       - name: Build Web PWA bundle for Capacitor (production API)
         env:
-          VITE_API_BASE_URL: https://beyblade.xtradereverse.com
+          VITE_API_BASE_URL: https://bxarena.com
         run: npm run build --workspace=@beyblade-x-arena/web
 
       - name: Sync Capacitor Android project
@@ -147,7 +147,7 @@ jobs:
         run: |
           SHA256="$(awk '{print $1}' BeybladeXArena-release.apk.sha256)"
           SIZE_HUMAN="$(ls -lh BeybladeXArena-release.apk | awk '{print $5}')"
-          RELEASE_NOTES=$(printf '## Beyblade X Arena v8 — Signed Android APK\n\n- **Direct Download**: `https://github.com/%s/releases/latest/download/BeybladeXArena-release.apk`\n- **API Endpoint**: `https://beyblade.xtradereverse.com`\n- **Commit**: `%s`\n- **APK Size**: `%s`\n- **SHA-256**: `%s`\n- **Signature**: Verified with Android `apksigner verify --verbose` using release keystore.\n' "${{ github.repository }}" "${{ github.sha }}" "$SIZE_HUMAN" "$SHA256")
+          RELEASE_NOTES=$(printf '## BX Arena v10 — Signed Android APK\n\n- **Direct Download**: `https://github.com/%s/releases/latest/download/BeybladeXArena-release.apk`\n- **API Endpoint**: `https://bxarena.com`\n- **Commit**: `%s`\n- **APK Size**: `%s`\n- **SHA-256**: `%s`\n- **Signature**: Verified with Android `apksigner verify --verbose` using release keystore.\n' "${{ github.repository }}" "${{ github.sha }}" "$SIZE_HUMAN" "$SHA256")
           if gh release view v8-latest >/dev/null 2>&1; then
             gh release upload v8-latest BeybladeXArena-release.apk BeybladeXArena-release.apk.sha256 --clobber
             gh release edit v8-latest --latest --title "Beyblade X Arena v8 (Android APK)" --notes "$RELEASE_NOTES"

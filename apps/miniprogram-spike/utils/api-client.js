@@ -4,11 +4,11 @@
  * Pure WeChat runtime APIs only (`wx.request`, `wx.login`, `wx.getStorageSync`,
  * `wx.setStorageSync`, `wx.removeStorageSync`). Zero DOM or Node globals.
  *
- * Defaults to `https://beyblade.xtradereverse.com` across all environments,
+ * Defaults to `https://bxarena.com` across all environments,
  * while supporting runtime override via `setApiBaseUrl('http://127.0.0.1:4000')`.
  */
 
-const DEFAULT_API_BASE_URL = 'https://beyblade.xtradereverse.com';
+const DEFAULT_API_BASE_URL = 'https://bxarena.com';
 const LOCAL_DEV_API_BASE_URL = 'http://127.0.0.1:4000';
 const DEFAULT_DEV_API_BASE_URL = DEFAULT_API_BASE_URL;
 const RELEASE_API_BASE_URL = DEFAULT_API_BASE_URL;
@@ -960,7 +960,7 @@ function getLiveGlobePins(params, options) {
 /**
  * Extracts a tournament join code from raw QR / scan results:
  * - Direct join code: `MK35-X9A2`
- * - Web invite URL: `https://beyblade.xtradereverse.com/join/MK35-X9A2?ref=benj_hk`
+ * - Web invite URL: `https://bxarena.com/join/MK35-X9A2?ref=benj_hk`
  * - Mini Program route/query: `/pages/join/join?code=MK35-X9A2`
  */
 function extractJoinCodeFromScan(rawText) {

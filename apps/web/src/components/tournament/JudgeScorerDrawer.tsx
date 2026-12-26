@@ -38,7 +38,11 @@ import {
   formatComboDisplay,
 } from '../../lib/partsHelpers.ts';
 import { ShieldBadge } from '../ShieldBadge.tsx';
-import { requestScreenWakeLock } from '../../lib/venueFeedback.ts';
+import {
+  requestScreenWakeLock,
+  triggerScoreHaptic,
+  triggerSuccessHaptic,
+} from '../../lib/venueFeedback.ts';
 import { WoBadge } from './MatchOpsModals.tsx';
 
 interface JudgeScorerDrawerProps {
@@ -245,6 +249,11 @@ export function JudgeScorerDrawer({
     setBusy(true);
     setDispatchError(null);
     try {
+      if (payload.type === 'RECORD_BOUT') {
+        triggerScoreHaptic(payload.finishType);
+      } else if (payload.type === 'CONFIRM_MATCH') {
+        triggerSuccessHaptic();
+      }
       await onDispatchCommand(match.matchId, payload);
       if (payload.type === 'RECORD_BOUT') {
         setP1Slot((s) => ((s + 1) % 3) as DeckSlotIndex);

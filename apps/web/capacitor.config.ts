@@ -6,10 +6,10 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * Runtime & Networking Contract:
  * - `server.androidScheme = 'https'` keeps Android WebView on a secure origin (`https://localhost`)
  *   so IndexedDB outbox persistence, WebCrypto, and Share APIs work reliably.
- * - `server.iosScheme = 'beybladex'` registers the custom iOS WKWebView scheme paired with
+ * - `server.iosScheme = 'bxarena'` registers the custom iOS WKWebView scheme paired with
  *   Universal Links (`public/.well-known/apple-app-site-association`).
  * - Because native bundles load static assets from `webDir: 'dist'` instead of the API origin,
- *   production APK/iOS builds MUST set `VITE_API_BASE_URL` (e.g. `https://beyblade.xtradereverse.com`)
+ *   production APK/iOS builds MUST set `VITE_API_BASE_URL` (e.g. `https://bxarena.com`)
  *   before running `npm --workspace apps/web run build && npm --workspace apps/web run cap:sync`.
  *   `src/lib/runtimeConfig.ts` automatically routes REST, SSE, CSV exports, and WSS streams to
  *   `VITE_API_BASE_URL` and attaches `X-Client-Surface` + `Authorization: Bearer <token>` inside
@@ -20,12 +20,12 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const DEEP_MIDNIGHT_NAVY = '#0E1525';
 
 const config: CapacitorConfig = {
-  appId: 'arena.beybladex.app',
-  appName: 'Beyblade X Arena',
+  appId: 'com.bxarena.app',
+  appName: 'BX Arena',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    iosScheme: 'beybladex',
+    iosScheme: 'bxarena',
     cleartext: false,
   },
   ios: {

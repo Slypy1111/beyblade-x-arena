@@ -189,6 +189,7 @@ export type UgcContentKind =
   | 'TOURNAMENT_PIN'
   | 'VENUE_NOTE'
   | 'DECK_SQUARE_POST'
+  | 'CLUB_ANNOUNCEMENT'
   | 'PLAYER_PROFILE';
 
 export type UgcReportReason =

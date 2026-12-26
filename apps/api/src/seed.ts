@@ -2713,3 +2713,37 @@ export function createSeedSnapshot(nowUtc: number = Date.now()): ArenaStoreSnaps
     witnessBookings,
   };
 }
+
+/**
+ * Pure production initial snapshot (`SEED_MODE=production`).
+ * Retains the 630 real Hong Kong & global Beyblade shop directory while starting
+ * with zero demo tournaments, zero virtual bladers, and zero fake clubs.
+ */
+export function createProductionInitialSnapshot(nowUtc: number = Date.now()): ArenaStoreSnapshot {
+  return {
+    schemaVersion: 1,
+    updatedAt: new Date(nowUtc).toISOString(),
+    tournaments: {},
+    organizers: {},
+    globePins: {},
+    discussions: [],
+    ugcReports: [],
+    ugcBlocks: [],
+    glickoRatings: {},
+    syncEvents: [],
+    conflicts: [],
+    users: {},
+    sessions: {},
+    accountLinkCodes: {},
+    stores: build520OpenDataStores(nowUtc),
+    sparringBeacons: [],
+    leaderboardEntries: [],
+    leaderboardPendingSubmissions: [],
+    clubs: [],
+    clubMembers: [],
+    clubAnnouncements: [],
+    clubJoinRequests: [],
+    refereeProfiles: [],
+    witnessBookings: [],
+  };
+}

@@ -1,3 +1,6 @@
+import { Share } from '@capacitor/share';
+import { isNativeCapacitor } from './runtimeConfig.ts';
+
 export type ShareLocale = 'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th';
 
 export interface ShareLocaleConfig {
@@ -371,7 +374,7 @@ export function buildAttributedUrl(
   const fallbackOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://arena.beybladex.app';
+      : 'https://bxarena.com';
 
   try {
     const parsed = new URL(baseUrl, fallbackOrigin);
@@ -421,6 +424,23 @@ export async function shareNativePosterFile(opts: {
   text: string;
   url: string;
 }): Promise<'SHARED_FILE' | 'SHARED_LINK' | 'UNSUPPORTED' | 'CANCELLED'> {
+  if (isNativeCapacitor()) {
+    try {
+      await Share.share({
+        title: opts.title,
+        text: opts.text,
+        url: opts.url,
+        dialogTitle: opts.title,
+      });
+      return 'SHARED_LINK';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (msg.includes('cancel') || msg.includes('dismiss')) {
+        return 'CANCELLED';
+      }
+    }
+  }
+
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
     return 'UNSUPPORTED';
   }

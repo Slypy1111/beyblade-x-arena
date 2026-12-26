@@ -284,14 +284,105 @@ export function toAuthUserDto(user: UserAccount): AuthUserDto {
   };
 }
 
+export function hasCloudflareEmailConfig(): boolean {
+  const accountId = process.env.CF_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CF_EMAIL_API_TOKEN?.trim();
+  const fromEmail = (process.env.OTP_FROM_EMAIL ?? process.env.CF_EMAIL_FROM)?.trim();
+  return Boolean(accountId && apiToken && fromEmail);
+}
+
+export function hasResendEmailConfig(): boolean {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail = (process.env.RESEND_FROM_EMAIL ?? process.env.OTP_FROM_EMAIL)?.trim();
+  return Boolean(apiKey && fromEmail);
+}
+
+export function isAppleReviewAccount(email: string): boolean {
+  const reviewEmail = process.env.APPLE_REVIEW_EMAIL?.trim().toLowerCase();
+  const reviewOtp = process.env.APPLE_REVIEW_OTP?.trim();
+  if (!reviewEmail || !reviewOtp || reviewOtp.length < 6) return false;
+  return email.trim().toLowerCase() === reviewEmail;
+}
+
+export function verifyAppleReviewOtp(email: string, code: string): boolean {
+  if (!isAppleReviewAccount(email)) return false;
+  const expected = process.env.APPLE_REVIEW_OTP?.trim() ?? '';
+  const candidate = code.trim();
+  if (candidate.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(candidate), Buffer.from(expected));
+}
+
+function buildOtpEmailContent(code: string): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const ttlMinutes = Math.max(1, Math.floor(OTP_TTL_SECONDS / 60));
+  return {
+    subject: `BX Arena Verification Code: ${code}`,
+    text: `Your BX Arena 6-digit login code is ${code}. It expires in ${ttlMinutes} minutes.\n\n您的 BX Arena 6 位登入驗證碼為 ${code}，有效時間 ${ttlMinutes} 分鐘。`,
+    html: `<div style="font-family:system-ui,-apple-system,sans-serif;padding:24px;background:#090d16;color:#f8fafc;border-radius:14px;max-width:480px;">
+      <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:2px;font-weight:700;">BX ARENA · TOURNAMENT PLATFORM</p>
+      <p style="margin:0 0 14px;font-size:15px;">Your 6-digit verification code / 您的 6 位登入驗證碼：</p>
+      <p style="margin:0 0 16px;font-size:34px;font-weight:800;letter-spacing:8px;color:#ffffff;">${code}</p>
+      <p style="margin:0;font-size:13px;color:#94a3b8;">Expires in ${ttlMinutes} minutes. If you did not request this code, ignore this email.</p>
+    </div>`,
+  };
+}
+
+function parseFromAddress(raw: string): { address: string; name?: string } {
+  const trimmed = raw.trim();
+  const angleMatch = /^(.*?)\s*<([^<>@\s]+@[^<>@\s]+)>$/.exec(trimmed);
+  if (angleMatch?.[2]) {
+    const name = angleMatch[1]?.trim().replace(/^"|"$/g, '');
+    return name ? { address: angleMatch[2].trim(), name } : { address: angleMatch[2].trim() };
+  }
+  return { address: trimmed };
+}
+
+export async function dispatchOtpEmailViaCloudflare(email: string, code: string): Promise<boolean> {
+  const accountId = process.env.CF_ACCOUNT_ID?.trim();
+  const apiToken = process.env.CF_EMAIL_API_TOKEN?.trim();
+  const fromEmail = (process.env.OTP_FROM_EMAIL ?? process.env.CF_EMAIL_FROM)?.trim();
+  if (!accountId || !apiToken || !fromEmail) {
+    return false;
+  }
+
+  const content = buildOtpEmailContent(code);
+  const res = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/email/sending/send`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: parseFromAddress(fromEmail),
+        to: email,
+        subject: content.subject,
+        text: content.text,
+        html: content.html,
+      }),
+    },
+  );
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Cloudflare Email Sending error (${res.status}): ${errText.slice(0, 240)}`);
+  }
+
+  return true;
+}
+
 export async function dispatchOtpEmailViaResend(email: string, code: string): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail = process.env.RESEND_FROM_EMAIL?.trim();
+  const fromEmail = (process.env.RESEND_FROM_EMAIL ?? process.env.OTP_FROM_EMAIL)?.trim();
   if (!apiKey || !fromEmail) {
     return false;
   }
 
-  const ttlMinutes = Math.max(1, Math.floor(OTP_TTL_SECONDS / 60));
+  const content = buildOtpEmailContent(code);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -301,14 +392,9 @@ export async function dispatchOtpEmailViaResend(email: string, code: string): Pr
     body: JSON.stringify({
       from: fromEmail,
       to: [email],
-      subject: `Beyblade X Arena Verification Code: ${code}`,
-      text: `Your Beyblade X Arena 6-digit verification code is ${code}. It expires in ${ttlMinutes} minutes.`,
-      html: `<div style="font-family:system-ui,-apple-system,sans-serif;padding:20px;background:#090d16;color:#f8fafc;border-radius:12px;">
-        <p style="margin:0 0 8px;color:#38bdf8;font-size:12px;letter-spacing:2px;font-weight:700;">BEYBLADE X ARENA</p>
-        <p style="margin:0 0 16px;font-size:15px;">Your 6-digit verification code:</p>
-        <p style="margin:0 0 16px;font-size:32px;font-weight:800;letter-spacing:6px;color:#ffffff;">${code}</p>
-        <p style="margin:0;font-size:13px;color:#94a3b8;">Expires in ${ttlMinutes} minutes. If you did not request this code, ignore this email.</p>
-      </div>`,
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
     }),
   });
 
@@ -372,9 +458,7 @@ export class AuthRuntimeStore {
     if (this.externalMailerConfigured !== undefined) {
       return this.externalMailerConfigured;
     }
-    const hasKey = Boolean(process.env.RESEND_API_KEY?.trim());
-    const hasSender = Boolean(process.env.RESEND_FROM_EMAIL?.trim());
-    return hasKey && hasSender;
+    return hasCloudflareEmailConfig() || hasResendEmailConfig();
   }
 
   /**

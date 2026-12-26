@@ -269,7 +269,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
     }, 30_000);
 
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
     void generateWhiteBackedQrDataUrl(`${origin}/join/MK35-X9A2`, 220).then((url) => {
       if (active) setSampleQr(url);
     });
@@ -491,7 +491,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
     const code = t?.joinCode ?? selectedBeacon?.joinCode;
     if (!code) return;
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
     setQrPosterInput({
       tournamentName: t?.name ?? selectedBeacon?.label ?? 'Beyblade X 賽事',
       joinCode: code,

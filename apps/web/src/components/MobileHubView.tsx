@@ -18,11 +18,11 @@ import {
 import { useI18n } from '../lib/i18n.tsx';
 import { getClientSurface } from '../lib/runtimeConfig.ts';
 
-export const PRODUCTION_PUBLIC_URL = 'https://beyblade.xtradereverse.com';
+export const PRODUCTION_PUBLIC_URL = 'https://bxarena.com';
 export const ANDROID_APK_RELEASE_URL =
   'https://github.com/Slypy1111/beyblade-x-arena/releases/latest/download/BeybladeXArena-release.apk';
 export const LIVE_DEMO_INVITE_CODE = 'MK35-X9A2';
-export const API_ENDPOINT_HOST = 'beyblade.xtradereverse.com';
+export const API_ENDPOINT_HOST = 'bxarena.com';
 export const LIVE_DEMO_JOIN_URL = `${PRODUCTION_PUBLIC_URL}/join/${LIVE_DEMO_INVITE_CODE}`;
 
 interface QrSet {

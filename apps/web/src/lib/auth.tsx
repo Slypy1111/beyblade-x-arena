@@ -14,9 +14,11 @@ export interface AuthPromptOptions {
 interface AuthContextValue {
   user: AuthUserDto | null;
   loading: boolean;
+  demoLoginEnabled: boolean;
   refreshUser: () => Promise<AuthUserDto | null>;
   demoLogin: (handle?: string) => Promise<AuthUserDto>;
   logout: () => Promise<void>;
+  deleteAccount: (confirmPhrase: string) => Promise<void>;
   openAuthModal: (opts?: AuthPromptOptions) => void;
   requireAuth: (
     action: (user: AuthUserDto) => void | Promise<void>,
@@ -29,6 +31,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUserDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [demoLoginEnabled, setDemoLoginEnabled] = useState<boolean>(import.meta.env.DEV);
   const [modalState, setModalState] = useState<{
     open: boolean;
     title?: string;
@@ -44,6 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await api.getAuthMe();
       const nextUser = res.authenticated && res.user ? res.user : null;
+      if (typeof res.demoLoginEnabled === 'boolean') {
+        setDemoLoginEnabled(res.demoLoginEnabled);
+      }
       setUser(nextUser);
       return nextUser;
     } catch {
@@ -70,6 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Clear local session regardless
     }
+    setUser(null);
+  }, []);
+
+  const deleteAccount = useCallback(async (confirmPhrase: string) => {
+    await api.deleteAccount(confirmPhrase);
     setUser(null);
   }, []);
 
@@ -111,9 +122,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         loading,
+        demoLoginEnabled,
         refreshUser,
         demoLogin,
         logout,
+        deleteAccount,
         openAuthModal,
         requireAuth,
       }}
@@ -124,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         title={modalState.title}
         subtitle={modalState.subtitle}
         returnTo={modalState.returnTo}
+        demoLoginEnabled={demoLoginEnabled}
         onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
         onVerified={(verifiedUser, safeReturnTo) => {
           setUser(verifiedUser);

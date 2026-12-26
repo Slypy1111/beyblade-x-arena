@@ -1597,7 +1597,7 @@ export function TournamentView({
     const t = detail.tournament;
     const joinCode = t.joinCode ?? 'MK35-X9A2';
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
     return {
       tournamentName: t.name,
       joinCode,
@@ -1618,7 +1618,7 @@ export function TournamentView({
     if (!detail?.tournament) return null;
     const t = detail.tournament;
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
     const rankingsSource = detail.unifiedFinalRankings ?? [];
     const bracket = detail.topCutBracket;
 
@@ -1720,7 +1720,7 @@ export function TournamentView({
   const personalCardShareUrl = useMemo(() => {
     if (!detail?.tournament) return '';
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+      typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
     return buildAttributedUrl(
       `${origin}/tournaments/${encodeURIComponent(detail.tournament.id)}`,
       {

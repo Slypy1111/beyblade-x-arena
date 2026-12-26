@@ -493,6 +493,24 @@ export function deleteClubAnnouncement(
   );
 }
 
+export function reportClubAnnouncement(
+  clubId: string,
+  annId: string,
+  body: {
+    reason?: 'SPAM_OR_FAKE_EVENT' | 'HARASSMENT_OR_HATE' | 'INAPPROPRIATE_MEDIA' | 'FRAUD_OR_SCAM' | 'ILLEGAL_CONTENT';
+    details?: string;
+    blockAuthor?: boolean;
+  },
+): Promise<{ ok: true; blocked: boolean }> {
+  return v5RequestJson(
+    `/api/clubs/${encodeURIComponent(clubId)}/announcements/${encodeURIComponent(annId)}/report`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
 export function requestJoinClub(
   clubId: string,
   body: { message?: string } = {},
@@ -659,6 +677,7 @@ export const v5Api = {
   updateClub,
   createClubAnnouncement,
   deleteClubAnnouncement,
+  reportClubAnnouncement,
   requestJoinClub,
   reviewClubJoinRequest,
   setPrimaryClub,

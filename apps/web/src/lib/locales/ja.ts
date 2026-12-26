@@ -723,7 +723,7 @@ export const ja: LocaleDictionary = {
   'mobile.iosTitle': 'iPhone 全画面独立アプリ（Safari ホーム画面・無料即導入）',
   'mobile.iosSub': 'App Store 不要・全画面表示対応。地下会場でもオフライン採点キューが機能します。',
   'mobile.iosQrCaption': 'iPhone カメラで読み取り Safari で開く',
-  'mobile.iosStep1': 'iPhone 標準ブラウザ「Safari」で beyblade.xtradereverse.com を開きます（WeChat内ブラウザ不可）。',
+  'mobile.iosStep1': 'iPhone 標準ブラウザ「Safari」で bxarena.com を開きます（WeChat内ブラウザ不可）。',
   'mobile.iosStep2': '画面最下部の中央にある「共有（上向き矢印）」ボタンをタップします。',
   'mobile.iosStep3': '下にスクロールして「ホーム画面に追加」→ 右上「追加」で全画面アプリアイコンが完成します。',
   'mobile.iosVisualTitle': '15秒図解：3タップで導入完了',

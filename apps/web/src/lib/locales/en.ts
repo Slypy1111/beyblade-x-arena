@@ -723,7 +723,7 @@ export const en: LocaleDictionary = {
   'mobile.iosTitle': 'iPhone Full-Screen App (Safari Home Screen, Zero Fee)',
   'mobile.iosSub': 'Instant full-screen launch with no App Store wait and offline basement scoring support.',
   'mobile.iosQrCaption': 'Scan with iPhone Camera to open in Safari',
-  'mobile.iosStep1': 'Open beyblade.xtradereverse.com in iPhone Safari (not inside WeChat browser).',
+  'mobile.iosStep1': 'Open bxarena.com in iPhone Safari (not inside WeChat browser).',
   'mobile.iosStep2': 'Tap the center Share icon (box with upward arrow) at the very bottom of Safari.',
   'mobile.iosStep3': 'Scroll down, tap "Add to Home Screen", then tap "Add" — a full-screen App icon appears immediately.',
   'mobile.iosVisualTitle': '15-Second Visual Guide: Just 3 Taps',

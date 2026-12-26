@@ -288,10 +288,16 @@ export const api = {
     return res;
   },
 
-  async getAuthMe(): Promise<{ authenticated: boolean; user: AuthUserDto | null }> {
-    const res = await requestJson<{ authenticated: boolean; user: AuthUserDto | null }>(
-      '/api/auth/me',
-    );
+  async getAuthMe(): Promise<{
+    authenticated: boolean;
+    user: AuthUserDto | null;
+    demoLoginEnabled?: boolean;
+  }> {
+    const res = await requestJson<{
+      authenticated: boolean;
+      user: AuthUserDto | null;
+      demoLoginEnabled?: boolean;
+    }>('/api/auth/me');
     if (isNativeCapacitor() && !res.authenticated) {
       setNativeBearerToken(null);
     }
@@ -303,6 +309,17 @@ export const api = {
       return await requestJson<{ ok: true }>('/api/auth/logout', {
         method: 'POST',
         body: JSON.stringify({}),
+      });
+    } finally {
+      setNativeBearerToken(null);
+    }
+  },
+
+  async deleteAccount(confirmPhrase: string): Promise<{ ok: true; deletedBladerId: string }> {
+    try {
+      return await requestJson<{ ok: true; deletedBladerId: string }>('/api/auth/account', {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmPhrase }),
       });
     } finally {
       setNativeBearerToken(null);

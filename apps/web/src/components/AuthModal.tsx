@@ -18,6 +18,7 @@ interface AuthModalProps {
   title?: string;
   subtitle?: string;
   returnTo: string;
+  demoLoginEnabled?: boolean;
   onClose: () => void;
   onVerified: (user: AuthUserDto, safeReturnTo: string) => void;
 }
@@ -27,6 +28,7 @@ export function AuthModal({
   title,
   subtitle,
   returnTo,
+  demoLoginEnabled = false,
   onClose,
   onVerified,
 }: AuthModalProps) {
@@ -289,8 +291,8 @@ export function AuthModal({
             </form>
           )}
 
-          {/* Dev-Only Quick Persona Switcher (strictly gated behind import.meta.env.DEV) */}
-          {import.meta.env.DEV && (
+          {/* Dev-Only Quick Persona Switcher (strictly gated behind DEV + server demoLoginEnabled) */}
+          {import.meta.env.DEV && demoLoginEnabled && (
             <div className="mt-5 border-t border-white/10 pt-4 space-y-2.5">
               <div className="text-center font-mono-num text-[10px] font-bold uppercase tracking-wider text-[#8B97A8]">
                 {t('auth.devSectionLabel')}

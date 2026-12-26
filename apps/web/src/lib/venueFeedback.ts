@@ -1,4 +1,45 @@
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { isNativeCapacitor } from './runtimeConfig.ts';
+
 let sharedAudioCtx: AudioContext | null = null;
+
+/**
+ * Triggers native iOS Taptic Engine / Android haptic impact for live score taps.
+ * Falls back gracefully to navigator.vibrate on Web PWA and never throws.
+ */
+export function triggerScoreHaptic(finishType: 'SPIN' | 'OVER' | 'BURST' | 'XTREME'): void {
+  if (isNativeCapacitor()) {
+    const style =
+      finishType === 'XTREME'
+        ? ImpactStyle.Heavy
+        : finishType === 'BURST' || finishType === 'OVER'
+          ? ImpactStyle.Medium
+          : ImpactStyle.Light;
+    void Haptics.impact({ style }).catch(() => {});
+    return;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(finishType === 'XTREME' ? [45, 30, 60] : 25);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function triggerSuccessHaptic(): void {
+  if (isNativeCapacitor()) {
+    void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+    return;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([30, 40, 30]);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -20,13 +61,18 @@ function getAudioContext(): AudioContext | null {
 export function playTableCallChime(): boolean {
   let feedbackTriggered = false;
 
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate([120, 60, 120]);
-      feedbackTriggered = true;
+  if (isNativeCapacitor()) {
+    void Haptics.notification({ type: NotificationType.Warning }).catch(() => {});
+    feedbackTriggered = true;
+  } else {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([120, 60, 120]);
+        feedbackTriggered = true;
+      }
+    } catch {
+      // Vibration unavailable or blocked
     }
-  } catch {
-    // Vibration unavailable or blocked
   }
 
   try {

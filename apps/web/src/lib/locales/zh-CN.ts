@@ -723,7 +723,7 @@ export const zhCN: LocaleDictionary = {
   'mobile.iosTitle': 'iPhone 全屏独立 App（Safari 主屏幕，免年费即装）',
   'mobile.iosSub': '免 App Store 审核与年费，全屏无地址栏启动，地下室离线记分可用。',
   'mobile.iosQrCaption': '用 iPhone 相机扫码并通过 Safari 打开',
-  'mobile.iosStep1': '用 iPhone 自带「Safari」浏览器打开 beyblade.xtradereverse.com（不要在微信内打开）。',
+  'mobile.iosStep1': '用 iPhone 自带「Safari」浏览器打开 bxarena.com（不要在微信内打开）。',
   'mobile.iosStep2': '点屏幕最底部正中间的「方框向上箭头（分享）」按钮。',
   'mobile.iosStep3': '往下滑点「添加到主屏幕」→ 右上角「添加」，桌面立刻出现全屏独立 App 图标。',
   'mobile.iosVisualTitle': '15 秒图解：照着按 3 下就装好',

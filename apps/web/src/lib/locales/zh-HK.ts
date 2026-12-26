@@ -721,7 +721,7 @@ export const zhHK = {
   'mobile.iosTitle': 'iPhone 全屏獨立 App（Safari 主畫面，免年費即裝）',
   'mobile.iosSub': '免 App Store 審核與年費，全屏無網址列啟動，地庫離線記分可用。',
   'mobile.iosQrCaption': '以 iPhone 相機掃碼並用 Safari 開啟',
-  'mobile.iosStep1': '用 iPhone 內置「Safari」瀏覽器打開 beyblade.xtradereverse.com（切勿在微信內開啟）。',
+  'mobile.iosStep1': '用 iPhone 內置「Safari」瀏覽器打開 bxarena.com（切勿在微信內開啟）。',
   'mobile.iosStep2': '點螢幕最底部正中間的「方框向上箭頭（分享）」按鈕。',
   'mobile.iosStep3': '往下滑點「加入主畫面」→ 右上角「新增」，桌面立刻出現全屏獨立 App 圖示。',
   'mobile.iosVisualTitle': '15 秒圖解：照著按 3 下就裝好',

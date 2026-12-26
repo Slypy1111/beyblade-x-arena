@@ -179,7 +179,7 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
   };
 
   const shareOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://arena.beybladex.app';
+    typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
   const ticketShareUrl = `${shareOrigin}/join/${encodeURIComponent(preview.joinCode)}${
     user?.handle ? `?ref=${encodeURIComponent(user.handle)}` : ''
   }`;

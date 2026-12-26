@@ -779,6 +779,37 @@ export function ClubsView({ initialClubId, onNavigate }: ClubsViewProps) {
     }
   };
 
+  const handleReportAnnouncement = async (annId: string, blockAuthor: boolean) => {
+    if (!clubDetail) return;
+    if (!user) {
+      openAuthModal({ returnTo: `/clubs/${clubDetail.club.clubId}` });
+      return;
+    }
+    setActionBusy(true);
+    setActionBanner(null);
+    try {
+      await v5Api.reportClubAnnouncement(clubDetail.club.clubId, annId, {
+        reason: blockAuthor ? 'HARASSMENT_OR_HATE' : 'SPAM_OR_FAKE_EVENT',
+        details: blockAuthor ? 'Author blocked by member' : 'Announcement flagged for moderation',
+        blockAuthor,
+      });
+      await loadClubDetail(clubDetail.club.clubId);
+      setActionBanner({
+        tone: 'success',
+        text: blockAuthor
+          ? '已舉報並屏蔽該發布者，相關公告已從你的檢視中隱藏。'
+          : '已收到你的內容舉報，我們將於 24 小時內覆核處理。',
+      });
+    } catch (err) {
+      setActionBanner({
+        tone: 'error',
+        text: err instanceof Error ? err.message : '舉報提交失敗',
+      });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const openEditDrawer = () => {
     if (!clubDetail) return;
     setEditForm({
@@ -1390,17 +1421,32 @@ export function ClubsView({ initialClubId, onNavigate }: ClubsViewProps) {
                             )}
                             <h3 className="text-sm font-bold text-[#F4F7FA]">{ann.title}</h3>
                           </div>
-                          {isManager && (
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() => void handleDeleteAnnouncement(ann.announcementId)}
-                              aria-label="刪除公告"
-                              className="shrink-0 rounded-lg border border-white/10 p-1.5 text-[#8B97A8] hover:border-[#FF3B5C]/45 hover:text-[#FF3B5C]"
-                            >
-                              <Trash size={13} />
-                            </button>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {(!user || user.bladerId !== ann.authorBladerId) && (
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() => void handleReportAnnouncement(ann.announcementId, true)}
+                                aria-label="舉報並屏蔽作者"
+                                title="舉報並屏蔽作者"
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] font-bold text-[#8B97A8] hover:border-[#FFB020]/50 hover:text-[#FFB020]"
+                              >
+                                <Flag size={11} />
+                                <span>舉報/屏蔽</span>
+                              </button>
+                            )}
+                            {isManager && (
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() => void handleDeleteAnnouncement(ann.announcementId)}
+                                aria-label="刪除公告"
+                                className="shrink-0 rounded-lg border border-white/10 p-1.5 text-[#8B97A8] hover:border-[#FF3B5C]/45 hover:text-[#FF3B5C]"
+                              >
+                                <Trash size={13} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <p className="text-xs leading-relaxed text-[#A6B4C8] whitespace-pre-line">
                           {ann.body}
