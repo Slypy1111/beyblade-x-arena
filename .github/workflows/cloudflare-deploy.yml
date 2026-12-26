@@ -71,13 +71,11 @@ jobs:
           LITESTREAM_SECRET_ACCESS_KEY: ${{ secrets.BX_R2_SECRET_ACCESS_KEY }}
           APPLE_REVIEW_EMAIL: ${{ secrets.BX_APPLE_REVIEW_EMAIL }}
           APPLE_REVIEW_OTP: ${{ secrets.BX_APPLE_REVIEW_OTP }}
-          WECHAT_APP_ID: ${{ secrets.BX_WECHAT_APP_ID }}
-          WECHAT_APP_SECRET: ${{ secrets.BX_WECHAT_APP_SECRET }}
         run: |
           SECRETS_FILE="$RUNNER_TEMP/cf-secrets.env"
           : > "$SECRETS_FILE"
           chmod 600 "$SECRETS_FILE"
-          for key in AUTH_OTP_SECRET CF_EMAIL_API_TOKEN LITESTREAM_ACCESS_KEY_ID LITESTREAM_SECRET_ACCESS_KEY APPLE_REVIEW_EMAIL APPLE_REVIEW_OTP WECHAT_APP_ID WECHAT_APP_SECRET; do
+          for key in AUTH_OTP_SECRET CF_EMAIL_API_TOKEN LITESTREAM_ACCESS_KEY_ID LITESTREAM_SECRET_ACCESS_KEY APPLE_REVIEW_EMAIL APPLE_REVIEW_OTP; do
             val="${!key:-}"
             if [ -n "$val" ]; then
               printf '%s=%s\n' "$key" "$val" >> "$SECRETS_FILE"

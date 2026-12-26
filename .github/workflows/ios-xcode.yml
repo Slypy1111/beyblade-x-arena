@@ -148,7 +148,15 @@ jobs:
           KEY_DIR="$HOME/.appstoreconnect/private_keys"
           KEY_PATH="$KEY_DIR/AuthKey_${APPLE_API_KEY_ID}.p8"
           mkdir -p "$KEY_DIR"
-          printf '%s' "$APPLE_API_PRIVATE_KEY_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEY_PATH"
+          node -e '
+            const fs = require("fs");
+            const b64 = (process.env.APPLE_API_PRIVATE_KEY_BASE64 || "").replace(/^\uFEFF/, "").replace(/\s+/g, "");
+            const buf = Buffer.from(b64, "base64");
+            if (!buf.toString("utf8").includes("BEGIN PRIVATE KEY")) {
+              throw new Error("Decoded .p8 key missing PEM header");
+            }
+            fs.writeFileSync(process.argv[1], buf, { mode: 0o600 });
+          ' "$KEY_PATH"
           chmod 600 "$KEY_PATH"
           echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 

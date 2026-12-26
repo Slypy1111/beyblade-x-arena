@@ -46,8 +46,6 @@ export default defineConfig({
       LITESTREAM_SECRET_ACCESS_KEY: bindings.secret(),
       APPLE_REVIEW_EMAIL: bindings.secret(),
       APPLE_REVIEW_OTP: bindings.secret(),
-      WECHAT_APP_ID: bindings.secret(),
-      WECHAT_APP_SECRET: bindings.secret(),
     },
     exports: {
       ArenaBackend: exports.durableObject({
