@@ -13,7 +13,7 @@ concurrency:
 jobs:
   ios-simulator-build:
     name: iOS Simulator Release Compilation Check
-    runs-on: macos-15-intel
+    runs-on: macos-26
     outputs:
       has_apple_signing: ${{ steps.apple-gate.outputs.enabled }}
 
@@ -21,9 +21,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Print Xcode & CocoaPods toolchain versions
+      - name: Select Xcode 26+ & Print toolchain versions
         run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST_XCODE="$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          fi
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
           pod --version || true
 
       - name: Setup Node.js 24
@@ -105,11 +112,21 @@ jobs:
     name: Archive & Upload Signed IPA to TestFlight (Cloud-Managed Signing)
     needs: ios-simulator-build
     if: ${{ needs.ios-simulator-build.outputs.has_apple_signing == 'true' }}
-    runs-on: macos-15-intel
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Select Xcode 26+ for App Store Connect SDK requirement
+        run: |
+          LATEST_XCODE="$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4

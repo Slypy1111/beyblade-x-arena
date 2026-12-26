@@ -87,14 +87,14 @@ jobs:
       - name: Verify live bxarena.com health endpoint
         if: ${{ steps.cf-gate.outputs.enabled == 'true' }}
         run: |
-          for attempt in 1 2 3 4 5 6; do
-            BODY="$(curl -fsS --max-time 25 https://bxarena.com/api/health || true)"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            BODY="$(curl -fsS --max-time 30 https://bxarena.com/api/health || true)"
             if echo "$BODY" | grep -q '"storageEngine":"sqlite-wal"'; then
               echo "Production health verified on attempt $attempt: $BODY"
               exit 0
             fi
-            echo "Waiting for container warm-up (attempt $attempt)..."
-            sleep 5
+            echo "Waiting for DNS/container warm-up (attempt $attempt/12)..."
+            sleep 10
           done
           echo "::error::https://bxarena.com/api/health failed readiness check"
           exit 1

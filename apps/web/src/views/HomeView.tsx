@@ -242,18 +242,30 @@ export function HomeView({ onNavigate }: HomeViewProps) {
       api.listTournaments(),
       api.listStores({ limit: 12 }),
       api.listSparring(),
-      api.getMeta({ tournamentId: 'hk-mk-gp-35', segment: 'ALL' }),
       api.getEcosystemPulse(),
-    ]).then(([gRes, tRes, sRes, spRes, mRes, pRes]) => {
+    ]).then(([gRes, tRes, sRes, spRes, pRes]) => {
       if (!active) return;
       if (gRes.status === 'fulfilled') setPins(gRes.value.events);
-      if (tRes.status === 'fulfilled') setTournaments(tRes.value.tournaments);
+      if (tRes.status === 'fulfilled') {
+        const list = tRes.value.tournaments;
+        setTournaments(list);
+        const firstId = list.find((item) => item.id === 'hk-mk-gp-35')?.id ?? list[0]?.id;
+        if (firstId) {
+          void api
+            .getMeta({ tournamentId: firstId, segment: 'ALL' })
+            .then((metaRes) => {
+              if (active) setMeta(metaRes);
+            })
+            .catch(() => {
+              // Ignore meta absence on newly created tournaments
+            });
+        }
+      }
       if (sRes.status === 'fulfilled') {
         setStores(sRes.value.stores);
         setTotalStoreCount(sRes.value.total || sRes.value.stores.length);
       }
       if (spRes.status === 'fulfilled') setSparring(spRes.value.beacons);
-      if (mRes.status === 'fulfilled') setMeta(mRes.value);
       if (pRes.status === 'fulfilled') setPulse(pRes.value);
     });
 
@@ -534,7 +546,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
   const scrollToLive = () => {
     const el = document.getElementById('live-tournaments');
     if (el) el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    else onNavigate('/tournaments/hk-mk-gp-35');
+    else onNavigate('/events');
   };
 
   const activeSummary = liveDetail?.tournament ?? null;

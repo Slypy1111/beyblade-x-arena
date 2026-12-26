@@ -134,7 +134,7 @@ export const DEFAULT_HUBS: GlobeHubBeacon[] = [
 ];
 
 export function normalizeGlobeBeacons(pins: GlobeEventPin[]): GlobeHubBeacon[] {
-  if (!pins || pins.length === 0) return DEFAULT_HUBS;
+  if (!pins || pins.length === 0) return [];
   return pins.map((pin) => {
     const lat = pin.lat ?? pin.location.lat;
     const lng = pin.lng ?? pin.location.lng;

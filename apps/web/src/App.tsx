@@ -256,14 +256,11 @@ function ArenaShell() {
             >
               <img
                 src="/icon.svg"
-                alt="Beyblade X Arena"
+                alt="BX Arena"
                 className="h-6 w-6 shrink-0 rounded-full sm:h-7 sm:w-7"
               />
-              <span className="font-display text-xs font-extrabold tracking-wide text-[#F4F7FA] xl:hidden">
+              <span className="font-display text-xs font-extrabold tracking-wide text-[#F4F7FA] sm:text-sm">
                 BX <span className="text-[#00D4FF]">ARENA</span>
-              </span>
-              <span className="font-display hidden text-sm font-extrabold tracking-wide text-[#F4F7FA] xl:inline">
-                BEYBLADE X <span className="text-[#00D4FF]">ARENA</span>
               </span>
             </button>
           </div>
