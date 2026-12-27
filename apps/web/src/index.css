@@ -95,6 +95,36 @@ body,
     BlinkMacSystemFont, sans-serif;
 }
 
+html,
+body {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS Safari / WKWebView input auto-zoom (triggers whenever computed font-size < 16px) */
+@media (pointer: coarse), (hover: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  textarea,
+  select {
+    font-size: max(16px, 1rem) !important;
+  }
+}
+
+html.cap-native
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+html.cap-native textarea,
+html.cap-native select {
+  font-size: max(16px, 1rem) !important;
+}
+
 .font-display {
   font-family: 'Outfit', 'Space Grotesk', 'Noto Sans HK', 'Noto Sans TC', sans-serif;
 }

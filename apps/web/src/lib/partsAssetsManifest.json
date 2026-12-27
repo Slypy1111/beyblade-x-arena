@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "batch": "2026-12-photographer-atlas-v1",
+  "batch": "2026-12-photographer-atlas-v3-nanobanana-cfull-256px",
   "moldCount": 234,
   "assetCount": 650,
-  "totalBytes": 3016330,
+  "totalBytes": 8858362,
   "molds": {
     "bit:a": {
       "primary": "/parts/bit-a-01.webp",

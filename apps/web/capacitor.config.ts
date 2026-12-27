@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { KeyboardResize, KeyboardStyle } from '@capacitor/keyboard';
 
 /**
  * Capacitor Project Configuration — Ready for Android APK & iOS App Store Packaging.
@@ -40,6 +41,11 @@ const config: CapacitorConfig = {
     adjustMarginsForEdgeToEdge: 'auto',
   },
   plugins: {
+    Keyboard: {
+      resize: KeyboardResize.Body,
+      style: KeyboardStyle.Dark,
+      resizeOnFullScreen: true,
+    },
     SplashScreen: {
       launchAutoHide: true,
       backgroundColor: DEEP_MIDNIGHT_NAVY,

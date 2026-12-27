@@ -17,6 +17,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import tempfile
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 
@@ -56,37 +58,87 @@ def get_row_bands(
     return [(lines[i], lines[i + 1]) for i in range(len(lines) - 1) if lines[i + 1] - lines[i] >= 45]
 
 
-def trim_bottom_caption(cell_rgb: np.ndarray) -> np.ndarray:
+def separate_sprite_from_caption(strip_rgb: np.ndarray) -> np.ndarray:
     """
-    Each table cell (~83px tall) has the part photo on top (~65-70px) and tiny
-    caption text along the bottom (~10-13px), separated by a horizontal white gap.
-    Find that gap dynamically from bottom-up so captions never bleed into sprites
-    and tall bits never lose their bottom tips.
+    Per-sprite Connected-Component Text-Graphic Separation.
+    Never performs a cell-wide horizontal slice above (h - 12); instead detects
+    the monochrome caption row strictly inside the bottom 11px of THIS sprite's
+    horizontal column and strips only detached low-saturation text components.
+    Preserves 100% of tall Bit tips and circular Ratchet rims.
     """
-    h, w, _ = cell_rgb.shape
-    gray = cv2.cvtColor(cell_rgb, cv2.COLOR_RGB2GRAY)
-    # Trim 5px off top border (some sheets have 3px outer border) & 3px off bottom border
-    top = 5
-    bot_limit = max(top + 36, h - 3)
-    # Scan upward from bot_limit to ~58% height looking for a mostly-white horizontal separator
-    # above the tiny text row
-    row_dark = (gray < 215).sum(axis=1)
-    cut_y = h - 13  # safe default
-    # Look for text band in bottom 16px
-    text_rows = [y for y in range(max(top + 40, h - 16), bot_limit) if row_dark[y] >= 3]
-    if text_rows:
-        text_top = min(text_rows)
-        # Step upward to find clean white row separating sprite from text
-        y = text_top - 1
-        while y > int(h * 0.58) and row_dark[y] > 2:
-            y -= 1
-        if y >= int(h * 0.62):
-            cut_y = y + 1
+    h, w, _ = strip_rgb.shape
+    if h < 24 or w < 12:
+        return strip_rgb
+
+    min_c = strip_rgb.min(axis=2)
+    max_c = strip_rgb.max(axis=2)
+    sat = max_c - min_c
+    # Monochrome dark ink mask (captions are crisp black/dark-gray text)
+    cap_ink = ((min_c < 205) & (sat <= 26)).astype(np.uint8)
+
+    # Check if caption ink actually exists in the bottom 10 rows of this sprite slice
+    bot_start = max(0, h - 10)
+    cut_y = h
+    if int(cap_ink[bot_start:h].sum()) >= 10:
+        # Find the lowest clean separator valley strictly within [h - 12, h - 7]
+        search_lo = max(18, h - 12)
+        search_hi = max(search_lo + 1, h - 7)
+        row_ink = cap_ink.sum(axis=1)
+        row_all = ((min_c < 235) | (sat > 14)).sum(axis=1)
+
+        # Prefer the LOWEST row in [search_lo, search_hi] that has <= 1 ink pixel
+        clean_rows = [y for y in range(search_hi, search_lo - 1, -1) if row_ink[y] <= 1]
+        if clean_rows:
+            cut_y = clean_rows[0] + 1
         else:
-            cut_y = max(int(h * 0.72), text_top - 1)
-    else:
-        cut_y = h - 5
-    return cell_rgb[top:cut_y, 3 : w - 3]
+            # No completely blank white row (tall sprite touches caption by 1px):
+            # Pick the valley with lowest total ink+fg count, preferring lower y on ties
+            best_y = search_lo
+            best_score = 10**9
+            for y in range(search_hi, search_lo - 1, -1):
+                score = int(row_ink[y]) * 3 + int(row_all[y])
+                if score < best_score:
+                    best_score = score
+                    best_y = y
+            cut_y = best_y
+
+    cropped = strip_rgb[:cut_y, :].copy()
+    ch, cw, _ = cropped.shape
+    if ch < 16 or cw < 12:
+        return cropped
+
+    # Connected-Component Filtering: strip any detached tiny caption specks at very bottom
+    c_min = cropped.min(axis=2)
+    c_max = cropped.max(axis=2)
+    c_sat = c_max - c_min
+    fg = ((c_min < 238) | (c_sat > 14)).astype(np.uint8)
+    num_l, labels, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    if num_l > 2:
+        # Find main sprite component (largest area in upper/middle zone)
+        main_lbl = 1
+        main_area = 0
+        for lbl in range(1, num_l):
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if area > main_area:
+                main_area = area
+                main_lbl = lbl
+
+        for lbl in range(1, num_l):
+            if lbl == main_lbl:
+                continue
+            bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+            by = int(stats[lbl, cv2.CC_STAT_TOP])
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            # Erase only tiny low-saturation detached strokes sitting in the bottom 10px
+            if by >= ch - 10 and bh <= 9 and area <= 130:
+                comp_mask = labels == lbl
+                mean_sat = float(c_sat[comp_mask].mean())
+                if mean_sat < 20.0:
+                    cropped[comp_mask] = (255, 255, 255)
+
+    return cropped
 
 
 def segment_sprites_in_cell(
@@ -94,26 +146,33 @@ def segment_sprites_in_cell(
     expected_slots: Optional[int] = None,
 ) -> List[np.ndarray]:
     """
-    Extracts individual part sprites left-to-right from a trimmed white-background table cell.
-    Uses horizontal projection + connected component bounding boxes so hollow rings and
-    multi-highlight white/silver parts never split into fragments.
+    Extracts individual part sprites left-to-right from a white-background table cell.
+    1) Detects horizontal spans ONLY from the upper body (above bottom 13px caption zone)
+       so wide Chinese captions never bridge two adjacent sprites.
+    2) Applies per-sprite Connected-Component Text-Graphic Separation so tall Bit tips
+       and circular Ratchet rims keep 100% of their bottom geometry intact.
     """
-    trimmed = trim_bottom_caption(cell_rgb)
-    h, w, _ = trimmed.shape
+    ch_raw, cw_raw, _ = cell_rgb.shape
+    top = 5
+    bot = max(top + 24, ch_raw - 2)
+    inner = cell_rgb[top:bot, 3 : max(10, cw_raw - 3)]
+    h, w, _ = inner.shape
     if h < 20 or w < 20:
         return []
 
-    # Foreground mask: anything darker or more colorful than pure white studio background
-    min_c = trimmed.min(axis=2)
-    max_c = trimmed.max(axis=2)
+    # Use upper sprite body (strictly above bottom 13px caption band) for horizontal span detection
+    span_h = max(20, h - 13)
+    upper = inner[:span_h, :]
+    min_c = upper.min(axis=2)
+    max_c = upper.max(axis=2)
     sat = max_c - min_c
-    fg = ((min_c < 238) | (sat > 14)).astype(np.uint8)
+    fg_upper = ((min_c < 238) | (sat > 14)).astype(np.uint8)
 
     # Remove tiny 1-2px compression speckles
-    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    fg_upper = cv2.morphologyEx(fg_upper, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
 
     # Horizontal column projection to cleanly split left-to-right sprites
-    col_sums = fg.sum(axis=0)
+    col_sums = fg_upper.sum(axis=0)
     # Bridge tiny 1-4px vertical slits inside a single sprite (e.g. bright highlight across a white ring)
     active_cols = (col_sums >= 2).astype(np.uint8)
     bridged = cv2.dilate(active_cols.reshape(1, -1), np.ones((1, 9), np.uint8)).ravel()
@@ -133,18 +192,18 @@ def segment_sprites_in_cell(
     if in_span and w - start >= 18:
         spans.append((start, w))
 
-    # If a wide span accidentally merged two closely spaced sprites (width > 1.85 * height), split at local valley
+    # If a wide span accidentally merged two closely spaced sprites (width > 1.85 * span_h), split at valley
     refined: List[Tuple[int, int]] = []
     for sx, ex in spans:
         span_w = ex - sx
-        if span_w > int(h * 1.85):
+        if span_w > int(span_h * 1.85):
             chunks = [(sx, ex)]
             out_chunks = []
             iters = 0
             while chunks and iters < 32:
                 iters += 1
                 a, b = chunks.pop(0)
-                if b - a > int(h * 1.75) and b - a >= 32:
+                if b - a > int(span_h * 1.75) and b - a >= 32:
                     mid_lo = a + int((b - a) * 0.32)
                     mid_hi = max(mid_lo + 1, a + int((b - a) * 0.68))
                     split_x = mid_lo + int(np.argmin(col_sums[mid_lo:mid_hi]))
@@ -160,35 +219,52 @@ def segment_sprites_in_cell(
         else:
             refined.append((sx, ex))
 
-    # Crop tight around each horizontal span
+    # For each sprite span, apply per-sprite caption separation and tight crop
     sprites: List[np.ndarray] = []
     for sx, ex in refined:
-        sub_fg = fg[:, sx:ex]
+        x_lo = max(0, sx - 2)
+        x_hi = min(w, ex + 2)
+        cleaned = separate_sprite_from_caption(inner[:, x_lo:x_hi])
+        c_min = cleaned.min(axis=2)
+        c_max = cleaned.max(axis=2)
+        c_sat = c_max - c_min
+        sub_fg = ((c_min < 238) | (c_sat > 14)).astype(np.uint8)
+        sub_fg = cv2.morphologyEx(sub_fg, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
         ys, xs = np.where(sub_fg > 0)
         if len(ys) < 40:
             continue
-        x0 = max(0, sx + int(xs.min()) - 2)
-        x1 = min(w, sx + int(xs.max()) + 3)
+        x0 = max(0, int(xs.min()) - 2)
+        x1 = min(cleaned.shape[1], int(xs.max()) + 3)
         y0 = max(0, int(ys.min()) - 2)
-        y1 = min(h, int(ys.max()) + 3)
+        y1 = min(cleaned.shape[0], int(ys.max()) + 3)
         if (x1 - x0) < 16 or (y1 - y0) < 16:
             continue
-        sprites.append(trimmed[y0:y1, x0:x1].copy())
+        sprites.append(cleaned[y0:y1, x0:x1].copy())
 
-    # If expected_slots is specified (e.g. CX row with 4 or 5 sprites) and count matches, perfect;
-    # otherwise return detected list cleanly.
     return sprites
 
 
-def matte_and_normalize(sprite_rgb: np.ndarray, out_size: int = 128, pad_px: int = 8) -> Image.Image:
+def matte_and_normalize(
+    sprite_rgb: np.ndarray,
+    out_size: int = 256,
+    pad_px: Optional[int] = None,
+    apply_unsharp: bool = True,
+) -> Image.Image:
     """
     Studio white-background alpha matting with border flood-fill, interior pure-white
     hole removal (for ring blades/ratchets), edge anti-aliasing, and white-halo
-    color decontamination — preserves pure-white/silver parts cleanly on dark UIs!
+    color decontamination — scales rim width automatically when fed 4x super-resolved PNGs!
     """
-    # Pad 4px pure white border so border flood-fill always reaches all sides
+    if pad_px is None:
+        pad_px = max(8, out_size // 16)
+    h0, w0, _ = sprite_rgb.shape
+    sr_factor = max(1.0, min(h0, w0) / 64.0)
+    border_pad = max(4, int(round(4 * sr_factor)))
+
+    # Pad pure white border so border flood-fill always reaches all sides
     padded = cv2.copyMakeBorder(
-        sprite_rgb, 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+        sprite_rgb, border_pad, border_pad, border_pad, border_pad,
+        cv2.BORDER_CONSTANT, value=(255, 255, 255),
     )
     h, w, _ = padded.shape
     min_c = padded.min(axis=2)
@@ -196,8 +272,16 @@ def matte_and_normalize(sprite_rgb: np.ndarray, out_size: int = 128, pad_px: int
     sat = max_c - min_c
 
     # Candidate studio background pixels — strict pure white (#FFFFFF studio sheet)
-    # so white/silver plastic parts (Vertical, Gear Ball, 9-65, White Blades) remain 100% solid!
-    bg_cand = ((min_c >= 242) & (sat <= 12)).astype(np.uint8)
+    # Plus subtle Sobel gradient barrier so flood-fill never leaks through bright specular
+    # highlights on white plastic parts (Vertical V, Gear Ball, 8-80, 9-65)!
+    gray_f = cv2.cvtColor(padded, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    gx = cv2.Sobel(gray_f, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray_f, cv2.CV_32F, 0, 1, ksize=3)
+    grad = np.hypot(gx, gy)
+    if sr_factor > 1.5:
+        bg_cand = ((min_c >= 250) & (sat <= 6) & (grad < 18.0)).astype(np.uint8)
+    else:
+        bg_cand = ((min_c >= 245) & (sat <= 10) & (grad < 22.0)).astype(np.uint8)
 
     # 8-connected components on candidate background -> keep any component touching outer border
     _, bg_labels = cv2.connectedComponents(bg_cand, connectivity=8)
@@ -210,21 +294,42 @@ def matte_and_normalize(sprite_rgb: np.ndarray, out_size: int = 128, pad_px: int
     border_labels.discard(0)
     ext_bg = np.isin(bg_labels, list(border_labels)).astype(np.uint8)
 
+    # Gently expand ext_bg by 1px into pure-white anti-aliased edge pixels (min_c >= 246 & sat <= 8)
+    # without ever breaching inside solid white plastic
+    dil_k = max(3, int(round(1.5 * sr_factor)) | 1)
+    near_ext = cv2.dilate(ext_bg, np.ones((dil_k, dil_k), np.uint8))
+    ext_bg = np.where((near_ext > 0) & (min_c >= 248) & (sat <= 7), 1, ext_bg).astype(np.uint8)
+
     # Also knock out interior pure-white studio holes (e.g. hollow centers of Assist/Metal rings)
-    pure_white = ((min_c >= 248) & (sat <= 6) & (ext_bg == 0)).astype(np.uint8)
+    min_hole_area = int(28 * (sr_factor ** 2))
+    hole_min_thresh = 252 if sr_factor > 1.5 else 249
+    hole_sat_thresh = 4 if sr_factor > 1.5 else 6
+    pure_white = ((min_c >= hole_min_thresh) & (sat <= hole_sat_thresh) & (grad < 14.0) & (ext_bg == 0)).astype(np.uint8)
     num_l, labels, stats, _ = cv2.connectedComponentsWithStats(pure_white, connectivity=4)
     for lbl in range(1, num_l):
         area = int(stats[lbl, cv2.CC_STAT_AREA])
-        if 16 <= area <= int(h * w * 0.25):
+        if min_hole_area <= area <= int(h * w * 0.25):
             ext_bg[labels == lbl] = 1
+
+    # Remove tiny detached satellite specks (e.g. 1-2px caption remnants disconnected from the main part)
+    fg_cc = (1 - ext_bg).astype(np.uint8)
+    num_fg, fg_labels, fg_stats, _ = cv2.connectedComponentsWithStats(fg_cc, connectivity=8)
+    if num_fg > 2:
+        areas = [int(fg_stats[i, cv2.CC_STAT_AREA]) for i in range(1, num_fg)]
+        max_fg_area = max(areas)
+        min_keep = max(int(12 * (sr_factor ** 2)), int(max_fg_area * 0.015))
+        for i in range(1, num_fg):
+            if int(fg_stats[i, cv2.CC_STAT_AREA]) < min_keep:
+                ext_bg[fg_labels == i] = 1
 
     # Soft alpha at boundary + white halo color decontamination
     fg_bin = (1 - ext_bg).astype(np.float32)
     dist_in = cv2.distanceTransform((fg_bin > 0).astype(np.uint8), cv2.DIST_L2, 3)
     alpha = fg_bin.copy()
 
-    # On the 1.4px rim of foreground, smoothly attenuate near-white halo pixels only
-    rim = (dist_in > 0) & (dist_in <= 1.4)
+    # On the outer rim of foreground, smoothly attenuate near-white halo pixels only
+    rim_px = max(1.4, 1.35 * sr_factor)
+    rim = (dist_in > 0) & (dist_in <= rim_px)
     lum = padded.mean(axis=2).astype(np.float32)
     rim_alpha = np.clip((253.0 - lum) / 28.0, 0.0, 1.0)
     rim_alpha = np.where(sat > 18, np.maximum(rim_alpha, 0.88), rim_alpha)
@@ -255,17 +360,74 @@ def matte_and_normalize(sprite_rgb: np.ndarray, out_size: int = 128, pad_px: int
     nh = max(1, int(round(ch * scale)))
     resized = pil_crop.resize((nw, nh), Image.Resampling.LANCZOS)
 
-    # Gentle sharpening on RGB channels only (keep alpha smooth!)
-    r, g, b, a_ch = resized.split()
-    rgb_sharp = Image.merge("RGB", (r, g, b)).filter(
-        ImageFilter.UnsharpMask(radius=0.8, percent=65, threshold=2)
-    )
-    rs, gs, bs = rgb_sharp.split()
-    resized = Image.merge("RGBA", (rs, gs, bs, a_ch))
+    if apply_unsharp:
+        # Gentle sharpening on RGB channels only (keep alpha smooth!)
+        r, g, b, a_ch = resized.split()
+        rgb_sharp = Image.merge("RGB", (r, g, b)).filter(
+            ImageFilter.UnsharpMask(radius=0.9, percent=55, threshold=2)
+        )
+        rs, gs, bs = rgb_sharp.split()
+        resized = Image.merge("RGBA", (rs, gs, bs, a_ch))
 
     canvas = Image.new("RGBA", (out_size, out_size), (0, 0, 0, 0))
     canvas.paste(resized, ((out_size - nw) // 2, (out_size - nh) // 2), resized)
     return canvas
+
+
+def batch_upscale_sprites_realesrgan(
+    raw_by_mold: Dict[str, List[np.ndarray]],
+    upscale_exe: str,
+    model_name: str = "realesrgan-x4plus",
+    max_variants: int = 6,
+) -> Dict[str, List[np.ndarray]]:
+    """
+    Pads each raw RGB studio sprite on pure #FFFFFF white and runs a single
+    GPU-accelerated Real-ESRGAN 4x batch pass BEFORE alpha matting so edges
+    get 4x sub-pixel anti-aliasing with zero geometric hallucination.
+    """
+    tmp_root = tempfile.mkdtemp(prefix="bxa_sr_")
+    in_dir = os.path.join(tmp_root, "in")
+    out_dir = os.path.join(tmp_root, "out")
+    os.makedirs(in_dir, exist_ok=True)
+    os.makedirs(out_dir, exist_ok=True)
+    keys_order: List[Tuple[str, int, str]] = []
+    try:
+        for mold_id in sorted(raw_by_mold.keys()):
+            slug = slugify_mold(mold_id)
+            for idx, sp in enumerate(raw_by_mold[mold_id][:max_variants], start=1):
+                # Pad 10px pure white border so Real-ESRGAN has clean white surround
+                padded = cv2.copyMakeBorder(
+                    sp, 10, 10, 10, 10, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+                )
+                fname = f"{slug}-{idx:02d}.png"
+                Image.fromarray(padded, mode="RGB").save(os.path.join(in_dir, fname))
+                keys_order.append((mold_id, idx, fname))
+
+        cmd = [
+            upscale_exe,
+            "-i", in_dir,
+            "-o", out_dir,
+            "-n", model_name,
+            "-s", "4",
+            "-f", "png",
+        ]
+        print(f"RUNNING_REALESRGAN_BATCH: count={len(keys_order)} model={model_name}")
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Real-ESRGAN failed (code {proc.returncode}): {proc.stderr or proc.stdout}"
+            )
+
+        upscaled: Dict[str, List[np.ndarray]] = defaultdict(list)
+        for mold_id, _idx, fname in keys_order:
+            out_path = os.path.join(out_dir, fname)
+            if not os.path.exists(out_path):
+                raise RuntimeError(f"Missing upscaled sprite: {out_path}")
+            sr_rgb = np.array(Image.open(out_path).convert("RGB"))
+            upscaled[mold_id].append(sr_rgb)
+        return upscaled
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
 
 
 # ============================================================================
@@ -547,11 +709,15 @@ def main():
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
     parser.add_argument("--contact-dir", default="")
     parser.add_argument("--max-variants-per-mold", type=int, default=6)
+    parser.add_argument("--out-size", type=int, default=256)
+    parser.add_argument("--webp-quality", type=int, default=88)
+    parser.add_argument("--upscale-exe", default="", help="Optional path to realesrgan-ncnn-vulkan.exe")
+    parser.add_argument("--upscale-model", default="realesrgan-x4plus")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    # Collect extracted (mold_id -> list of PIL RGBA images)
-    extracted: Dict[str, List[Image.Image]] = defaultdict(list)
+    # Collect raw intact RGB sprites first (mold_id -> list of RGB numpy arrays)
+    raw_extracted: Dict[str, List[np.ndarray]] = defaultdict(list)
     warnings: List[str] = []
 
     # --- 1. CX Sheet (1 (1).png) ---
@@ -569,12 +735,11 @@ def main():
         sprites = segment_sprites_in_cell(cell)
         for sp_idx, mold_id, _vtag in mappings:
             if sp_idx < len(sprites):
-                extracted[mold_id].append(matte_and_normalize(sprites[sp_idx]))
+                raw_extracted[mold_id].append(sprites[sp_idx])
             else:
                 warnings.append(f"CX row={row_idx} side={side} missing sprite #{sp_idx} (found {len(sprites)}) for {mold_id}")
 
     # --- 2. Blades Sheet 2 (1 (2).png) ---
-    # Band 0 (y=112..195) is the red "• 刃击环" header bar; bands 1..28 are all 28 blade rows!
     rgb2, gray2 = load_rgb(args.source_dir, "1 (2).png")
     bands2 = get_row_bands(gray2, 74, 1164, 100, 2550)
     blade2_offset = 1
@@ -592,7 +757,7 @@ def main():
         else:
             cell = rgb2[y0:y1, 740:1164]
         for sp in segment_sprites_in_cell(cell):
-            extracted[mold_id].append(matte_and_normalize(sp))
+            raw_extracted[mold_id].append(sp)
 
     # --- 3. Blades Sheet 3 (1 (3).png) ---
     rgb3, gray3 = load_rgb(args.source_dir, "1 (3).png")
@@ -605,7 +770,6 @@ def main():
         cell = rgb3[y0:y1, 196:621] if side == "L" else rgb3[y0:y1, 740:1164]
         sprites = segment_sprites_in_cell(cell)
         if mold_id == "blade:jurassic-collab":
-            # Split the 4 Jurassic Collab dinos into their own dedicated molds!
             jurassic_ids = [
                 "blade:jurassic-trex",
                 "blade:jurassic-spino",
@@ -613,10 +777,10 @@ def main():
                 "blade:jurassic-quetz",
             ]
             for j_i, sp in enumerate(sprites[:4]):
-                extracted[jurassic_ids[j_i]].append(matte_and_normalize(sp))
+                raw_extracted[jurassic_ids[j_i]].append(sp)
         else:
             for sp in sprites:
-                extracted[mold_id].append(matte_and_normalize(sp))
+                raw_extracted[mold_id].append(sp)
 
     # --- 4. Ratchets Sheet 4 (1 (4).png) ---
     rgb4, gray4 = load_rgb(args.source_dir, "1 (4).png")
@@ -628,7 +792,7 @@ def main():
         y0, y1 = bands4[r_idx]
         cell = rgb4[y0:y1, 179:1147]
         for sp in segment_sprites_in_cell(cell):
-            extracted[mold_id].append(matte_and_normalize(sp))
+            raw_extracted[mold_id].append(sp)
 
     # --- 5. Ratchets Sheet 5 (1 (5).png) ---
     rgb5, gray5 = load_rgb(args.source_dir, "1 (5).png")
@@ -640,7 +804,7 @@ def main():
         y0, y1 = bands5[r_idx]
         cell = rgb5[y0:y1, 161:1128]
         for sp in segment_sprites_in_cell(cell):
-            extracted[mold_id].append(matte_and_normalize(sp))
+            raw_extracted[mold_id].append(sp)
 
     # --- 6. Bits Sheet 6 (1 (6).png) ---
     rgb6, gray6 = load_rgb(args.source_dir, "1 (6).png")
@@ -652,7 +816,7 @@ def main():
         y0, y1 = bands6[r_idx]
         cell = rgb6[y0:y1, 185:1120]
         for sp in segment_sprites_in_cell(cell):
-            extracted[mold_id].append(matte_and_normalize(sp))
+            raw_extracted[mold_id].append(sp)
 
     # --- 7. Bits Sheet 8 (1 (8).png) ---
     rgb8, gray8 = load_rgb(args.source_dir, "1 (8).png")
@@ -669,17 +833,42 @@ def main():
         else:
             cell = rgb8[y0:y1, 716:1120]
         for sp in segment_sprites_in_cell(cell):
-            extracted[mold_id].append(matte_and_normalize(sp))
+            raw_extracted[mold_id].append(sp)
 
     # Summary stats
-    total_molds = len(extracted)
-    total_raw_sprites = sum(len(v) for v in extracted.values())
+    total_molds = len(raw_extracted)
+    total_raw_sprites = sum(len(v) for v in raw_extracted.values())
     print(f"EXTRACTED_MOLDS={total_molds} RAW_SPRITES={total_raw_sprites} WARNINGS={len(warnings)}")
     for w in warnings[:20]:
         print(f"  WARN: {w}")
 
     if args.dry_run:
         return
+
+    # Optional 4x GPU fidelity super-resolution pass BEFORE alpha matting
+    if args.upscale_exe:
+        sr_input = batch_upscale_sprites_realesrgan(
+            raw_extracted,
+            upscale_exe=args.upscale_exe,
+            model_name=args.upscale_model,
+            max_variants=args.max_variants_per_mold,
+        )
+    else:
+        sr_input = {
+            k: v[: args.max_variants_per_mold] for k, v in raw_extracted.items()
+        }
+
+    # Alpha matte & normalize to target Retina square size
+    extracted: Dict[str, List[Image.Image]] = defaultdict(list)
+    for mold_id in sorted(sr_input.keys()):
+        for sp in sr_input[mold_id]:
+            extracted[mold_id].append(
+                matte_and_normalize(
+                    sp,
+                    out_size=args.out_size,
+                    apply_unsharp=not bool(args.upscale_exe),
+                )
+            )
 
     # Write clean WebP assets + manifest
     if os.path.exists(args.out_dir):
@@ -699,7 +888,7 @@ def main():
         for idx, img in enumerate(imgs, start=1):
             fname = f"{slug}-{idx:02d}.webp"
             fpath = os.path.join(args.out_dir, fname)
-            img.save(fpath, format="WEBP", quality=86, method=4)
+            img.save(fpath, format="WEBP", quality=args.webp_quality, method=4)
             total_files += 1
             total_bytes += os.path.getsize(fpath)
             variant_urls.append(f"/parts/{fname}")
@@ -710,7 +899,11 @@ def main():
 
     manifest_doc = {
         "schemaVersion": 1,
-        "batch": "2026-12-photographer-atlas-v1",
+        "batch": (
+            f"2026-12-photographer-atlas-v2-{args.upscale_model}-{args.out_size}px"
+            if args.upscale_exe
+            else f"2026-12-photographer-atlas-v2-raw-{args.out_size}px"
+        ),
         "moldCount": len(manifest_molds),
         "assetCount": total_files,
         "totalBytes": total_bytes,
@@ -722,16 +915,16 @@ def main():
 
     print(
         f"WRITTEN_ASSETS={total_files} TOTAL_SIZE_KB={total_bytes / 1024:.1f} "
-        f"MANIFEST_MOLDS={len(manifest_molds)}"
+        f"MANIFEST_MOLDS={len(manifest_molds)} OUT_SIZE={args.out_size}"
     )
 
     # Generate dark-background QA contact sheets if requested
     if args.contact_dir:
         groups = {
-            "cx": [(k, extracted[k][0], len(extracted[k])) for k in sorted(extracted) if k.startswith("cx-")],
-            "blades": [(k, extracted[k][0], len(extracted[k])) for k in sorted(extracted) if k.startswith("blade:")],
-            "ratchets": [(k, extracted[k][0], len(extracted[k])) for k in sorted(extracted) if k.startswith("ratchet:")],
-            "bits": [(k, extracted[k][0], len(extracted[k])) for k in sorted(extracted) if k.startswith("bit:")],
+            "cx": [(k, extracted[k][0], len(raw_extracted[k])) for k in sorted(extracted) if k.startswith("cx-")],
+            "blades": [(k, extracted[k][0], len(raw_extracted[k])) for k in sorted(extracted) if k.startswith("blade:")],
+            "ratchets": [(k, extracted[k][0], len(raw_extracted[k])) for k in sorted(extracted) if k.startswith("ratchet:")],
+            "bits": [(k, extracted[k][0], len(raw_extracted[k])) for k in sorted(extracted) if k.startswith("bit:")],
         }
         for name, items in groups.items():
             out_p = os.path.join(args.contact_dir, f"qa_contact_{name}.png")
