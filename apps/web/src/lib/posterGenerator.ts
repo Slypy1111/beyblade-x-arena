@@ -93,6 +93,7 @@ function getCanvasFontStack(
         ? '"Space Grotesk", "Outfit", "Noto Sans TC", sans-serif'
         : '"Space Grotesk", "Noto Sans TC", sans-serif';
     case 'zh-HK':
+    case 'zh-TW':
     default:
       return variant === 'display'
         ? '"Space Grotesk", "Outfit", "Noto Sans TC", "Noto Sans SC", sans-serif'

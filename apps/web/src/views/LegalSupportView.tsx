@@ -36,9 +36,9 @@ const LEGAL_COPY: Record<
     p1Title: '1. 我們收集的資料',
     p1Body:
       'BX Arena 僅收集營運陀螺賽事所需的最小資料：你主動提供的登入電郵（用於 6 位驗證碼登入）、自訂暱稱、地區、俱樂部與 3on3 陀螺配裝資料，以及由主辦方與裁判錄入的公開賽事比分紀錄。我們不出售個人資料，亦不接入第三方廣告追蹤 SDK。',
-    p2Title: '2. 相機權限用途',
+    p2Title: '2. 相機與定位權限用途',
     p2Body:
-      '應用程式僅在你主動點擊「掃描賽事 QR 碼」時請求相機權限，影像僅於本機即時解碼報名邀請碼，絕不上傳或儲存任何相機畫面。',
+      '應用程式僅在你主動點擊「掃描賽事 QR 碼」時請求相機權限，影像僅於本機即時解碼報名邀請碼，絕不上傳或儲存。定位權限僅在你主動點擊門市頁「離我最近」時用於計算附近場館距離，絕不於背景追蹤位置。',
     p3Title: '3. 跨端資料同步與安全儲存',
     p3Body:
       '所有連線全程經 HTTPS/TLS 加密傳輸，登入憑證以雜湊方式儲存並透過 Cloudflare 邊緣網路及加密備份保存。',
@@ -58,15 +58,43 @@ const LEGAL_COPY: Record<
       '所有討論區貼文與俱樂部公告均內置一鍵「舉報 / 屏蔽作者」按鈕；屏蔽後相關內容立即於你的介面隱藏，我們將於 24 小時內人工覆核所有舉報並下架違規內容。',
     readPrivacy: '查閱私隱政策',
   },
+  'zh-TW': {
+    backHome: '返回首頁',
+    privacyTitle: '隱私權政策（Privacy Policy）',
+    p1Title: '1. 我們收集的資料',
+    p1Body:
+      'BX Arena 僅收集營運陀螺賽事所需的最小資料：你主動提供的登入電子郵件（用於 6 位驗證碼登入）、自訂暱稱、地區、俱樂部與 3on3 陀螺配裝資料，以及由主辦單位與裁判登錄的公開賽事比分紀錄。我們不出售個人資料，亦不接入第三方廣告追蹤 SDK。',
+    p2Title: '2. 相機與定位權限用途',
+    p2Body:
+      '應用程式僅在你主動點擊「掃描賽事 QR Code」時請求相機權限，影像僅於本機即時解碼報名邀請碼，絕不上傳或儲存。定位權限僅在你主動點擊門市頁「離我最近」時用於計算附近場館距離，絕不於背景追蹤位置。',
+    p3Title: '3. 跨端資料同步與安全儲存',
+    p3Body:
+      '所有連線全程經 HTTPS/TLS 加密傳輸，登入憑證以雜湊方式儲存並透過 Cloudflare 邊緣網路及加密備份保存。',
+    p4Title: '4. 自助刪除帳號與資料權利',
+    p4Body:
+      '你可隨時在 App 內前往「個人主頁 → 帳號安全 → 永久刪除帳號」即時刪除所有個人資料、登入工作階段與配裝庫（已完賽之歷史對陣僅保留匿名「Deleted Blader」以維持賽程完整性），或寄信至 support@bxarena.com 要求協助。',
+    disclaimer:
+      '獨立社群聲明：BX Arena 為獨立玩家社群賽事工具平台，與 Takara Tomy 或 Hasbro 並無官方關聯或背書。',
+    supportTitle: '技術支援與社群安全中心',
+    supportIntro:
+      '如遇賽事同步、登入驗證碼、iOS / Android / 微信小程序帳號互通或內容檢舉問題，請隨時聯絡我們：',
+    emailSub: '一般技術支援與門市認證（24 小時內回覆）',
+    deleteTitle: '自助刪除帳號',
+    deleteSub: '前往個人主頁立即永久刪除資料',
+    ugcTitle: '社群檢舉與濫用處理（24 小時 SLA）',
+    ugcBody:
+      '所有討論區貼文與俱樂部公告均內建一鍵「檢舉 / 封鎖作者」按鈕；封鎖後相關內容立即於你的介面隱藏，我們將於 24 小時內人工覆核所有檢舉並下架違規內容。',
+    readPrivacy: '查閱隱私權政策',
+  },
   'zh-CN': {
     backHome: '返回首页',
     privacyTitle: '隐私政策（Privacy Policy）',
     p1Title: '1. 我们收集的数据',
     p1Body:
       'BX Arena 仅收集运营陀螺赛事所需的最小数据：你主动提供的登录邮箱（用于 6 位验证码登录）、自定义昵称、地区、俱乐部与 3on3 陀螺配装数据，以及由主办方与裁判录入的公开赛事比分记录。我们不出售个人数据，也不接入第三方广告追踪 SDK。',
-    p2Title: '2. 相机权限用途',
+    p2Title: '2. 相机与定位权限用途',
     p2Body:
-      '应用仅在你主动点击「扫码报名赛事」时请求相机权限，画面仅在本地实时解码报名邀请码，绝不上传或存储任何相机画面。',
+      '应用仅在你主动点击「扫码报名赛事」时请求相机权限，画面仅在本地实时解码报名邀请码，绝不上传或存储。定位权限仅在你主动点击门店页「离我最近」时用于计算附近场馆距离，绝不在后台追踪位置。',
     p3Title: '3. 跨端数据同步与安全存储',
     p3Body:
       '所有连接全程经 HTTPS/TLS 加密传输，登录凭证以哈希方式存储并通过 Cloudflare 边缘网络及加密备份保存。',
@@ -92,9 +120,9 @@ const LEGAL_COPY: Record<
     p1Title: '1. Data We Collect',
     p1Body:
       'BX Arena collects only the minimum data needed to run live tournaments: your sign-in email (for 6-digit OTP verification), display name, handle, home district, saved 3on3 loadouts, club memberships, and match score records submitted by organizers and judges. We never sell personal data and embed zero third-party ad-tracking SDKs.',
-    p2Title: '2. Camera Access',
+    p2Title: '2. Camera & Location Access',
     p2Body:
-      'Camera permission is requested strictly when you tap "Scan Tournament QR". Frames are decoded locally on-device for tournament join codes and are never uploaded or stored.',
+      'Camera permission is requested strictly when you tap "Scan Tournament QR" and frames are decoded locally on-device with zero upload. Location permission is optional and requested only when you tap "Near Me" in the Shops directory to sort nearby venues by distance; location is never tracked in the background.',
     p3Title: '3. Data Storage & Security',
     p3Body:
       'All client-server traffic is encrypted via HTTPS/TLS. Session tokens are stored hashed, and tournament records are durably backed up on encrypted Cloudflare infrastructure.',

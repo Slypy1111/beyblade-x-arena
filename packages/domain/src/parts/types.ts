@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SupportedLocaleSchema = z.enum(['zh-HK', 'zh-CN', 'en', 'ja', 'th']);
+export const SupportedLocaleSchema = z.enum(['zh-HK', 'zh-TW', 'zh-CN', 'en', 'ja', 'th']);
 export type SupportedLocale = z.infer<typeof SupportedLocaleSchema>;
 
 export const HardwareSlotSchema = z.enum([

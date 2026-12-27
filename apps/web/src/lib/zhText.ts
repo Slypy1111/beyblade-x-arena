@@ -72,8 +72,50 @@ export function toZhCN(input: string): string {
 }
 
 /**
+ * Phrase-level Hong Kong Traditional (zh-HK) -> authentic Taiwan Traditional (zh-TW)
+ * vocabulary conversions for inline Traditional Chinese strings.
+ */
+const PHRASE_HK_TO_TW: ReadonlyArray<readonly [string, string]> = [
+  ['爆旋陀螺', '戰鬥陀螺'],
+  ['私隱', '隱私'],
+  ['門店', '門市'],
+  ['電郵', '電子郵件'],
+  ['二維碼', 'QR Code'],
+  ['全屏', '全螢幕'],
+  ['內置', '內建'],
+  ['舉報', '檢舉'],
+  ['屏蔽', '封鎖'],
+  ['自定義', '自訂'],
+  ['網絡', '網路'],
+  ['刷新', '重新整理'],
+  ['發佈', '發布'],
+  ['問券', '問卷'],
+  ['聯繫', '聯絡'],
+  ['連結', '連結'],
+  ['實時', '即時'],
+  ['掃碼', '掃描 QR Code'],
+  ['地庫', '地下室'],
+  ['尚欠', '尚缺'],
+];
+
+/**
+ * Converts Hong Kong Traditional (zh-HK) UI copy into natural Taiwan Traditional (zh-TW).
+ */
+export function toZhTW(input: string): string {
+  if (!input) return input;
+  let out = input;
+  for (const [hk, tw] of PHRASE_HK_TO_TW) {
+    if (out.includes(hk)) {
+      out = out.split(hk).join(tw);
+    }
+  }
+  return out;
+}
+
+/**
  * Localizes inline Traditional Chinese UI strings cleanly:
  * - `zh-HK`: returns `zhHK` unchanged
+ * - `zh-TW`: returns explicit `zhTW` or natural Taiwan-localized `toZhTW(zhHK)`
  * - `zh-CN`: returns explicit `zhCN` or auto-simplified `toZhCN(zhHK)`
  * - `en`/`ja`/`th`: returns `en` if supplied, else `zhHK`
  */
@@ -82,8 +124,10 @@ export function zhLocaleText(
   zhHK: string,
   en?: string,
   zhCN?: string,
+  zhTW?: string,
 ): string {
   if (locale === 'zh-CN') return zhCN ?? toZhCN(zhHK);
+  if (locale === 'zh-TW') return zhTW ?? toZhTW(zhHK);
   if (locale !== 'zh-HK' && en) return en;
   return zhHK;
 }
@@ -92,6 +136,6 @@ export function zhLocaleText(
  * Convenience binder for components using `const { locale } = useI18n()`.
  */
 export function makeZhText(locale: AppLocale) {
-  return (zhHK: string, en?: string, zhCN?: string): string =>
-    zhLocaleText(locale, zhHK, en, zhCN);
+  return (zhHK: string, en?: string, zhCN?: string, zhTW?: string): string =>
+    zhLocaleText(locale, zhHK, en, zhCN, zhTW);
 }

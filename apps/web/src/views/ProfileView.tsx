@@ -73,6 +73,21 @@ const PROFILE_SAFETY_COPY: Record<
     updatedMsg: '個人資料與 @handle 已更新！',
     updateFailed: '更新失敗',
   },
+  'zh-TW': {
+    safetyTitle: '帳號安全與隱私管理',
+    safetyDesc: '你可隨時查閱隱私權政策、聯絡支援團隊，或永久刪除你的 BX Arena 帳號與所有個人資料。',
+    privacyBtn: '隱私權政策',
+    supportBtn: '技術支援',
+    deleteBtn: '永久刪除帳號',
+    deleteModalTitle: '確認永久刪除帳號？',
+    deleteModalDesc:
+      '此操作無法復原：系統將立即清除你的電子郵件、登入憑證、微信綁定、個人配裝庫與俱樂部會籍（歷史已完賽紀錄將匿名顯示為 Deleted Blader）。請在下方輸入 DELETE 確認：',
+    confirmDeleteBtn: '確認永久刪除',
+    deleteFailed: '刪除帳號失敗，請確認輸入 DELETE 後再試。',
+    notFoundErr: '找不到此陀螺手檔案',
+    updatedMsg: '個人資料與 @handle 已更新！',
+    updateFailed: '更新失敗',
+  },
   'zh-CN': {
     safetyTitle: '账号安全与隐私管理',
     safetyDesc: '你可随时查阅隐私政策、联系支持团队，或永久删除你的 BX Arena 账号与所有个人数据。',

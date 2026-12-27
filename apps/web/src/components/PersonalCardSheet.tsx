@@ -46,7 +46,7 @@ export interface PersonalCardSheetProps {
   pointDiffLabel?: string;
   deckLines?: string[];
   shareUrl: string;
-  locale?: 'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th';
+  locale?: ShareLocale;
 }
 
 export function PersonalCardSheet({

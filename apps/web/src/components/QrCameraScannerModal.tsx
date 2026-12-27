@@ -23,6 +23,14 @@ const QR_SCANNER_COPY: Record<
     joinBtn: '進入',
     closeAria: '關閉掃碼視窗',
   },
+  'zh-TW': {
+    title: '掃描 QR Code 報名賽事',
+    cameraUnavailable: '此裝置無法啟用相機，請於下方直接輸入賽事邀請碼。',
+    cameraDenied: '未授與相機權限，請允許相機存取或於下方手動輸入邀請碼。',
+    placeholder: '輸入邀請碼（例如 BX26-OPEN）',
+    joinBtn: '進入',
+    closeAria: '關閉掃描視窗',
+  },
   'zh-CN': {
     title: '扫码报名赛事',
     cameraUnavailable: '当前设备无法启用相机，请在下方直接输入赛事邀请码。',

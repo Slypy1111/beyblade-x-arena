@@ -8,25 +8,27 @@ import {
   type ReactNode,
 } from 'react';
 import { zhHK, type LocaleDictionary, type TranslationKey } from './locales/zh-HK.ts';
+import { zhTW } from './locales/zh-TW.ts';
 import { zhCN } from './locales/zh-CN.ts';
 import { en } from './locales/en.ts';
 import { ja } from './locales/ja.ts';
 import { th } from './locales/th.ts';
 
-export type AppLocale = 'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th';
+export type AppLocale = 'zh-HK' | 'zh-TW' | 'zh-CN' | 'en' | 'ja' | 'th';
 
-export const SUPPORTED_LOCALES: readonly AppLocale[] = ['zh-HK', 'zh-CN', 'en', 'ja', 'th'] as const;
+export const SUPPORTED_LOCALES: readonly AppLocale[] = ['zh-HK', 'zh-TW', 'zh-CN', 'en', 'ja', 'th'] as const;
 
 export const LOCALE_STORAGE_KEY = 'bxa_locale';
 
 export interface LocaleMeta {
   code: AppLocale;
-  shortLabel: '繁' | '简' | 'EN' | '日' | 'ไทย';
+  shortLabel: '繁港' | '繁台' | '简' | 'EN' | '日' | 'ไทย';
   nativeName: string;
 }
 
 export const LOCALE_META: Record<AppLocale, LocaleMeta> = {
-  'zh-HK': { code: 'zh-HK', shortLabel: '繁', nativeName: '繁體中文 (香港)' },
+  'zh-HK': { code: 'zh-HK', shortLabel: '繁港', nativeName: '繁體中文 (香港)' },
+  'zh-TW': { code: 'zh-TW', shortLabel: '繁台', nativeName: '繁體中文 (台灣)' },
   'zh-CN': { code: 'zh-CN', shortLabel: '简', nativeName: '简体中文' },
   en: { code: 'en', shortLabel: 'EN', nativeName: 'English' },
   ja: { code: 'ja', shortLabel: '日', nativeName: '日本語' },
@@ -35,6 +37,7 @@ export const LOCALE_META: Record<AppLocale, LocaleMeta> = {
 
 const DICTIONARIES: Record<AppLocale, LocaleDictionary> = {
   'zh-HK': zhHK,
+  'zh-TW': zhTW,
   'zh-CN': zhCN,
   en,
   ja,
@@ -47,7 +50,10 @@ export function resolveLocale(raw: string | null | undefined): AppLocale | null 
   if (!raw) return null;
   const norm = raw.trim().toLowerCase().replace(/_/g, '-');
   if (!norm) return null;
-  if (norm === 'zh-hk' || norm === 'zh-tw' || norm === 'zh-mo' || norm.startsWith('zh-hant')) {
+  if (norm === 'zh-tw' || norm.startsWith('zh-tw-') || norm === 'zh-hant-tw') {
+    return 'zh-TW';
+  }
+  if (norm === 'zh-hk' || norm === 'zh-mo' || norm.startsWith('zh-hant')) {
     return 'zh-HK';
   }
   if (norm === 'zh-cn' || norm === 'zh-sg' || norm.startsWith('zh-hans') || norm === 'zh') {

@@ -64,6 +64,14 @@ const QR_SHEET_UI: Record<
     previewJoinBtn: (code) => `預覽選手報名頁 (/join/${code})`,
     openControlBtn: '前往組織者檢錄與賽事控制台',
   },
+  'zh-TW': {
+    dialogAria: '賽事群組邀請海報與 QR Code',
+    closeAria: '關閉海報視窗',
+    tab45: '4:5 群組海報',
+    tab916: '9:16 限時動態',
+    previewJoinBtn: (code) => `預覽選手報名頁 (/join/${code})`,
+    openControlBtn: '前往主辦方報到與賽事控制台',
+  },
   'zh-CN': {
     dialogAria: '赛事群聊邀请海报与二维码',
     closeAria: '关闭海报窗口',

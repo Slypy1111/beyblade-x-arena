@@ -2370,8 +2370,8 @@ export const DEFAULT_PART_CATALOG: PartCatalogMap = createPartCatalogMap(OFFICIA
 export type CatalogCategoryCountMap = Partial<Record<PartCategory, number>>;
 
 /**
- * Resolves a localized display name for a catalog part across all 5 supported locales,
- * falling back cleanly from `th` to `aliases.en` when a Thai alias is absent.
+ * Resolves a localized display name for a catalog part across all 6 supported locales,
+ * falling back cleanly from `zh-TW` to `aliases.zhHK` and from `th` to `aliases.en` when absent.
  */
 export function getLocalizedPartName(
   part: PartDefinition,
@@ -2380,6 +2380,8 @@ export function getLocalizedPartName(
   switch (locale) {
     case 'zh-HK':
       return part.aliases.zhHK;
+    case 'zh-TW':
+      return part.aliases.zhTW ?? part.aliases.zhHK;
     case 'zh-CN':
       return part.aliases.zhCN;
     case 'ja':

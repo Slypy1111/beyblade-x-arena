@@ -4,6 +4,15 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>zh-HK</string>
+		<string>zh-TW</string>
+		<string>zh-Hans</string>
+		<string>ja</string>
+		<string>th</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>BX Arena</string>
 	<key>CFBundleURLTypes</key>
@@ -58,6 +67,8 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan BX Arena tournament QR codes for rapid check-in and registration.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Used only when you tap Near Me to sort verified local battle shops and tournament venues by distance.</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

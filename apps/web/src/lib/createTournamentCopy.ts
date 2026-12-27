@@ -188,6 +188,24 @@ const ENTRY_STAGE_BY_LOCALE: Record<
       desc: '3–16 人門店交流與親友聚會首選，Berger 循環配對保證每人互打一次、零重複對局。',
     },
   },
+  'zh-TW': {
+    SWISS_TO_TOPCUT: {
+      title: '瑞士輪晉級淘汰賽',
+      desc: '標準多輪瑞士積分，取上位種子晉級淘汰賽決出冠軍。',
+    },
+    TIMED_RANKED_TO_TOPCUT: {
+      title: '限時積分排位賽',
+      desc: '於限定時間內自由配對累計 ELO 積分，取前段班進入淘汰賽。',
+    },
+    DIRECT_ELIM: {
+      title: '直接單敗 / 雙敗淘汰',
+      desc: '免預賽立即開打淘汰樹，建議使用 2 的次方人數以達零輪空。',
+    },
+    ROUND_ROBIN: {
+      title: '單循環賽 (3–16 人 · 每人互打一次)',
+      desc: '3–16 人門市交流與親友聚會首選，Berger 循環配對保證每人互打一次、零重複對局。',
+    },
+  },
   'zh-CN': {
     SWISS_TO_TOPCUT: {
       title: '瑞士轮晋级淘汰赛',
@@ -270,6 +288,13 @@ const FORMAT_LABELS_BY_LOCALE: Record<AppLocale, Record<WizardTopCutFormat, stri
     AFL_FINAL_EIGHT: '澳洲 AFL 八強賽制（4上4下無重賽）',
     NONE: '純循環積分賽（無淘汰樹）',
   },
+  'zh-TW': {
+    SPLIT_START_DE: '分層雙敗復活甲（上位復活甲 + 下位單敗）',
+    DOUBLE_ELIM: '標準雙敗淘汰（全員復活甲）',
+    SINGLE_ELIM: '單敗淘汰',
+    AFL_FINAL_EIGHT: '澳洲 AFL 八強賽制（4上4下無重賽）',
+    NONE: '純循環積分賽（無淘汰樹）',
+  },
   'zh-CN': {
     SPLIT_START_DE: '分层双败复活甲（上位复活甲 + 下位单败）',
     DOUBLE_ELIM: '标准双败淘汰（全员复活甲）',
@@ -302,6 +327,13 @@ const FORMAT_LABELS_BY_LOCALE: Record<AppLocale, Record<WizardTopCutFormat, stri
 
 const FORMAT_SHORT_BY_LOCALE: Record<AppLocale, Record<WizardTopCutFormat, string>> = {
   'zh-HK': {
+    SPLIT_START_DE: '分層雙敗復活甲',
+    DOUBLE_ELIM: '標準雙敗淘汰',
+    SINGLE_ELIM: '單敗淘汰',
+    AFL_FINAL_EIGHT: '澳洲 AFL 八強',
+    NONE: '純循環積分賽',
+  },
+  'zh-TW': {
     SPLIT_START_DE: '分層雙敗復活甲',
     DOUBLE_ELIM: '標準雙敗淘汰',
     SINGLE_ELIM: '單敗淘汰',
@@ -343,6 +375,10 @@ const GRAND_FINALS_BY_LOCALE: Record<AppLocale, Record<GrandFinalsPolicy, string
     BRACKET_RESET: '完整復活甲重置戰（下位勝者需贏兩盤）',
     SINGLE_SET_ADVANTAGE: '單局總決賽（上位冠軍先手 +1 分優勢）',
   },
+  'zh-TW': {
+    BRACKET_RESET: '完整復活甲重置戰（下位勝者需贏兩盤）',
+    SINGLE_SET_ADVANTAGE: '單局總決賽（上位冠軍先手 +1 分優勢）',
+  },
   'zh-CN': {
     BRACKET_RESET: '完整复活甲重置战（下位胜者需赢两盘）',
     SINGLE_SET_ADVANTAGE: '单局总决赛（上位冠军先手 +1 分优势）',
@@ -363,6 +399,11 @@ const GRAND_FINALS_BY_LOCALE: Record<AppLocale, Record<GrandFinalsPolicy, string
 
 const SEEDING_BY_LOCALE: Record<AppLocale, Record<WizardSeedingMode, string>> = {
   'zh-HK': {
+    STANDINGS: '依預賽排名自動排種',
+    RANDOM: '隨機抽籤排種',
+    GLICKO2: '依 Glicko-2 實力分排種',
+  },
+  'zh-TW': {
     STANDINGS: '依預賽排名自動排種',
     RANDOM: '隨機抽籤排種',
     GLICKO2: '依 Glicko-2 實力分排種',
@@ -399,6 +440,12 @@ const MATCH_FORMAT_OPTIONS_BY_LOCALE: Record<
     { value: '1ON1_4', label: '1on1 單顆 4 分制', desc: '新手友好，高週轉率' },
     { value: 'TEAM_2HP_RELAY', label: '團隊接力賽 (2HP)', desc: '社群團戰娛樂賽制' },
   ],
+  'zh-TW': [
+    { value: '3ON3_4_7', label: '3on3 預賽 4 分 / 淘汰賽 7 分', desc: '官方大賽標準節奏' },
+    { value: '3ON3_4_4', label: '3on3 全程 4 分制', desc: '緊湊快速，節省場地時間' },
+    { value: '1ON1_4', label: '1on1 單顆 4 分制', desc: '新手友善，高週轉率' },
+    { value: 'TEAM_2HP_RELAY', label: '團隊接力賽 (2HP)', desc: '社群團戰娛樂賽制' },
+  ],
   'zh-CN': [
     { value: '3ON3_4_7', label: '3on3 预赛 4 分 / 淘汰赛 7 分', desc: '官方大赛标准节奏' },
     { value: '3ON3_4_4', label: '3on3 全程 4 分制', desc: '紧凑快速，节省场地时间' },
@@ -427,6 +474,12 @@ const MATCH_FORMAT_OPTIONS_BY_LOCALE: Record<
 
 const MATCH_FORMAT_SHORT_BY_LOCALE: Record<AppLocale, Record<WizardMatchFormat, string>> = {
   'zh-HK': {
+    '3ON3_4_7': '3on3（4分 / 7分）',
+    '3ON3_4_4': '3on3 全程 4 分',
+    '1ON1_4': '1on1 單顆 4 分',
+    TEAM_2HP_RELAY: '團隊接力賽',
+  },
+  'zh-TW': {
     '3ON3_4_7': '3on3（4分 / 7分）',
     '3ON3_4_4': '3on3 全程 4 分',
     '1ON1_4': '1on1 單顆 4 分',
@@ -567,6 +620,33 @@ const PRESET_TEXT_BY_LOCALE: Record<
       defaultName: '64 人區域錦標大賽',
     },
   },
+  'zh-TW': {
+    'rr-6': {
+      label: '6人 門市單循環 (5R · 15場)',
+      badge: '單循環',
+      defaultName: '台北 6 人單循環交流賽',
+    },
+    'shop-16': {
+      label: '16人 門市快打 (4R→8強)',
+      badge: '4上+4下',
+      defaultName: '週末 16 人門市快打賽',
+    },
+    'flagship-32': {
+      label: '32人 旗艦復活甲 (5R→16強 8U+8L)',
+      badge: '旗艦推薦',
+      defaultName: '32 人旗艦復活甲公開賽',
+    },
+    'classic-35': {
+      label: '35人 經典公開賽 (5R→8強 4U+4L)',
+      badge: '經典標準',
+      defaultName: '台北週末 35 人公開賽',
+    },
+    'regional-64': {
+      label: '64人 區域大賽 (5R→16強 8U+8L)',
+      badge: '大型錦標',
+      defaultName: '64 人區域錦標大賽',
+    },
+  },
   'zh-CN': {
     'rr-6': {
       label: '6人 门店单循环 (5R · 15场)',
@@ -679,6 +759,19 @@ const PRESET_TEXT_BY_LOCALE: Record<
 
 const DIFF_FIELD_LABELS_BY_LOCALE: Record<AppLocale, Partial<Record<keyof WizardAnswers, string>>> = {
   'zh-HK': {
+    entryStage: '初賽賽程結構',
+    swissRounds: '瑞士輪數',
+    timedMinutes: '限時排位時長',
+    minMatchesToQualify: '最低晉級完賽場數',
+    topCutSize: '晉級淘汰人數',
+    topCutFormat: '淘汰樹賽制',
+    grandFinalsPolicy: '總決賽復活甲政策',
+    matchFormat: '單場計分制',
+    seedingMode: '初始排種方式',
+    allowPhase2Resubmit: '淘汰賽第二階段換裝',
+    includeThirdPlace: '季軍賽設定',
+  },
+  'zh-TW': {
     entryStage: '初賽賽程結構',
     swissRounds: '瑞士輪數',
     timedMinutes: '限時排位時長',
@@ -867,6 +960,153 @@ export const HOST_UI_COPY: Record<AppLocale, HostUiCopy> = {
     q8Title: 'Q8. 報名可見度、認證場地與開賽資訊',
     summaryBackToEditBtn: '返回修改步驟',
     summaryDiffsFound: (c) => `發現 ${c} 項可優化項目（推薦一鍵採納）`,
+    customRrSummaryFmt: (total, odd) =>
+      `單循環共 ${total} 場交手${odd ? '（單數人數自動輪空）' : ''}`,
+    schematicTitle: (tot, u, l) => `${tot} 強分層雙敗復活甲結構示意圖（${u} 上位 + ${l} 下位）`,
+    schematicBadge8u8l: '單次交叉反轉 · 零重賽保證',
+    schematicBadgeDefault: '種子均衡對陣 · 零輪空',
+    schematicUpperTitle: '上位區 (U · 復活甲護盾)',
+    schematicUpperSeeds: (u) => `種子 #1–#${u}`,
+    schematicUpperDesc: '開局持有復活甲，首敗不會淘汰，將轉入下位區爭奪復活晉級機會。',
+    schematicLowerTitle: '下位區 (L · 單敗淘汰)',
+    schematicLowerSeeds: (s, e) => `種子 #${s}–#${e}`,
+    schematicLowerDesc: '無復活甲保護，首輪起每戰皆為背水一戰，勝者迎戰上位區墜落選手。',
+    schematicRoutingTitle: '跨區墜落對陣路徑',
+    schematicUqfLoser: 'UQF1–4 敗者',
+    schematicUqfNote: '直落對陣下位首輪勝者（均衡配對）',
+    schematicUsCross: 'US1 / US2 敗者交叉',
+    schematicUsCrossNote: '單次反轉交叉 · 零重賽保證',
+    schematicUfLoser: '上位決賽 UF 敗者',
+    schematicLfLabel: '下位決賽 LF',
+    schematicLfNote: '勝者晉級總決賽',
+    schematic4u4lUsLoser: 'US1 / US2 敗者',
+    schematic4u4lNote: '對陣下位首輪勝者（#4v#5、#3v#6 均衡對陣）',
+    schematic4u4lLfNote: '勝者進入總決賽挑戰上位冠軍',
+    schematic4u8lNote: '迎戰下位前兩輪突圍勝者',
+    schematic2u2lUfLoser: '上位決賽 UF (#1 vs #2) 敗者',
+    schematic2u2lNote: '迎戰下位首輪 (#3 vs #4) 勝者',
+  },
+  'zh-TW': {
+    defaultEventName: '台北週末 35 人公開賽',
+    defaultVenueAddress: '台北地下街對戰卡店',
+    defaultCity: 'Taipei',
+    fallbackEventSuffix: 'Beyblade X 公開賽',
+    checkInDeadlineFmt: (m) => `開賽前 ${m} 分鐘停止報到`,
+    checkInShortFmt: (m) => `開賽前 ${m} 分鐘報到`,
+    durationRangeFmt: (min, max) => `${min}–${max} 分鐘`,
+    authPromptTitle: '驗證身分並發布賽事',
+    authPromptSubtitle: '請完成一次 6 位數電子郵件驗證，立即開啟賽事報名並產生純白底 QR Code 海報。',
+    createFailed: '建立賽事失敗，請稍後再試或檢查輸入參數。',
+    invalidNameErr: '請輸入有效的賽事名稱。',
+    presetAppliedFmt: (l) => `已套用主辦範本：${l}`,
+    storeAppliedFmt: (name, city, s, lat, lng) =>
+      `已套用認證門市「${name}」（${city} · ${s > 0 ? `${s} 座對戰盤 · ` : ''}${lat.toFixed(4)}, ${lng.toFixed(4)}）`,
+    rrCapAdjustedTo6: '單循環賽上限為 16 人，已自動將預設人數調整為 6 人（可於 3–16 人間自由微調）。',
+    rrCapSwitchedToSwissFmt: (n) =>
+      `單循環僅支援 3–16 人（已設為 ${n} 人），已自動切換為「瑞士輪晉級淘汰賽」並對齊標準輪數與淘汰名額。`,
+    autoAlignedSwissFmt: (n, r, c) => `已自動對齊 ${n} 人標準：${r} 輪瑞士 → Top ${c}`,
+    autoAlignedTimedFmt: (n, c) => `已自動對齊 ${n} 人標準：限時排位賽 → Top ${c}`,
+    autoAlignedDirectFmt: (n) => `已自動對齊 ${n} 人直接淘汰樹結構`,
+    autoAlignedRrFmt: (n) => `已自動對齊 ${n} 人單循環賽程`,
+    closeToastAria: '關閉自動對齊提示',
+    systemValidationPrefix: '系統自動校驗：',
+    regModeAdvanceLabel: '提前報名賽',
+    regModeAdvanceDesc: '開放線上掃描 QR Code 預報、候補名單與開賽前報到',
+    regModeWalkinLabel: '現場開賽',
+    regModeWalkinDesc: '適合門市即時集合、即報即打快節奏交流',
+    storePickerLabel: '認證門市場地快選（自動帶入座標、城市、時區與對戰盤數）',
+    storePickerClear: '清除已選門市',
+    storePickerPlaceholder: '搜尋 630+ 認證門市（例如：台北、台中、高雄、旺角、秋葉原）...',
+    storePickerCloseAria: '關閉門市選單',
+    storePickerLoading: '正在搜尋認證門市...',
+    storePickerEmpty: '查無符合關鍵字的門市，可直接於下方手動輸入場地地址。',
+    storeTierArena: '認證館',
+    storeTierRetail: '零售點',
+    cityLabel: '城市',
+    venueAddressLabel: '場地地址 / 門市',
+    coordsPrefix: '座標',
+    lockedStorePrefix: '已鎖定認證門市：',
+    clubSelectLabel: '主辦俱樂部（選填）',
+    clubSelectNone: '不關聯俱樂部（獨立賽事）',
+    tierSelectLabel: '積分賽等級（選填）',
+    tierSelectNone: '不計入民間積分等級',
+    tierOptionSuffix: '級賽事',
+    feeNoteLabel: '現場報名費備註（選填）',
+    feeNotePlaceholder: '例如：現場現金 NT$200',
+    q1Title: 'Q1. 選擇初賽與賽程結構',
+    q1Desc: '後續步驟會依你的選擇自動剪枝，確保不會出現無法開賽的非法組合。',
+    q2Title: 'Q2. 預計參賽人數 (N)',
+    q2DescDirect: '直接淘汰賽建議選用標準 2 的次方人數（4 / 8 / 16 / 32 / 64 / 128），可達零首輪輪空。',
+    q2DescRr: '單循環賽支援 3–16 人（推薦 4 / 6 / 8 / 12 人），每位選手與其餘對手各交手一次，單數人數自動輪轉輪空。',
+    q2DescSwiss: '選擇常見門市規模或輸入自訂人數，系統將自動對齊最合適的瑞士輪數與標準淘汰名額。',
+    q2CustomCountLabel: (min, max) => `自訂參賽人數 (${min} - ${max})`,
+    q2CountRangeHint: (min, max) => `請輸入 ${min} 至 ${max} 之間的整數人數`,
+    q2ByeWarnTitle: '輪空與一輪遊警示',
+    q2ByeWarnMsg: (w) =>
+      `${w.playerCount} 人直接淘汰將自動擴展至 ${w.bracketSize} 籤，造成 ${w.r1Byes} 人首輪輪空、僅有 ${w.r1RealMatches} 場實戰對局，建議改用瑞士輪或限時排位賽更公平。`,
+    q2ByeBracketSize: '淘汰籤表規模',
+    q2ByeR1Byes: '首輪輪空數',
+    q2ByeR1Real: '首輪實戰場數',
+    q2ByeRerouteHeading: '一鍵改採更公平的預賽晉級制：',
+    q2ByeSlotsUnit: '籤',
+    q2RrPreviewHeader: (n) => `單循環賽程即時試算（Berger 循環法 · ${n} 人）`,
+    q2RrOddByeBadge: '單數人數 · 每人輪轉輪空 1 次',
+    q2RrTotalRounds: '總輪數',
+    q2RrMatchesPerRound: '每輪場數',
+    q2RrTotalMatches: '總比賽數',
+    q2RrEstCmax: '預估完賽 Cmax',
+    q2RrOver12Warn: (n, total) =>
+      `${n} 人單循環需要進行 ${total} 場預賽，容易超時；建議改選「瑞士輪晉級淘汰賽」。`,
+    q3Title: 'Q3. 淘汰名額、復活甲與決賽賽制',
+    q3Desc: (n) => `僅顯示與目前 ${n} 人完全相容的標準晉級結構。`,
+    q3RrFinishLabel: '循環賽完結方式',
+    q3RrPureTitle: '純單循環依積分決名次',
+    q3RrPureDesc: '全部循環對局結束後直接頒發冠亞季軍。',
+    q3RrTop4Title: '循環賽後加開前 4 強單敗決賽',
+    q3RrTop4Desc: '前四名晉級準決賽、季軍賽與總決賽。',
+    q3StandardCutsLabel: '標準 2 的次方晉級人數',
+    q3NoTopCut: '無淘汰賽',
+    q3TopCutChip: (k) => `${k} 強 (Top ${k})`,
+    q3FlagshipBadge: '旗艦復活甲',
+    q3AdvancedTop12Summary: '進階切線（非 2 的次方特規：12 強 4上+8下）',
+    q3AdvancedTop12Desc:
+      '當報名人數介於 24–31 人且希望擴大晉級面時，可啟用 12 強分層復活甲（前 4 名持復活甲、第 5–12 名自下位首輪開打）。',
+    q3AdvancedTop12Btn: '啟用 12 強 (4上+8下)',
+    q3FormatArchLabel: '淘汰樹架構',
+    q3FormatUpperLowerFmt: (u, l) => `上位 ${u} 人（復活甲）· 下位 ${l} 人（單敗）`,
+    q3FormatTotalFmt: (u) => `共 ${u} 人入樹`,
+    q3ThirdPlaceTitle: '加開季軍賽 (第 3 / 4 名決賽)',
+    q3ThirdPlaceDesc: '準決賽兩位敗者將進行季軍戰，完整決出明確的季軍與殿軍頒獎名次並同步計入戰報海報。',
+    q3GfPolicyLabel: '總決賽復活甲政策',
+    q3SeedingLabel: '初始種子排序方式',
+    q4TitleTimed: 'Q4. 設定限時積分排位窗口',
+    q4TitleSwiss: 'Q4. 設定瑞士積分輪數',
+    q4TimedMinsLabel: '限時長度（分鐘）',
+    q4MinMatchesLabel: '最低晉級完賽場數',
+    q4SwissDesc: (n, cut) =>
+      `目前配置為 ${n} 人取 ${cut} 強：足夠的瑞士輪數可拉開勝場分層，避免大量僅一敗的選手單靠小分遺憾止步。`,
+    q4TieRiskTitle: '同分淘汰風險提示',
+    q4TieRiskDesc: (n, r, cut, minC, maxC) =>
+      `以 ${n} 人打 ${r} 輪瑞士積分取 ${cut} 強，預計可能有 ${minC}–${maxC} 位僅 1 敗以內選手因小分落榜；建議增加瑞士輪數或放大淘汰名額至 16 強。`,
+    q5Title: 'Q5. 單場計分賽制與官方禁表',
+    q5BanlistText: '啟用 2026 官方環境平衡禁限表（系統於配裝驗證時自動標示）',
+    q6Title: 'Q6. 牌表提交、可視性與第二階段換裝窗口',
+    q6VisibilityLabel: '牌表公開政策',
+    q6VisClosedOpen: '預賽隱藏 · 淘汰賽公開',
+    q6VisOpenAll: '全程公開牌表',
+    q6VisJudgeOnly: '全程僅裁判可見',
+    q6Phase2Resubmit: '允許淘汰賽晉級選手於第二階段窗口微調 3on3 配裝（自動記錄換裝對比）',
+    q7Title: 'Q7. 現場對戰盤數量與場地時限',
+    q7Desc: '增加對戰盤可大幅壓縮預賽與淘汰賽總時長，右側將即時更新完賽分鐘區間。',
+    q7StadiumChip: (s) => `${s} 座對戰盤`,
+    q7VenueCapLabel: '場地租借時限（分鐘，選填）',
+    q7VenueCapPlaceholder: '例如：240',
+    q7MitigationTitle: '一鍵省時建議',
+    q7MitigationSavedFmt: (minS, maxS, desc) => `預計節省 ${minS}–${maxS} 分鐘 · ${desc}`,
+    q7MitigationApplyBtn: '套用省時方案',
+    q8Title: 'Q8. 報名可見度、認證場地與開賽資訊',
+    summaryBackToEditBtn: '返回修改步驟',
+    summaryDiffsFound: (c) => `發現 ${c} 項可最佳化項目（推薦一鍵採納）`,
     customRrSummaryFmt: (total, odd) =>
       `單循環共 ${total} 場交手${odd ? '（單數人數自動輪空）' : ''}`,
     schematicTitle: (tot, u, l) => `${tot} 強分層雙敗復活甲結構示意圖（${u} 上位 + ${l} 下位）`,
@@ -1539,6 +1779,10 @@ export function getDiffFieldLabel(field: keyof WizardAnswers, locale: AppLocale)
   return map[field] ?? (locale === 'en' ? 'Setting' : locale === 'ja' ? '設定' : locale === 'th' ? 'การตั้งค่า' : locale === 'zh-CN' ? '赛事参数' : '賽事參數');
 }
 
+function isZhTrad(locale: AppLocale): boolean {
+  return locale === 'zh-HK' || locale === 'zh-TW';
+}
+
 export function formatFieldValue(
   field: keyof WizardAnswers,
   value: unknown,
@@ -1566,7 +1810,7 @@ export function formatFieldValue(
     return seedLabels[value as WizardSeedingMode];
   }
   if (field === 'swissRounds' && typeof value === 'number') {
-    if (locale === 'zh-HK') return `${value} 輪`;
+    if (isZhTrad(locale)) return `${value} 輪`;
     if (locale === 'zh-CN') return `${value} 轮`;
     if (locale === 'ja') return `${value} ラウンド`;
     if (locale === 'th') return `${value} รอบ`;
@@ -1574,25 +1818,26 @@ export function formatFieldValue(
   }
   if (field === 'topCutSize' && typeof value === 'number') {
     if (value === 0) return HOST_UI_COPY[locale].q3NoTopCut;
-    if (locale === 'zh-HK') return `${value} 強`;
+    if (isZhTrad(locale)) return `${value} 強`;
     if (locale === 'zh-CN') return `${value} 强`;
     return `Top ${value}`;
   }
   if (field === 'timedMinutes' && typeof value === 'number') {
-    if (locale === 'zh-HK' || locale === 'zh-CN') return `${value} 分钟`.replace('分钟', locale === 'zh-HK' ? '分鐘' : '分钟');
+    if (isZhTrad(locale)) return `${value} 分鐘`;
+    if (locale === 'zh-CN') return `${value} 分钟`;
     if (locale === 'ja') return `${value} 分`;
     if (locale === 'th') return `${value} นาที`;
     return `${value} min`;
   }
   if (field === 'minMatchesToQualify' && typeof value === 'number') {
-    if (locale === 'zh-HK') return `至少 ${value} 場`;
+    if (isZhTrad(locale)) return `至少 ${value} 場`;
     if (locale === 'zh-CN') return `至少 ${value} 场`;
     if (locale === 'ja') return `最低 ${value} 試合`;
     if (locale === 'th') return `อย่างน้อย ${value} แมตช์`;
     return `At least ${value} matches`;
   }
   if (typeof value === 'boolean') {
-    if (locale === 'zh-HK') return value ? '開啟' : '關閉';
+    if (isZhTrad(locale)) return value ? '開啟' : '關閉';
     if (locale === 'zh-CN') return value ? '开启' : '关闭';
     if (locale === 'ja') return value ? 'オン' : 'オフ';
     if (locale === 'th') return value ? 'เปิด' : 'ปิด';
@@ -1607,7 +1852,7 @@ export function formatFormatDisplayWithSplit(answers: WizardAnswers, locale: App
     return shortLabels.NONE;
   }
   const formatName = shortLabels[answers.topCutFormat];
-  const isZhHK = locale === 'zh-HK';
+  const isZhHK = isZhTrad(locale);
   const isZhCN = locale === 'zh-CN';
   const isZh = isZhHK || isZhCN;
 
@@ -1652,7 +1897,7 @@ export function formatFormatDisplayWithSplit(answers: WizardAnswers, locale: App
 export function formatAdjustment(adj: WizardAdjustment, locale: AppLocale): string {
   const label = getDiffFieldLabel(adj.field, locale);
   const toText = formatFieldValue(adj.field, adj.to, locale);
-  if (locale === 'zh-HK') return `已自動將「${label}」對齊為 ${toText}，以維持合法賽制結構。`;
+  if (isZhTrad(locale)) return `已自動將「${label}」對齊為 ${toText}，以維持合法賽制結構。`;
   if (locale === 'zh-CN') return `已自动将「${label}」对齐为 ${toText}，以维持合法赛制结构。`;
   if (locale === 'ja') return `「${label}」を ${toText} に自動調整し、適正な大会構成を維持しました。`;
   if (locale === 'th') return `ปรับ "${label}" เป็น ${toText} โดยอัตโนมัติเพื่อให้รูปแบบถูกต้อง`;
@@ -1680,7 +1925,7 @@ export function formatRerouteOptionLabel(
   if (opt.entryStage === 'SWISS_TO_TOPCUT') {
     const r = opt.patch.swissRounds ?? 4;
     const cut = opt.patch.topCutSize ?? 8;
-    if (locale === 'zh-HK') return `改用 ${r} 輪瑞士輪 → ${cut} 強`;
+    if (isZhTrad(locale)) return `改用 ${r} 輪瑞士輪 → ${cut} 強`;
     if (locale === 'zh-CN') return `改用 ${r} 轮瑞士轮 → ${cut} 强`;
     if (locale === 'ja') return `スイス ${r}R → Top ${cut} へ変更`;
     if (locale === 'th') return `เปลี่ยนเป็น Swiss ${r} รอบ → Top ${cut}`;
@@ -1689,14 +1934,14 @@ export function formatRerouteOptionLabel(
   if (opt.entryStage === 'TIMED_RANKED_TO_TOPCUT') {
     const mins = opt.patch.timedMinutes ?? 60;
     const cut = opt.patch.topCutSize ?? 8;
-    if (locale === 'zh-HK') return `改用 ${mins} 分鐘限時排位 → ${cut} 強`;
+    if (isZhTrad(locale)) return `改用 ${mins} 分鐘限時排位 → ${cut} 強`;
     if (locale === 'zh-CN') return `改用 ${mins} 分钟限时排位 → ${cut} 强`;
     if (locale === 'ja') return `${mins}分ランク戦 → Top ${cut} へ変更`;
     if (locale === 'th') return `เปลี่ยนเป็นจัดอันดับ ${mins} นาที → Top ${cut}`;
     return `Switch to ${mins}m Timed Ranked → Top ${cut}`;
   }
   if (opt.entryStage === 'ROUND_ROBIN') {
-    if (locale === 'zh-HK') return '改用單循環積分賽';
+    if (isZhTrad(locale)) return '改用單循環積分賽';
     if (locale === 'zh-CN') return '改用单循环积分赛';
     if (locale === 'ja') return '総当たりリーグ戦へ変更';
     if (locale === 'th') return 'เปลี่ยนเป็นพบกันหมด Round Robin';
@@ -1712,41 +1957,41 @@ export function formatPhaseLabel(
 ): string {
   if (key === 'prelim') {
     if (answers.entryStage === 'SWISS_TO_TOPCUT') {
-      if (locale === 'zh-HK') return `預賽階段 · ${answers.swissRounds} 輪瑞士積分（${answers.stadiumCount} 座賽道）`;
+      if (isZhTrad(locale)) return `預賽階段 · ${answers.swissRounds} 輪瑞士積分（${answers.stadiumCount} 座${locale === 'zh-TW' ? '對戰盤' : '賽道'}）`;
       if (locale === 'zh-CN') return `预赛阶段 · ${answers.swissRounds} 轮瑞士积分（${answers.stadiumCount} 座赛道）`;
       if (locale === 'ja') return `予選ステージ・スイス ${answers.swissRounds}R（${answers.stadiumCount}卓）`;
       if (locale === 'th') return `รอบคัดเลือก · Swiss ${answers.swissRounds} รอบ (${answers.stadiumCount} สนาม)`;
       return `Prelims · ${answers.swissRounds}R Swiss (${answers.stadiumCount} stadiums)`;
     }
     if (answers.entryStage === 'TIMED_RANKED_TO_TOPCUT') {
-      if (locale === 'zh-HK') return `預賽階段 · ${answers.timedMinutes} 分鐘限時排位（滿 ${answers.minMatchesToQualify} 場有效）`;
+      if (isZhTrad(locale)) return `預賽階段 · ${answers.timedMinutes} 分鐘限時排位（滿 ${answers.minMatchesToQualify} 場有效）`;
       if (locale === 'zh-CN') return `预赛阶段 · ${answers.timedMinutes} 分钟限时排位（满 ${answers.minMatchesToQualify} 场有效）`;
       if (locale === 'ja') return `予選ステージ・${answers.timedMinutes}分ランク戦（最低${answers.minMatchesToQualify}試合）`;
       if (locale === 'th') return `รอบคัดเลือก · จัดอันดับ ${answers.timedMinutes} นาที (ขั้นต่ำ ${answers.minMatchesToQualify} แมตช์)`;
       return `Prelims · ${answers.timedMinutes}m Timed Ranked (min ${answers.minMatchesToQualify} matches)`;
     }
     if (answers.entryStage === 'ROUND_ROBIN') {
-      if (locale === 'zh-HK') return `循環賽階段 · ${answers.playerCount} 人單循環積分`;
+      if (isZhTrad(locale)) return `循環賽階段 · ${answers.playerCount} 人單循環積分`;
       if (locale === 'zh-CN') return `循环赛阶段 · ${answers.playerCount} 人单循环积分`;
       if (locale === 'ja') return `リーグ戦・${answers.playerCount}人総当たり`;
       if (locale === 'th') return `รอบพบกันหมด · ${answers.playerCount} คน`;
       return `Round Robin · ${answers.playerCount} Players`;
     }
-    if (locale === 'zh-HK') return '無預賽（直接進入淘汰樹）';
+    if (isZhTrad(locale)) return '無預賽（直接進入淘汰樹）';
     if (locale === 'zh-CN') return '无预赛（直接进入淘汰树）';
     if (locale === 'ja') return '予選なし（直接トーナメント）';
     if (locale === 'th') return 'ไม่มีรอบคัดเลือก (เข้าสายตรง)';
     return 'No Prelims (Direct Bracket)';
   }
   if (key === 'phase2Unlock') {
-    if (locale === 'zh-HK') return '淘汰賽前第二階段換裝與牌表鎖定窗口';
+    if (isZhTrad(locale)) return '淘汰賽前第二階段換裝與牌表鎖定窗口';
     if (locale === 'zh-CN') return '淘汰赛前第二阶段换装与牌表锁定窗口';
     if (locale === 'ja') return '決勝前 Phase 2 デッキ変更・ロック期間';
     if (locale === 'th') return 'ช่วงปรับและล็อกเด็ค Phase 2 ก่อน Top Cut';
     return 'Phase 2 Deck Resubmission & Lock Window';
   }
   const fmt = formatFormatDisplayWithSplit(answers, locale);
-  if (locale === 'zh-HK') return `淘汰決賽 · ${fmt}`;
+  if (isZhTrad(locale)) return `淘汰決賽 · ${fmt}`;
   if (locale === 'zh-CN') return `淘汰决赛 · ${fmt}`;
   if (locale === 'ja') return `決勝T・${fmt}`;
   if (locale === 'th') return `รอบชิง · ${fmt}`;
@@ -1761,7 +2006,7 @@ export function formatMakespanWarnings(
   const out: string[] = [];
   if (answers.entryStage === 'ROUND_ROBIN' && answers.playerCount > 12) {
     const total = Math.floor((answers.playerCount * (answers.playerCount - 1)) / 2);
-    if (locale === 'zh-HK') {
+    if (isZhTrad(locale)) {
       out.push(`${answers.playerCount} 人單循環將產生高達 ${total} 場預賽，極易嚴重超時；建議改用瑞士輪晉級淘汰賽。`);
     } else if (locale === 'zh-CN') {
       out.push(`${answers.playerCount} 人单循环将产生高达 ${total} 场预赛，极易严重超时；建议改用瑞士轮晋级淘汰赛。`);
@@ -1774,7 +2019,7 @@ export function formatMakespanWarnings(
     }
   }
   if (answers.entryStage === 'TIMED_RANKED_TO_TOPCUT' && answers.minMatchesToQualify < 4) {
-    if (locale === 'zh-HK') {
+    if (isZhTrad(locale)) {
       out.push(`最低完賽場數僅設 ${answers.minMatchesToQualify} 場，容易出現小樣本守分現象；建議設為 4 場以上。`);
     } else if (locale === 'zh-CN') {
       out.push(`最低完赛场数仅设 ${answers.minMatchesToQualify} 场，容易出现小样本守分现象；建议设为 4 场以上。`);
@@ -1788,10 +2033,10 @@ export function formatMakespanWarnings(
   }
   if (makespan.overtimeSeverity === 'RED') {
     const cap = makespan.venueTimeCapMinutes;
-    if (locale === 'zh-HK') {
+    if (isZhTrad(locale)) {
       out.push(
         cap !== null
-          ? `預估完賽時間（${makespan.minMinutes}–${makespan.maxMinutes} 分鐘）大幅超出 ${cap} 分鐘場地時限，建議加開賽道或精簡賽制。`
+          ? `預估完賽時間（${makespan.minMinutes}–${makespan.maxMinutes} 分鐘）大幅超出 ${cap} 分鐘場地時限，建議加開對戰盤或精簡賽制。`
           : `預估完賽時間（${makespan.minMinutes}–${makespan.maxMinutes} 分鐘）超過 5 小時單日上限，建議增加對戰盤或調整淘汰賽制。`,
       );
     } else if (locale === 'zh-CN') {
@@ -1821,7 +2066,7 @@ export function formatMakespanWarnings(
     }
   } else if (makespan.overtimeSeverity === 'AMBER') {
     const cap = makespan.venueTimeCapMinutes;
-    if (locale === 'zh-HK') {
+    if (isZhTrad(locale)) {
       out.push(
         cap !== null
           ? `高標完賽時間（${makespan.maxMinutes} 分鐘）可能逼近 ${cap} 分鐘場地時限，建議保留緩衝或套用省時方案。`
@@ -1861,7 +2106,7 @@ export function formatMitigation(
   locale: AppLocale,
 ): { title: string; desc: string } {
   if (m.id === 'switch-rr-to-swiss') {
-    if (locale === 'zh-HK') return { title: '改採瑞士輪晉級淘汰賽', desc: '大幅減少預賽總場數，避免單循環人數過多導致嚴重超時。' };
+    if (isZhTrad(locale)) return { title: '改採瑞士輪晉級淘汰賽', desc: '大幅減少預賽總場數，避免單循環人數過多導致嚴重超時。' };
     if (locale === 'zh-CN') return { title: '改用瑞士轮晋级淘汰赛', desc: '大幅减少预赛总场数，避免单循环人数过多导致严重超时。' };
     if (locale === 'ja') return { title: 'スイスドロー→決勝Tへ切替', desc: '予選総試合数を大幅に削減し、長時間の遅延を防ぎます。' };
     if (locale === 'th') return { title: 'เปลี่ยนเป็น Swiss → Top Cut', desc: 'ลดจำนวนแมตช์รอบคัดเลือกอย่างมาก ป้องกันแข่งเกินเวลา' };
@@ -1869,28 +2114,28 @@ export function formatMitigation(
   }
   if (m.id.startsWith('add-stadiums-to-')) {
     const targetS = m.patch.stadiumCount ?? 6;
-    if (locale === 'zh-HK') return { title: `增加對戰盤至 ${targetS} 座賽道`, desc: '提升同時開打場次，顯著壓縮每輪波次等待時間。' };
+    if (isZhTrad(locale)) return { title: `增加對戰盤至 ${targetS} 座`, desc: '提升同時開打場次，顯著壓縮每輪波次等待時間。' };
     if (locale === 'zh-CN') return { title: `增加对战盘至 ${targetS} 座赛道`, desc: '提升同时开打场次，显著压缩每轮波次等待时间。' };
     if (locale === 'ja') return { title: `スタジアム卓数を ${targetS} 卓へ増設`, desc: '同時進行数を増やし、各ラウンドの待ち時間を大幅短縮します。' };
     if (locale === 'th') return { title: `เพิ่มสนามแข่งเป็น ${targetS} สนาม`, desc: 'แข่งพร้อมกันได้มากขึ้น ลดเวลารอคิวแต่ละรอบอย่างเห็นได้ชัด' };
     return { title: `Increase stadiums to ${targetS}`, desc: 'Runs more concurrent tables and shrinks wave wait times.' };
   }
   if (m.id === 'switch-top8-to-afl') {
-    if (locale === 'zh-HK') return { title: '八強改採澳洲 AFL 賽制（4上+4下）', desc: '固定 9 場 4 波次完賽，保留首輪上位復活甲且無總決賽加賽超時風險。' };
+    if (isZhTrad(locale)) return { title: '八強改採澳洲 AFL 賽制（4上+4下）', desc: '固定 9 場 4 波次完賽，保留首輪上位復活甲且無總決賽加賽超時風險。' };
     if (locale === 'zh-CN') return { title: '八强改用澳洲 AFL 赛制（4上+4下）', desc: '固定 9 场 4 波次完赛，保留首轮上位复活甲且无总决赛加赛超时风险。' };
     if (locale === 'ja') return { title: 'Top 8 を AFL方式 (4上+4下) へ変更', desc: '全9試合・4ウェーブで完了し、上位復活甲を保ちつつ延長リスクゼロ。' };
     if (locale === 'th') return { title: 'เปลี่ยน Top 8 เป็น AFL (4U+4L)', desc: 'จบใน 9 แมตช์ 4 รอบพอดี ยังมีเกราะสายบนและไม่เสี่ยงยืดเวลาชิง' };
     return { title: 'Switch Top 8 to AFL Final Eight (4U+4L)', desc: 'Fixed 9 matches / 4 waves with Upper shield and zero reset overtime.' };
   }
   if (m.id === 'remove-gf-reset') {
-    if (locale === 'zh-HK') return { title: '總決賽改用單局優勢制（不打重置戰）', desc: '上位冠軍於總決賽直接獲得 +1 分領先優勢，省去額外加賽輪次。' };
+    if (isZhTrad(locale)) return { title: '總決賽改用單局優勢制（不打重置戰）', desc: '上位冠軍於總決賽直接獲得 +1 分領先優勢，省去額外加賽輪次。' };
     if (locale === 'zh-CN') return { title: '总决赛改用单局优势制（不打重置战）', desc: '上位冠军在总决赛直接获得 +1 分领先优势，省去额外加赛轮次。' };
     if (locale === 'ja') return { title: '決勝を1セット先手+1点制へ変更', desc: 'リセット戦を省略し、上位勝者に+1点アドバンテージを付与します。' };
     if (locale === 'th') return { title: 'ชิงเซตเดียวแบบแต้มต่อ +1 (ไม่รีเซ็ต)', desc: 'แชมป์สายบนนำก่อน +1 แต้ม ประหยัดรอบชิงเสริม' };
     return { title: 'Single-Set Finals (+1 pt Advantage)', desc: 'Grants Upper winner a +1 pt lead instead of an extra reset set.' };
   }
   if (m.id === 'switch-topcut-to-4pt') {
-    if (locale === 'zh-HK') return { title: '全程改用 3on3 四分制', desc: '將淘汰賽單場耗時從 8–10 分鐘縮短至 4.5–6 分鐘。' };
+    if (isZhTrad(locale)) return { title: '全程改用 3on3 四分制', desc: '將淘汰賽單場耗時從 8–10 分鐘縮短至 4.5–6 分鐘。' };
     if (locale === 'zh-CN') return { title: '全程改用 3on3 四分制', desc: '将淘汰赛单场耗时从 8–10 分钟缩短至 4.5–6 分钟。' };
     if (locale === 'ja') return { title: '全試合 3on3 4点先取へ変更', desc: '決勝Tの1試合あたり所要時間を8–10分から4.5–6分へ短縮します。' };
     if (locale === 'th') return { title: 'ใช้ 3on3 4 แต้มตลอดรายการ', desc: 'ลดเวลาต่อแมตช์รอบ Top Cut จาก 8–10 นาทีเหลือ 4.5–6 นาที' };
@@ -1898,13 +2143,13 @@ export function formatMitigation(
   }
   if (m.id.startsWith('switch-to-timed-')) {
     const mins = m.patch.timedMinutes ?? 60;
-    if (locale === 'zh-HK') return { title: `預賽改用 ${mins} 分鐘限時排位賽`, desc: `將預賽總時長鎖定在 ${mins} 分鐘內，搭配最低 4 場有效門檻防刷分。` };
+    if (isZhTrad(locale)) return { title: `預賽改用 ${mins} 分鐘限時排位賽`, desc: `將預賽總時長鎖定在 ${mins} 分鐘內，搭配最低 4 場有效門檻防刷分。` };
     if (locale === 'zh-CN') return { title: `预赛改用 ${mins} 分钟限时排位赛`, desc: `将预赛总时长锁定在 ${mins} 分钟内，搭配最低 4 场有效门槛防刷分。` };
     if (locale === 'ja') return { title: `予選を ${mins}分時間制ランク戦へ変更`, desc: `予選時間を${mins}分に固定し、最低4試合条件で公平性を確保します。` };
     if (locale === 'th') return { title: `เปลี่ยนรอบคัดเลือกเป็นจัดอันดับ ${mins} นาที`, desc: `คุมเวลารอบคัดเลือกไม่เกิน ${mins} นาที พร้อมขั้นต่ำ 4 แมตช์` };
     return { title: `Switch Prelims to ${mins}m Timed Ranked`, desc: `Caps prelims strictly to ${mins} min with a 4-match qualification floor.` };
   }
-  if (locale === 'zh-HK') return { title: '套用省時優化方案', desc: '縮短整體完賽時間以符合現場場地節奏。' };
+  if (isZhTrad(locale)) return { title: '套用省時最佳化方案', desc: '縮短整體完賽時間以符合現場場地節奏。' };
   if (locale === 'zh-CN') return { title: '套用省时优化方案', desc: '缩短整体完赛时间以符合现场场地节奏。' };
   if (locale === 'ja') return { title: '時短最適化を適用', desc: '会場スケジュールに合わせて全体時間を短縮します。' };
   if (locale === 'th') return { title: 'ใช้แผนประหยัดเวลา', desc: 'ลดเวลารวมให้เหมาะกับตารางเวลาของสถานที่' };
@@ -1922,28 +2167,28 @@ export function formatRecommendationRationale(
 
   if (a.entryStage === 'ROUND_ROBIN') {
     const matches = Math.floor((a.playerCount * (a.playerCount - 1)) / 2);
-    if (locale === 'zh-HK') return `${a.playerCount} 人精巧規模非常適合單循環賽（共 ${matches} 場交手），預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
+    if (isZhTrad(locale)) return `${a.playerCount} 人精巧規模非常適合單循環賽（共 ${matches} 場交手），預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
     if (locale === 'zh-CN') return `${a.playerCount} 人精巧规模非常适合单循环赛（共 ${matches} 场交手），预估 ${ms.minMinutes}–${ms.maxMinutes} 分钟完赛。`;
     if (locale === 'ja') return `${a.playerCount}人規模は総当たりリーグ戦（全${matches}試合）に最適で、想定所要時間は${ms.minMinutes}–${ms.maxMinutes}分です。`;
     if (locale === 'th') return `ขนาด ${a.playerCount} คนเหมาะมากกับพบกันหมด (${matches} แมตช์) ใช้เวลาประมาณ ${ms.minMinutes}–${ms.maxMinutes} นาที`;
     return `${a.playerCount} players is ideal for Round Robin (${matches} matches total), estimated ${ms.minMinutes}–${ms.maxMinutes} min.`;
   }
   if (a.entryStage === 'DIRECT_ELIM') {
-    if (locale === 'zh-HK') return `${a.playerCount} 人正好為 2 的次方直接淘汰樹（零首輪輪空），建議採 ${seedLabels[a.seedingMode]}，預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
+    if (isZhTrad(locale)) return `${a.playerCount} 人正好為 2 的次方直接淘汰樹（零首輪輪空），建議採 ${seedLabels[a.seedingMode]}，預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
     if (locale === 'zh-CN') return `${a.playerCount} 人正好为 2 的次方直接淘汰树（零首轮轮空），建议采用 ${seedLabels[a.seedingMode]}，预估 ${ms.minMinutes}–${ms.maxMinutes} 分钟完赛。`;
     if (locale === 'ja') return `${a.playerCount}人は2の累乗ダイレクトT（不戦勝ゼロ）に最適。${seedLabels[a.seedingMode]}推奨・想定${ms.minMinutes}–${ms.maxMinutes}分。`;
     if (locale === 'th') return `${a.playerCount} คนลงตัวกับสายแพ้คัดออกกำลังสอง (ไร้บายรอบแรก) แนะนำ ${seedLabels[a.seedingMode]} ใช้เวลาราว ${ms.minMinutes}–${ms.maxMinutes} นาที`;
     return `${a.playerCount} players fits a clean power-of-2 Direct Elim bracket (zero R1 byes) using ${seedLabels[a.seedingMode]}, estimated ${ms.minMinutes}–${ms.maxMinutes} min.`;
   }
   if (a.entryStage === 'TIMED_RANKED_TO_TOPCUT') {
-    if (locale === 'zh-HK') return `建議採 ${a.timedMinutes} 分鐘限時排位（滿 ${a.minMatchesToQualify} 場防守分）取 ${splitDisplay}，預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
+    if (isZhTrad(locale)) return `建議採 ${a.timedMinutes} 分鐘限時排位（滿 ${a.minMatchesToQualify} 場防守分）取 ${splitDisplay}，預估 ${ms.minMinutes}–${ms.maxMinutes} 分鐘完賽。`;
     if (locale === 'zh-CN') return `建议采用 ${a.timedMinutes} 分钟限时排位（满 ${a.minMatchesToQualify} 场防守分）取 ${splitDisplay}，预估 ${ms.minMinutes}–${ms.maxMinutes} 分钟完赛。`;
     if (locale === 'ja') return `${a.timedMinutes}分時間制ランク戦（最低${a.minMatchesToQualify}試合）→ ${splitDisplay} を推奨。想定${ms.minMinutes}–${ms.maxMinutes}分。`;
     if (locale === 'th') return `แนะนำจัดอันดับจับเวลา ${a.timedMinutes} นาที (ขั้นต่ำ ${a.minMatchesToQualify} แมตช์) → ${splitDisplay} ใช้เวลาราว ${ms.minMinutes}–${ms.maxMinutes} นาที`;
     return `Recommended: ${a.timedMinutes}m Timed Ranked (min ${a.minMatchesToQualify} matches) → ${splitDisplay}, estimated ${ms.minMinutes}–${ms.maxMinutes} min.`;
   }
-  if (locale === 'zh-HK') {
-    return `針對 ${a.playerCount} 人規模與 ${a.stadiumCount} 座賽道，推薦「${a.swissRounds} 輪瑞士積分 → ${splitDisplay}」，兼顧同分篩選公平性與 ${ms.minMinutes}–${ms.maxMinutes} 分鐘現場節奏。`;
+  if (isZhTrad(locale)) {
+    return `針對 ${a.playerCount} 人規模與 ${a.stadiumCount} 座${locale === 'zh-TW' ? '對戰盤' : '賽道'}，推薦「${a.swissRounds} 輪瑞士積分 → ${splitDisplay}」，兼顧同分篩選公平性與 ${ms.minMinutes}–${ms.maxMinutes} 分鐘現場節奏。`;
   }
   if (locale === 'zh-CN') {
     return `针对 ${a.playerCount} 人规模与 ${a.stadiumCount} 座赛道，推荐「${a.swissRounds} 轮瑞士积分 → ${splitDisplay}」，兼顾同分筛选公平性与 ${ms.minMinutes}–${ms.maxMinutes} 分钟现场节奏。`;
@@ -1965,7 +2210,7 @@ export function formatDiffReason(
   if (field === 'swissRounds' && rec.manualAdvisorReport && rec.recommendedAdvisorReport) {
     const fromMax = rec.manualAdvisorReport.cutAnalysis.oneLossOrBetterCutMax;
     const toMax = rec.recommendedAdvisorReport.cutAnalysis.oneLossOrBetterCutMax;
-    if (locale === 'zh-HK') return `將一敗以上卻被小分淘汰的同分風險人數上限由 ${fromMax} 人降至 ${toMax} 人，晉級名單更具說服力。`;
+    if (isZhTrad(locale)) return `將一敗以上卻被小分淘汰的同分風險人數上限由 ${fromMax} 人降至 ${toMax} 人，晉級名單更具說服力。`;
     if (locale === 'zh-CN') return `将一败以上却被小分淘汰的同分风险人数上限由 ${fromMax} 人降至 ${toMax} 人，晋级名单更具说服力。`;
     if (locale === 'ja') return `1敗以下でオポネント落選するリスク上限を ${fromMax}人から ${toMax}人へ軽減します。`;
     if (locale === 'th') return `ลดจำนวนผู้เล่นแพ้ 1 ครั้งที่เสี่ยงตกรอบไทเบรกจากสูงสุด ${fromMax} เหลือ ${toMax} คน`;
@@ -1976,33 +2221,34 @@ export function formatDiffReason(
     const fMax = rec.manualMakespan.maxMinutes;
     const tMin = rec.recommendedMakespan.minMinutes;
     const tMax = rec.recommendedMakespan.maxMinutes;
-    if (locale === 'zh-HK') return `預估總時長將由 ${fMin}–${fMax} 分鐘調整為 ${tMin}–${tMax} 分鐘。`;
+    if (isZhTrad(locale)) return `預估總時長將由 ${fMin}–${fMax} 分鐘調整為 ${tMin}–${tMax} 分鐘。`;
     if (locale === 'zh-CN') return `预估总时长将由 ${fMin}–${fMax} 分钟调整为 ${tMin}–${tMax} 分钟。`;
     if (locale === 'ja') return `想定所要時間を ${fMin}–${fMax}分から ${tMin}–${tMax}分へ最適化します。`;
     if (locale === 'th') return `ปรับเวลาแข่งรวมจาก ${fMin}–${fMax} นาที เป็น ${tMin}–${tMax} นาที`;
     return `Adjusts estimated duration from ${fMin}–${fMax} min to ${tMin}–${tMax} min.`;
   }
   if (field === 'minMatchesToQualify') {
-    if (locale === 'zh-HK') return '避免選手僅打 1–2 場勝局後停手守分，保障限時排位公平性。';
+    if (isZhTrad(locale)) return '避免選手僅打 1–2 場勝局後停手守分，保障限時排位公平性。';
     if (locale === 'zh-CN') return '避免选手仅打 1–2 场胜局后停手守分，保障限时排位公平性。';
     if (locale === 'ja') return '1–2勝のみで温存する行為を防ぎ、時間制ランクの公平性を保ちます。';
     if (locale === 'th') return 'ป้องกันการหยุดแข่งหลังชนะ 1–2 เกมเพื่อดองคะแนน';
     return 'Prevents players from stopping after 1–2 wins to camp ratings.';
   }
   if (field === 'entryStage') {
-    if (locale === 'zh-HK') return '改採更符合此人數規模的初賽結構，避免嚴重超時或過多首輪輪空。';
+    if (isZhTrad(locale)) return '改採更符合此人數規模的初賽結構，避免嚴重超時或過多首輪輪空。';
     if (locale === 'zh-CN') return '改用更符合此人数规模的初赛结构，避免严重超时或过多首轮轮空。';
     if (locale === 'ja') return 'この人数規模に適した予選方式へ変更し、超過や大量BYEを防ぎます。';
     if (locale === 'th') return 'เปลี่ยนเป็นรอบคัดเลือกที่เหมาะกับจำนวนผู้เล่น ลดเวลาเกินหรือบายมากเกินไป';
     return 'Uses a prelim structure suited to this player count, avoiding overtime or excessive byes.';
   }
   if (field === 'topCutSize') {
-    if (locale === 'zh-HK') return '對齊標準 2 的次方晉級名額，讓淘汰樹對陣完全對稱且無輪空。';
+    if (isZhTrad(locale)) return '對齊標準 2 的次方晉級名額，讓淘汰樹對陣完全對稱且無輪空。';
     if (locale === 'zh-CN') return '对齐标准 2 的次方晋级名额，让淘汰树对阵完全对称且无轮空。';
     if (locale === 'ja') return '標準2の累乗枠へ揃え、対称かつ不戦勝なしの決勝Tを構成します。';
     if (locale === 'th') return 'ปรับโควต้าเป็นเลขกำลังสองเพื่อให้สายแข่งสมมาตรและไม่มีบาย';
     return 'Aligns to a clean power-of-2 Top Cut for a symmetric zero-bye bracket.';
   }
+  if (locale === 'zh-TW') return '符合官方大賽與門市實戰的最佳平衡配置。';
   if (locale === 'zh-HK') return '符合官方大賽與門店實戰的最佳平衡配置。';
   if (locale === 'zh-CN') return '符合官方大赛与门店实战的最佳平衡配置。';
   if (locale === 'ja') return '公式大会・店舗運営のベストプラクティスに沿った推奨設定です。';

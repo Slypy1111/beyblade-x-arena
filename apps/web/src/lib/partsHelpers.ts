@@ -175,6 +175,7 @@ export const SPIN_LABELS: Record<SpinDirection, string> = {
 
 const UNSET_COMBO_LABELS: Record<AppLocale, string> = {
   'zh-HK': '未配置',
+  'zh-TW': '未配置',
   'zh-CN': '未配置',
   en: 'Not set',
   ja: '未設定',
@@ -340,6 +341,27 @@ export function translateValidationIssue(
         return `Missing required slot: ${slotText}`;
       case 'UNREQUESTED_SLOT_PART':
         return `Incompatible part for topology: ${issue.message}`;
+      default:
+        return issue.message;
+    }
+  }
+  if (locale === 'zh-TW') {
+    switch (issue.code) {
+      case 'UX_EXPAND_RATCHET_CONFLICT':
+        return '官方互斥規則：UX Expand 旋刃已內建固鎖結構，禁止額外安裝獨立固鎖輪盤 (Ratchet)。';
+      case 'UX_EXPAND_INTEGRATED_BIT_CONFLICT':
+        return '官方互斥規則：UX Expand 旋刃禁止搭配輪盤整合軸 (Tr / Op)，僅可安裝標準軸心 (Bit)。';
+      case 'CLOCK_MIRAGE_NON_SIMPLE_RATCHET':
+        return '官方互斥規則：UX-16 時鐘幻影 (Clock Mirage) 僅允許使用簡易型固鎖輪盤 (4-55 / 9-65 / 3-85 / M-65 / M-85)。';
+      case 'PAIRWISE_EXCLUSION_VIOLATION':
+        return `官方配對禁用：${issue.message}`;
+      case 'DUPLICATE_MOLD_IN_3ON3':
+        return `3on3 跨陀螺重複件違規（相同模具不可重複使用）：${issue.message}`;
+      case 'MISSING_CORE_CAPABILITY':
+      case 'MISSING_REQUIRED_SLOT':
+        return `尚缺必要槽位：${slotText}`;
+      case 'UNREQUESTED_SLOT_PART':
+        return `架構不相容零件：${issue.message}`;
       default:
         return issue.message;
     }

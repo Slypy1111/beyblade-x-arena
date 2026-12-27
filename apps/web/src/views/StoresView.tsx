@@ -195,7 +195,7 @@ function getRegionPickerDefaults(code: StoreRegionCode) {
 
 export function StoresView() {
   const { requireAuth } = useAuth();
-  const { t, formatNumber } = useI18n();
+  const { locale, t, formatNumber } = useI18n();
 
   const regionLabel = (key: RegionFilter): string => {
     const map: Record<RegionFilter, TranslationKey> = {
@@ -1631,7 +1631,7 @@ export function StoresView() {
               <div className="mt-5 flex items-center justify-between border-t border-white/8 pt-3.5 text-xs">
                 <span className="font-mono-num text-[#6E7E94]">
                   截止{' '}
-                  {new Date(beacon.expiresAt).toLocaleTimeString('zh-HK', {
+                  {new Date(beacon.expiresAt).toLocaleTimeString(locale, {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}

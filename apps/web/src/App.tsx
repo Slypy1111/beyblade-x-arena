@@ -45,6 +45,7 @@ import {
   LOCALE_META,
   SUPPORTED_LOCALES,
   useI18n,
+  type AppLocale,
   type TranslationKey,
 } from './lib/i18n.tsx';
 import {
@@ -86,7 +87,7 @@ const CENTER_NAV: Array<{
 ];
 
 const SHELL_EXTRA_COPY: Record<
-  'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th',
+  AppLocale,
   {
     scanQr: string;
     camera: string;
@@ -115,6 +116,21 @@ const SHELL_EXTRA_COPY: Record<
     switchToFullPill: '完整版',
     switchToLitePill: '極簡版',
     switchToFullFull: '切換至完整版（3D 地球 / 門店 / 俱樂部）',
+    switchToLiteFull: '切回極簡開賽版（純淨開賽與記分）',
+    switchModeAria: '切換極簡開賽版與完整競技版',
+  },
+  'zh-TW': {
+    scanQr: '掃描 QR Code 報名',
+    camera: '相機',
+    privacy: '隱私權政策',
+    privacyShort: '隱私權',
+    support: '技術支援',
+    hostFooter: '60 秒防踩坑開賽',
+    metaFooter: '環境分析與排位',
+    liteHomeNav: '快開台',
+    switchToFullPill: '完整版',
+    switchToLitePill: '極簡版',
+    switchToFullFull: '切換至完整版（3D 地球 / 門市 / 俱樂部）',
     switchToLiteFull: '切回極簡開賽版（純淨開賽與記分）',
     switchModeAria: '切換極簡開賽版與完整競技版',
   },
@@ -488,7 +504,7 @@ function ArenaShell() {
                 <div
                   role="listbox"
                   aria-label={t('nav.localeLabel')}
-                  className="bezel-card-elevated absolute right-0 top-[calc(100%+10px)] z-50 w-48 overflow-hidden rounded-2xl p-1.5"
+                  className="bezel-card-elevated absolute right-0 top-[calc(100%+10px)] z-50 w-52 overflow-hidden rounded-2xl p-1.5"
                 >
                   {SUPPORTED_LOCALES.map((code) => {
                     const item = LOCALE_META[code];
@@ -556,7 +572,7 @@ function ArenaShell() {
                 }`}
               >
                 <UserCircle size={16} weight="fill" className="shrink-0 text-[#00D4FF]" />
-                <span className="font-mono-num hidden max-w-[60px] truncate min-[390px]:inline sm:max-w-[84px] xl:max-w-[116px]">
+                <span className="font-mono-num hidden max-w-[68px] truncate min-[430px]:inline sm:max-w-[84px] xl:max-w-[116px]">
                   @{user.handle}
                 </span>
               </button>
@@ -832,7 +848,7 @@ function ArenaShell() {
                 </span>
                 <span className="text-[11px] text-[#00D4FF]">{localeMeta.nativeName}</span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {SUPPORTED_LOCALES.map((code) => {
                   const item = LOCALE_META[code];
                   const active = code === locale;

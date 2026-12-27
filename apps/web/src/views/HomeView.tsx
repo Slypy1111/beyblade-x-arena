@@ -166,6 +166,27 @@ const HOME_EXTRA_COPY: Record<
     finalsMatch: '決賽區',
     earthAlt: 'Beyblade X 全球賽事地球軌道視角',
   },
+  'zh-TW': {
+    emptyArenaBadge: '全球賽季已就緒 · 歡迎開辦首場賽事',
+    emptyArenaTitle: '立即開辦你的首場 Beyblade X 正式賽事',
+    emptyArenaDesc:
+      '支援 60 秒防踩坑開賽、單循環 / 瑞士輪 / 限時排位、8U+8L 分層復活甲淘汰樹與多裁判離線同步記分。',
+    emptyArenaHostCta: '60 秒建立首場賽事',
+    emptyArenaEventsCta: '瀏覽賽事廣場',
+    emptyMetaTitle: '尚未有完賽統計資料',
+    emptyMetaDesc: '完成首場賽事記分後，系統將自動計算 Wilson 95% 勝率下界與熱門 3on3 配置。',
+    emptyBladersTitle: '尚無認證排行榜選手',
+    emptyBladersDesc: '參賽完賽或於民間積分榜提交核驗成績後，頂尖陀螺手將顯示於此。',
+    emptyBladersCta: '查看民間積分榜',
+    viewEventSquareBtn: '瀏覽公開賽事廣場',
+    tbdPlayer: '待定選手',
+    playerA: '選手 A',
+    playerB: '選手 B',
+    upperMatch: '上位區對戰',
+    lowerMatch: '下位區對戰',
+    finalsMatch: '決賽區',
+    earthAlt: 'Beyblade X 全球賽事地球軌道視角',
+  },
   'zh-CN': {
     emptyArenaBadge: '全球赛季已就绪 · 欢迎举办首场赛事',
     emptyArenaTitle: '立即创建你的首场 Beyblade X 正式赛事',
@@ -570,7 +591,7 @@ export function HomeView({ onNavigate }: HomeViewProps) {
         let short = `${t.name.slice(0, 12)} (${t.playerCount})`;
         if (t.id === 'hk-momo-s1-18') short = 'MOMO S1 (18)';
         else if (t.id === 'hk-ux10-ranked-19') short = 'UX10 (19)';
-        else if (t.id === 'hk-mk-gp-35') short = locale === 'en' ? 'Mong Kok Open (35)' : '旺角公开赛 (35)'.replace('公开赛', locale === 'zh-HK' ? '公開賽' : '公开赛');
+        else if (t.id === 'hk-mk-gp-35') short = locale === 'en' ? 'Mong Kok Open (35)' : locale === 'zh-CN' ? '旺角公开赛 (35)' : '旺角公開賽 (35)';
         else if (t.id === 'hk-kt-rr-6') short = locale === 'en' ? 'Kwun Tong 6P RR' : locale === 'zh-CN' ? '观塘 6人单循环' : '觀塘 6人單循環';
         else if (t.id === 'hk-mk-ranked-live') short = locale === 'en' ? 'Mong Kok Ranked LIVE' : locale === 'zh-CN' ? '旺角限时排位 LIVE' : '旺角限時排位 LIVE';
         else if (t.id === 'hk-ssp-afl-32') short = 'AFL (32)';

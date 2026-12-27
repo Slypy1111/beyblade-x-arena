@@ -348,9 +348,9 @@ describe('v6 Hardening — 2. Match Score Integrity Validator & Phase Target Res
   });
 });
 
-describe('v6 i18n — 3. 5-Locale Parts Catalog & Machine-Readable Ranking Tags', () => {
-  it('supports all 5 locales in SupportedLocaleSchema, PartAliasesSchema, and getLocalizedPartName', () => {
-    const locales: SupportedLocale[] = ['zh-HK', 'zh-CN', 'en', 'ja', 'th'];
+describe('v6 i18n — 3. 6-Locale Parts Catalog & Machine-Readable Ranking Tags', () => {
+  it('supports all 6 locales in SupportedLocaleSchema, PartAliasesSchema, and getLocalizedPartName', () => {
+    const locales: SupportedLocale[] = ['zh-HK', 'zh-TW', 'zh-CN', 'en', 'ja', 'th'];
     expect(SupportedLocaleSchema.options).toEqual(locales);
     expect(() => SupportedLocaleSchema.parse('fr')).toThrow();
 
@@ -363,10 +363,22 @@ describe('v6 i18n — 3. 5-Locale Parts Catalog & Machine-Readable Ranking Tags'
     expect(PartAliasesSchema.parse(wizardRod.aliases).th).toBe('วิซาร์ด ร็อด');
 
     expect(getLocalizedPartName(wizardRod, 'zh-HK')).toBe('巫師幻杖');
+    expect(getLocalizedPartName(wizardRod, 'zh-TW')).toBe('魔導神杖');
     expect(getLocalizedPartName(wizardRod, 'zh-CN')).toBe('巫师幻杖');
     expect(getLocalizedPartName(wizardRod, 'en')).toBe('Wizard Rod');
     expect(getLocalizedPartName(wizardRod, 'ja')).toBe('ウィザードロッド');
     expect(getLocalizedPartName(wizardRod, 'th')).toBe('วิซาร์ด ร็อด');
+
+    // zh-TW fallback to zh-HK when aliases.zhTW is omitted
+    const partWithoutTw: PartDefinition = {
+      ...wizardRod,
+      id: 'custom-no-tw',
+      aliases: {
+        ...wizardRod.aliases,
+        zhTW: undefined,
+      },
+    };
+    expect(getLocalizedPartName(partWithoutTw, 'zh-TW')).toBe('巫師幻杖');
 
     // Verify flagship blades, CX parts, ratchets, and bits have distinct Thai aliases
     for (const partId of [

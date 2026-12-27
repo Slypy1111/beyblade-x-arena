@@ -67,6 +67,7 @@ function getRegionLabelLocalized(id: 'ALL' | V5RegionCode, locale: AppLocale): s
   }
   const map: Record<AppLocale, Record<V5RegionCode, string>> = {
     'zh-HK': { HK: '香港 HK', TW: '台灣 TW', JP: '日本 JP', SEA: '東南亞 SEA', CN: '大陸 CN' },
+    'zh-TW': { HK: '香港 HK', TW: '台灣 TW', JP: '日本 JP', SEA: '東南亞 SEA', CN: '中國大陸 CN' },
     'zh-CN': { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '东南亚 SEA', CN: '大陆 CN' },
     en: { HK: 'Hong Kong', TW: 'Taiwan', JP: 'Japan', SEA: 'SE Asia', CN: 'Mainland CN' },
     ja: { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '東南アジア SEA', CN: '中国本土 CN' },

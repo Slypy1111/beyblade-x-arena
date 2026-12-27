@@ -49,6 +49,12 @@ const JOIN_EXTRA_COPY: Record<
     authSubtitle: '驗證你的電郵後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先搶席位。',
     submitFailed: '報名提交失敗，請檢查欄位後再試。',
   },
+  'zh-TW': {
+    notFoundErr: '找不到此報名邀請碼對應的賽事',
+    authTitlePrefix: '報名：',
+    authSubtitle: '驗證你的電子郵件後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先保留席位。',
+    submitFailed: '報名送出失敗，請檢查欄位後再試。',
+  },
   'zh-CN': {
     notFoundErr: '未找到此报名邀请码对应的赛事',
     authTitlePrefix: '报名：',

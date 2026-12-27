@@ -119,6 +119,7 @@ function formatRegionLabelLocalized(
   }
   const map: Record<AppLocale, Record<LeaderboardRegionCode, string>> = {
     'zh-HK': { HK: '香港 HK', TW: '台灣 TW', JP: '日本 JP', SEA: '東南亞 SEA', CN: '大陸 CN' },
+    'zh-TW': { HK: '香港 HK', TW: '台灣 TW', JP: '日本 JP', SEA: '東南亞 SEA', CN: '中國大陸 CN' },
     'zh-CN': { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '东南亚 SEA', CN: '大陆 CN' },
     en: { HK: 'Hong Kong', TW: 'Taiwan', JP: 'Japan', SEA: 'SE Asia', CN: 'Mainland CN' },
     ja: { HK: '香港 HK', TW: '台湾 TW', JP: '日本 JP', SEA: '東南アジア SEA', CN: '中国本土 CN' },
@@ -130,6 +131,7 @@ function formatRegionLabelLocalized(
 function formatTierOptionLocalized(id: CommunityEventTier, locale: AppLocale): string {
   const map: Record<AppLocale, Record<CommunityEventTier, string>> = {
     'zh-HK': { GP: 'GP 大獎賽', G1: 'G1 區域大賽', G2: 'G2 公開賽', G3: 'G3 門店賽', S1: 'S1 社群賽' },
+    'zh-TW': { GP: 'GP 大獎賽', G1: 'G1 區域大賽', G2: 'G2 公開賽', G3: 'G3 門市賽', S1: 'S1 社群賽' },
     'zh-CN': { GP: 'GP 大奖赛', G1: 'G1 区域大赛', G2: 'G2 公开赛', G3: 'G3 门店赛', S1: 'S1 社群赛' },
     en: { GP: 'GP Major', G1: 'G1 Regional', G2: 'G2 Open', G3: 'G3 Shop', S1: 'S1 Community' },
     ja: { GP: 'GP グランプリ', G1: 'G1 地域大会', G2: 'G2 オープン', G3: 'G3 店舗戦', S1: 'S1 コミュニティ' },

@@ -30,6 +30,14 @@ const GLOBE_HUD_COPY: Record<
     pauseSpin: '暫停自轉',
     hint: '滾輪縮放地球 · 點擊光點看實況 · 移開捲動頁面',
   },
+  'zh-TW': {
+    zoomIn: '放大地球',
+    zoomOut: '縮小地球',
+    resetView: '重設視角',
+    resumeSpin: '恢復自轉',
+    pauseSpin: '暫停自轉',
+    hint: '滾輪縮放地球 · 點擊光點看賽況 · 移開捲動頁面',
+  },
   'zh-CN': {
     zoomIn: '放大地球',
     zoomOut: '缩小地球',

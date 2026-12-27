@@ -1,7 +1,7 @@
 import { Share } from '@capacitor/share';
 import { isNativeCapacitor } from './runtimeConfig.ts';
 
-export type ShareLocale = 'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'th';
+export type ShareLocale = 'zh-HK' | 'zh-TW' | 'zh-CN' | 'en' | 'ja' | 'th';
 
 export interface ShareLocaleConfig {
   code: ShareLocale;
@@ -54,7 +54,7 @@ export interface ShareLocaleConfig {
   posterCardPointDiffLabel: string;
 }
 
-const VALID_LOCALES: ReadonlySet<string> = new Set(['zh-HK', 'zh-CN', 'en', 'ja', 'th']);
+const VALID_LOCALES: ReadonlySet<string> = new Set(['zh-HK', 'zh-TW', 'zh-CN', 'en', 'ja', 'th']);
 
 export function normalizeShareLocale(raw?: string | null): ShareLocale | null {
   if (!raw) return null;
@@ -62,7 +62,7 @@ export function normalizeShareLocale(raw?: string | null): ShareLocale | null {
   if (VALID_LOCALES.has(trimmed)) {
     return trimmed as ShareLocale;
   }
-  const lower = trimmed.toLowerCase();
+  const lower = trimmed.toLowerCase().replace(/_/g, '-');
   if (lower.startsWith('th')) return 'th';
   if (lower.startsWith('ja')) return 'ja';
   if (lower.startsWith('en')) return 'en';
@@ -74,9 +74,11 @@ export function normalizeShareLocale(raw?: string | null): ShareLocale | null {
   ) {
     return 'zh-CN';
   }
+  if (lower === 'zh-tw' || lower.startsWith('zh-tw-') || lower === 'zh-hant-tw') {
+    return 'zh-TW';
+  }
   if (
     lower === 'zh-hk' ||
-    lower === 'zh-tw' ||
     lower === 'zh-mo' ||
     lower.startsWith('zh-hant')
   ) {
@@ -157,6 +159,57 @@ export const LOCALE_SHARE_CONFIG: Readonly<Record<ShareLocale, ShareLocaleConfig
     posterCardProfileTitle: 'BLADER PROFILE CARD · 陀螺手名片',
     posterCardDeckHeading: '3on3 鎖定配置單 (LOADOUT)',
     posterCardScanHint: '掃碼查看完整戰績與賽事主頁',
+    posterCardPlacementLabel: '最終名次',
+    posterCardRecordLabel: '勝負戰績',
+    posterCardPointDiffLabel: '淨勝分差',
+  },
+  'zh-TW': {
+    code: 'zh-TW',
+    hashtags: ['戰鬥陀螺X', 'BeybladeXTW'],
+    aspect45Label: '4:5 群組海報 (1080×1350)',
+    aspect916Label: '9:16 限時動態 (1080×1920)',
+    qrOnlyLabel: '純白底 QR Code',
+    nativeShareImageLabel: '一鍵分享圖片（手機原生）',
+    nativeShareFallbackLabel: '系統分享連結與文案',
+    downloadPngLabel: '下載 PNG',
+    copyTextLabel: '複製群組文案',
+    copiedTextLabel: '已複製文案',
+    copyLinkLabel: '複製連結',
+    copiedLinkLabel: '已複製連結',
+    wechatJielongLabel: '複製群組接龍',
+    copiedJielongLabel: '已複製接龍',
+    whatsappLabel: 'WhatsApp',
+    lineLabel: 'LINE',
+    lineDesktopHint: '桌面版已同步複製文案，可直接貼上至 LINE 群組。',
+    xLabel: 'X / Twitter',
+    sharedFileToast: '已開啟系統原生分享圖片！',
+    sharedLinkToast: '已開啟系統分享連結！',
+    unsupportedShareToast: '此瀏覽器不支援原生傳圖，已自動複製群組文案並可點下載 PNG。',
+    renderingLabel: '正在繪製高對比海報...',
+    inviteBadge: '白底高對比 QR Code 群組海報已就緒',
+    resultBadge: '高對比賽事戰報海報已就緒',
+    ticketBadge: '個人參賽證卡已就緒',
+    profileBadge: '個人榮譽名片卡已就緒',
+    posterInviteHeader: 'BEYBLADE X ARENA',
+    posterInviteStatus: '開放掃描 QR 報名',
+    posterInviteCodeLabel: '賽事報到邀請碼',
+    posterInviteFooter: '掃描 QR Code 或長按儲存圖片轉發群組 · 免下載即時報名與配裝鎖定',
+    posterSpecFormat: '賽制架構',
+    posterSpecCapacity: '名額與對戰盤',
+    posterSpecDuration: '預計總時長',
+    posterSpecVenueNote: '現場資訊',
+    posterResultHeader: 'BEYBLADE X ARENA · 賽事戰報',
+    posterPodiumLabels: ['冠軍 1ST', '亞軍 2ND', '季軍 3RD', '殿軍 4TH'],
+    posterPendingLabel: '待決出',
+    posterRankingsTitle: (players, matches) =>
+      `最終排名一覽（共 ${players} 位陀螺手 · ${matches} 場對局）`,
+    posterResultFooterTitle: '掃描 QR Code 查看完整淘汰樹與對戰紀錄',
+    posterResultFooterSub: 'BEYBLADE X ARENA · 即時賽事數據與官方規範引擎',
+    posterCardTicketTitle: 'OFFICIAL ENTRY PASS · 參賽證',
+    posterCardResultTitle: 'TOURNAMENT HONOR CARD · 榮譽戰績卡',
+    posterCardProfileTitle: 'BLADER PROFILE CARD · 陀螺手名片',
+    posterCardDeckHeading: '3on3 鎖定配置單 (LOADOUT)',
+    posterCardScanHint: '掃描 QR Code 查看完整戰績與賽事主頁',
     posterCardPlacementLabel: '最終名次',
     posterCardRecordLabel: '勝負戰績',
     posterCardPointDiffLabel: '淨勝分差',

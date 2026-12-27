@@ -5,15 +5,18 @@ import type { JoinPreviewResponse, TournamentDetailResponse, TournamentStatus } 
 
 export type OgLocale = SupportedLocale;
 
-const SUPPORTED_OG_LOCALES: readonly OgLocale[] = ['zh-HK', 'zh-CN', 'en', 'ja', 'th'];
+const SUPPORTED_OG_LOCALES: readonly OgLocale[] = ['zh-HK', 'zh-TW', 'zh-CN', 'en', 'ja', 'th'];
 
 export function normalizeOgLocale(raw?: string | null): OgLocale {
   if (!raw) return 'zh-HK';
   const trimmed = raw.trim();
   const exact = SUPPORTED_OG_LOCALES.find((l) => l.toLowerCase() === trimmed.toLowerCase());
   if (exact) return exact;
-  const lower = trimmed.toLowerCase();
-  if (lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-hant')) {
+  const lower = trimmed.toLowerCase().replace(/_/g, '-');
+  if (lower === 'zh-tw' || lower.startsWith('zh-tw-') || lower === 'zh-hant-tw') {
+    return 'zh-TW';
+  }
+  if (lower.startsWith('zh-hk') || lower.startsWith('zh-mo') || lower.startsWith('zh-hant')) {
     return 'zh-HK';
   }
   if (lower.startsWith('zh')) return 'zh-CN';
@@ -90,6 +93,32 @@ const OG_COPY: Record<OgLocale, OgCopy> = {
       COMPLETED: '賽事已完賽',
     },
     fontFamily: 'Microsoft JhengHei, PingFang HK, Noto Sans CJK TC, Segoe UI, sans-serif',
+    defaultFontFamily: 'Microsoft JhengHei',
+  },
+  'zh-TW': {
+    inviteEyebrow: 'BEYBLADE X ARENA · 官方賽事邀請卡',
+    tournamentEyebrow: 'BEYBLADE X ARENA · 賽事戰報',
+    hostedBy: '主辦單位',
+    formatAndCapacity: '賽制與名額',
+    joinCodeLabel: '參賽代碼 JOIN CODE',
+    scanHint: '掃描 QR Code 或前往 /join/',
+    seatsLeft: (reg, cap, left) => `${reg} / ${cap} 席 · 尚餘 ${left} 名額`,
+    seatsFull: (reg, cap, wl) => `已額滿 (${reg}/${cap}) · 候補順位 #${wl}`,
+    stadiumsUnit: '對戰盤',
+    playersUnit: '名選手',
+    defaultFee: '現場免費 / 店家報到',
+    podiumHeader: '最終三甲 PODIUM',
+    liveArenaHeader: '現場賽況 LIVE ARENA',
+    roundLabel: (cur, total) => (total > 0 ? `第 ${cur} / ${total} 輪` : '即時進行中'),
+    statuses: {
+      REGISTRATION_OPEN: '現正開放報名',
+      CHECK_IN: '現場報到中',
+      SWISS: '瑞士輪進行中',
+      PHASE_2_UNLOCK_WINDOW: '決賽換陣窗口',
+      TOPCUT: '決賽淘汰進行中',
+      COMPLETED: '賽事已結束',
+    },
+    fontFamily: 'Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, Segoe UI, sans-serif',
     defaultFontFamily: 'Microsoft JhengHei',
   },
   'zh-CN': {
@@ -228,6 +257,13 @@ export function clearOgPngCache(): void {
 
 const LOCALE_FONT_CANDIDATES: Record<OgLocale, readonly string[]> = {
   'zh-HK': [
+    'C:/Windows/Fonts/msjhbd.ttc',
+    'C:/Windows/Fonts/consolab.ttf',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
+    '/usr/share/fonts/truetype/noto/NotoSansTC-Bold.ttf',
+    '/System/Library/Fonts/PingFang.ttc',
+  ],
+  'zh-TW': [
     'C:/Windows/Fonts/msjhbd.ttc',
     'C:/Windows/Fonts/consolab.ttf',
     '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',

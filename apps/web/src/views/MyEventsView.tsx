@@ -174,6 +174,15 @@ const EVENTS_EXTRA_COPY: Record<
     closeNoticeAria: '關閉提示',
     roleTabsAria: '我的賽事角色切換',
   },
+  'zh-TW': {
+    loadFailed: '載入賽事資料失敗',
+    archivedNotice: (n) => `已封存 ${n} 場賽事（可隨時展開「恢復已封存」還原）。`,
+    archiveFailed: '封存賽事失敗',
+    restoredNotice: (n) => `已恢復 ${n} 場已封存賽事。`,
+    restoreFailed: '恢復已封存賽事失敗',
+    closeNoticeAria: '關閉提示',
+    roleTabsAria: '我的賽事角色切換',
+  },
   'zh-CN': {
     loadFailed: '加载赛事数据失败',
     archivedNotice: (n) => `已归档 ${n} 场赛事（可随时展开「恢复已归档」还原）。`,
