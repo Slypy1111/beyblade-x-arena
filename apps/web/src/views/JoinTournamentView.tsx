@@ -4,11 +4,13 @@ import {
   BookmarkSimple,
   CheckCircle,
   Clock,
+  Lightning,
   MapPin,
   PencilSimple,
   QrCode,
   SealCheck,
   ShareNetwork,
+  Star,
   Ticket,
   UsersThree,
   Warning,
@@ -22,6 +24,8 @@ import { formatComboDisplay } from '../lib/partsHelpers.ts';
 import type { JoinPreviewResponse, SavedLoadout } from '../lib/types.ts';
 import { TextDeckEditorModal } from '../components/TextDeckEditorModal.tsx';
 import { PersonalCardSheet } from '../components/PersonalCardSheet.tsx';
+import { ComboThumbStrip } from '../components/PartThumbnail.tsx';
+import { getDefaultLoadoutId } from '../lib/partAssets.ts';
 
 interface JoinTournamentViewProps {
   code: string;
@@ -41,43 +45,85 @@ const JOIN_EXTRA_COPY: Record<
     authTitlePrefix: string;
     authSubtitle: string;
     submitFailed: string;
+    oneTapBadge: string;
+    oneTapTitle: string;
+    oneTapBtn: string;
+    oneTapWaitlistBtn: string;
+    oneTapOtherBtn: string;
+    defaultTag: string;
   }
 > = {
   'zh-HK': {
     notFoundErr: '找不到此報名邀請碼對應的賽事',
     authTitlePrefix: '報名：',
-    authSubtitle: '驗證你的電郵後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先搶席位。',
+    authSubtitle: '驗證你的電郵後將直接回到本頁，填寫 3on3 配置、一鍵套用陀螺組或先搶席位。',
     submitFailed: '報名提交失敗，請檢查欄位後再試。',
+    oneTapBadge: '一鍵免填參賽',
+    oneTapTitle: '直接套用我的陀螺組參賽',
+    oneTapBtn: '一鍵套用直接報名',
+    oneTapWaitlistBtn: '一鍵套用加入候補',
+    oneTapOtherBtn: '更換配置 / 手動組裝',
+    defaultTag: '主力組',
   },
   'zh-TW': {
     notFoundErr: '找不到此報名邀請碼對應的賽事',
     authTitlePrefix: '報名：',
-    authSubtitle: '驗證你的電子郵件後將直接回到本頁，填寫純文字 3on3 配置、套用車庫或先保留席位。',
+    authSubtitle: '驗證你的電子郵件後將直接回到本頁，填寫 3on3 配置、一鍵套用陀螺組或先保留席位。',
     submitFailed: '報名送出失敗，請檢查欄位後再試。',
+    oneTapBadge: '一鍵免填參賽',
+    oneTapTitle: '直接套用我的陀螺組參賽',
+    oneTapBtn: '一鍵套用直接報名',
+    oneTapWaitlistBtn: '一鍵套用加入候補',
+    oneTapOtherBtn: '更換配置 / 手動組裝',
+    defaultTag: '主力組',
   },
   'zh-CN': {
     notFoundErr: '未找到此报名邀请码对应的赛事',
     authTitlePrefix: '报名：',
-    authSubtitle: '验证你的邮箱后将直接回到本页，填写纯文字 3on3 配置、套用车库或先占席位。',
+    authSubtitle: '验证你的邮箱后将直接回到本页，填写 3on3 配置、一键套用陀螺组或先占席位。',
     submitFailed: '报名提交失败，请检查后重试。',
+    oneTapBadge: '一键免填参赛',
+    oneTapTitle: '直接套用我的陀螺组参赛',
+    oneTapBtn: '一键套用直接报名',
+    oneTapWaitlistBtn: '一键套用加入候补',
+    oneTapOtherBtn: '更换配置 / 手动组装',
+    defaultTag: '主力组',
   },
   en: {
     notFoundErr: 'No tournament matches this invite code.',
     authTitlePrefix: 'Join: ',
     authSubtitle: 'Verify your email once to return here and submit your 3on3 deck or reserve your seat.',
     submitFailed: 'Registration failed. Please check your details and try again.',
+    oneTapBadge: '1-Tap Fast Entry',
+    oneTapTitle: 'Enter directly with My Saved Deck',
+    oneTapBtn: '1-Tap Apply & Register',
+    oneTapWaitlistBtn: '1-Tap Apply & Join Waitlist',
+    oneTapOtherBtn: 'Customize / Pick Another Deck',
+    defaultTag: 'Main',
   },
   ja: {
     notFoundErr: 'この招待コードに一致する大会が見つかりません。',
     authTitlePrefix: 'エントリー：',
     authSubtitle: 'メール認証後にこの画面へ戻り、3on3デッキ登録または席予約を完了できます。',
     submitFailed: 'エントリー送信に失敗しました。内容を確認して再試行してください。',
+    oneTapBadge: 'ワンタップ登録',
+    oneTapTitle: '保存済み3on3デッキでそのまま参戦',
+    oneTapBtn: 'このデッキでワンタップ登録',
+    oneTapWaitlistBtn: 'このデッキでキャンセル待ち登録',
+    oneTapOtherBtn: '別のデッキを選ぶ / カスタム',
+    defaultTag: 'メイン',
   },
   th: {
     notFoundErr: 'ไม่พบการแข่งขันสำหรับรหัสเชิญนี้',
     authTitlePrefix: 'สมัครแข่ง: ',
     authSubtitle: 'ยืนยันอีเมลเพื่อกลับมาส่งเด็ค 3on3 หรือจองที่นั่งในรายการนี้ทันที',
     submitFailed: 'ส่งใบสมัครไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองใหม่',
+    oneTapBadge: 'สมัครด่วนคลิกเดียว',
+    oneTapTitle: 'ใช้เด็ค 3on3 ที่บันทึกไว้ลงแข่งทันที',
+    oneTapBtn: 'ใช้เด็คนี้สมัครแข่งทันที',
+    oneTapWaitlistBtn: 'ใช้เด็คนี้เข้าคิวสำรอง',
+    oneTapOtherBtn: 'เปลี่ยนเด็ค / จัดเอง',
+    defaultTag: 'ชุดหลัก',
   },
 };
 
@@ -85,6 +131,7 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
   const { user, requireAuth } = useAuth();
   const { locale, t, formatNumber, formatDate } = useI18n();
   const extraCopy = JOIN_EXTRA_COPY[locale] ?? JOIN_EXTRA_COPY['zh-HK'];
+  const savedDefaultId = getDefaultLoadoutId();
   const [preview, setPreview] = useState<JoinPreviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +182,11 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
       .then((res) => {
         setGarage(res.loadouts);
         if (res.loadouts.length > 0) {
-          setSelectedLoadoutId(res.loadouts[0]!.loadoutId);
+          const prefId = getDefaultLoadoutId();
+          const preferred =
+            (prefId ? res.loadouts.find((g) => g.loadoutId === prefId) : undefined) ??
+            res.loadouts[0]!;
+          setSelectedLoadoutId(preferred.loadoutId);
           setRegisterMode('garage');
         } else {
           setRegisterMode('custom');
@@ -158,6 +209,35 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
         returnTo: `/join/${code}`,
       },
     );
+  };
+
+  const defaultGarageLoadout =
+    (savedDefaultId ? garage.find((g) => g.loadoutId === savedDefaultId) : undefined) ??
+    garage[0] ??
+    null;
+
+  const handleOneTapGarageRegister = async (loadout: SavedLoadout) => {
+    if (submittingRef.current || submitting) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setRegError(null);
+    try {
+      const res = await api.registerByJoinCode(code, {
+        displayName: displayName.trim() || user?.displayName || undefined,
+        loadoutId: loadout.loadoutId,
+      });
+      if (res.checkInTicketCode) {
+        const qr = await generateWhiteBackedQrDataUrl(res.checkInTicketCode, 300);
+        setTicketQr(qr);
+      }
+      setShowRegisterPanel(false);
+      await loadPreview();
+    } catch (err) {
+      setRegError(err instanceof Error ? err.message : extraCopy.submitFailed);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const handleConfirmRegister = async (e: React.FormEvent) => {
@@ -445,24 +525,104 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
           ) : preview.canRegister ? (
             <div className="border-t border-white/8 pt-5">
               {!showRegisterPanel ? (
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="text-xs text-[#A6B4C8]">
-                    {user
-                      ? t('join.loggedInHint', { name: user.displayName, handle: user.handle })
-                      : t('join.guestHint')}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleStartRegister}
-                    className="group inline-flex items-center gap-3 rounded-full bg-[#00D4FF] py-2 pl-6 pr-2 text-sm font-bold text-[#05070B] transition hover:bg-[#3CE0FF] active:scale-[0.98]"
-                  >
-                    <span>
-                      {preview.seatsRemaining > 0 ? t('join.registerNow') : t('join.joinWaitlist')}
-                    </span>
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#05070B]/14">
-                      <ArrowRight size={16} weight="bold" />
-                    </span>
-                  </button>
+                <div className="space-y-4">
+                  {/* Prominent 1-Tap Apply My Saved Deck Hero Card */}
+                  {user && defaultGarageLoadout && (
+                    <div
+                      data-testid="one-tap-garage-card"
+                      className="rounded-3xl border border-[#FFB020]/45 bg-gradient-to-br from-[#FFB020]/12 via-[#09101C] to-[#05070B] p-5 space-y-4 shadow-[0_14px_36px_rgba(255,176,32,0.08)]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FFB020] px-2.5 py-0.5 text-[11px] font-black text-[#05070B]">
+                            <Lightning size={12} weight="fill" />
+                            <span>{extraCopy.oneTapBadge}</span>
+                          </span>
+                          <span className="text-sm font-extrabold text-[#F4F7FA]">
+                            {extraCopy.oneTapTitle}：{defaultGarageLoadout.name}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                          <Star size={11} weight="fill" />
+                          <span>{extraCopy.defaultTag}</span>
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        {defaultGarageLoadout.slots.map((s, idx) => (
+                          <div
+                            key={idx}
+                            className="flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-[#05070B]/90 px-3 py-2.5 text-xs"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
+                                BEY #{idx + 1}
+                              </span>
+                            </div>
+                            <ComboThumbStrip partIds={s.partIds} size="xs" />
+                            <div className="truncate font-semibold text-[#F4F7FA]">
+                              {formatComboDisplay(s.partIds, locale)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {regError && (
+                        <div className="rounded-xl border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 p-3 text-xs text-[#FF8CA0]">
+                          {regError}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          data-testid="one-tap-garage-register-btn"
+                          disabled={submitting}
+                          onClick={() => void handleOneTapGarageRegister(defaultGarageLoadout)}
+                          className="inline-flex items-center gap-2 rounded-full bg-[#FFB020] px-6 py-3 text-sm font-extrabold text-[#05070B] shadow-[0_10px_28px_rgba(255,176,32,0.32)] transition hover:bg-[#FFC24D] active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Lightning size={16} weight="fill" />
+                          <span>
+                            {submitting
+                              ? t('join.submittingRegister')
+                              : preview.seatsRemaining > 0
+                                ? extraCopy.oneTapBtn
+                                : extraCopy.oneTapWaitlistBtn}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleStartRegister}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-white/16 bg-[#05070B] px-4 py-2.5 text-xs font-bold text-[#A6B4C8] transition hover:border-[#00D4FF]/50 hover:text-[#F4F7FA]"
+                        >
+                          <PencilSimple size={14} weight="bold" />
+                          <span>{extraCopy.oneTapOtherBtn}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {!(user && defaultGarageLoadout) && (
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="text-xs text-[#A6B4C8]">
+                        {user
+                          ? t('join.loggedInHint', { name: user.displayName, handle: user.handle })
+                          : t('join.guestHint')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleStartRegister}
+                        className="group inline-flex items-center gap-3 rounded-full bg-[#00D4FF] py-2 pl-6 pr-2 text-sm font-bold text-[#05070B] transition hover:bg-[#3CE0FF] active:scale-[0.98]"
+                      >
+                        <span>
+                          {preview.seatsRemaining > 0 ? t('join.registerNow') : t('join.joinWaitlist')}
+                        </span>
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#05070B]/14">
+                          <ArrowRight size={16} weight="bold" />
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleConfirmRegister} className="space-y-4">
@@ -587,12 +747,13 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
                         {customSlots.map((slot, idx) => (
                           <div
                             key={idx}
-                            className="rounded-xl border border-white/8 bg-[#0B0F17] px-3 py-2 text-xs"
+                            className="space-y-1.5 rounded-xl border border-white/8 bg-[#0B0F17] px-3 py-2 text-xs"
                           >
                             <div className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
                               BEY #{idx + 1}
                             </div>
-                            <div className="mt-0.5 truncate font-semibold text-[#F4F7FA]">
+                            <ComboThumbStrip partIds={slot.partIds} size="xs" />
+                            <div className="truncate font-semibold text-[#F4F7FA]">
                               {formatComboDisplay(slot.partIds, locale)}
                             </div>
                           </div>
@@ -601,7 +762,7 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
                     </div>
                   )}
 
-                  {/* Pure-Text Garage Picker */}
+                  {/* Visual Garage Picker */}
                   {registerMode === 'garage' && garage.length > 0 && (
                     <div className="space-y-2">
                       {garage.map((item) => (
@@ -609,29 +770,44 @@ export function JoinTournamentView({ code, onNavigate }: JoinTournamentViewProps
                           key={item.loadoutId}
                           type="button"
                           onClick={() => setSelectedLoadoutId(item.loadoutId)}
-                          className={`flex w-full flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition ${
+                          className={`flex w-full flex-col gap-2 rounded-2xl border p-3.5 text-left transition ${
                             selectedLoadoutId === item.loadoutId
                               ? 'border-[#00D4FF] bg-[#00D4FF]/10'
                               : 'border-white/10 bg-[#05070B]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#F4F7FA]">{item.name}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-[#F4F7FA]">{item.name}</span>
+                              {defaultGarageLoadout?.loadoutId === item.loadoutId && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FFB020]/15 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                                  <Star size={10} weight="fill" />
+                                  {extraCopy.defaultTag}
+                                </span>
+                              )}
+                            </div>
                             {selectedLoadoutId === item.loadoutId && (
                               <span className="rounded-full bg-[#00D4FF]/20 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF]">
                                 {t('join.selectedBadge')}
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap gap-2 text-[11px] text-[#A6B4C8]">
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 text-[11px] text-[#A6B4C8]">
                             {item.slots.map((s, idx) => (
-                              <span
+                              <div
                                 key={idx}
-                                className="rounded-lg border border-white/8 bg-[#0B0F17] px-2 py-0.5"
+                                className="flex flex-col gap-1 rounded-xl border border-white/8 bg-[#0B0F17] px-2.5 py-1.5"
                               >
-                                <span className="font-mono-num mr-1 text-[#00D4FF]">#{idx + 1}</span>
-                                {formatComboDisplay(s.partIds, locale)}
-                              </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
+                                    #{idx + 1}
+                                  </span>
+                                  <ComboThumbStrip partIds={s.partIds} size="xs" maxItems={5} />
+                                </div>
+                                <span className="truncate text-[#F4F7FA]">
+                                  {formatComboDisplay(s.partIds, locale)}
+                                </span>
+                              </div>
                             ))}
                           </div>
                         </button>

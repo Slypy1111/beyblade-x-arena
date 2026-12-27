@@ -1,0 +1,1829 @@
+{
+  "schemaVersion": 1,
+  "batch": "2026-12-photographer-atlas-v1",
+  "moldCount": 234,
+  "assetCount": 650,
+  "totalBytes": 3016330,
+  "molds": {
+    "bit:a": {
+      "primary": "/parts/bit-a-01.webp",
+      "variants": [
+        "/parts/bit-a-01.webp",
+        "/parts/bit-a-02.webp",
+        "/parts/bit-a-03.webp",
+        "/parts/bit-a-04.webp",
+        "/parts/bit-a-05.webp",
+        "/parts/bit-a-06.webp"
+      ]
+    },
+    "bit:b": {
+      "primary": "/parts/bit-b-01.webp",
+      "variants": [
+        "/parts/bit-b-01.webp",
+        "/parts/bit-b-02.webp",
+        "/parts/bit-b-03.webp",
+        "/parts/bit-b-04.webp",
+        "/parts/bit-b-05.webp",
+        "/parts/bit-b-06.webp"
+      ]
+    },
+    "bit:bs": {
+      "primary": "/parts/bit-bs-01.webp",
+      "variants": [
+        "/parts/bit-bs-01.webp",
+        "/parts/bit-bs-02.webp"
+      ]
+    },
+    "bit:c": {
+      "primary": "/parts/bit-c-01.webp",
+      "variants": [
+        "/parts/bit-c-01.webp",
+        "/parts/bit-c-02.webp",
+        "/parts/bit-c-03.webp",
+        "/parts/bit-c-04.webp"
+      ]
+    },
+    "bit:d": {
+      "primary": "/parts/bit-d-01.webp",
+      "variants": [
+        "/parts/bit-d-01.webp",
+        "/parts/bit-d-02.webp",
+        "/parts/bit-d-03.webp",
+        "/parts/bit-d-04.webp",
+        "/parts/bit-d-05.webp",
+        "/parts/bit-d-06.webp"
+      ]
+    },
+    "bit:db": {
+      "primary": "/parts/bit-db-01.webp",
+      "variants": [
+        "/parts/bit-db-01.webp",
+        "/parts/bit-db-02.webp",
+        "/parts/bit-db-03.webp",
+        "/parts/bit-db-04.webp"
+      ]
+    },
+    "bit:ds": {
+      "primary": "/parts/bit-ds-01.webp",
+      "variants": [
+        "/parts/bit-ds-01.webp",
+        "/parts/bit-ds-02.webp"
+      ]
+    },
+    "bit:e": {
+      "primary": "/parts/bit-e-01.webp",
+      "variants": [
+        "/parts/bit-e-01.webp",
+        "/parts/bit-e-02.webp",
+        "/parts/bit-e-03.webp",
+        "/parts/bit-e-04.webp",
+        "/parts/bit-e-05.webp"
+      ]
+    },
+    "bit:f": {
+      "primary": "/parts/bit-f-01.webp",
+      "variants": [
+        "/parts/bit-f-01.webp",
+        "/parts/bit-f-02.webp",
+        "/parts/bit-f-03.webp",
+        "/parts/bit-f-04.webp",
+        "/parts/bit-f-05.webp",
+        "/parts/bit-f-06.webp"
+      ]
+    },
+    "bit:fb": {
+      "primary": "/parts/bit-fb-01.webp",
+      "variants": [
+        "/parts/bit-fb-01.webp",
+        "/parts/bit-fb-02.webp",
+        "/parts/bit-fb-03.webp"
+      ]
+    },
+    "bit:ff": {
+      "primary": "/parts/bit-ff-01.webp",
+      "variants": [
+        "/parts/bit-ff-01.webp",
+        "/parts/bit-ff-02.webp",
+        "/parts/bit-ff-03.webp",
+        "/parts/bit-ff-04.webp"
+      ]
+    },
+    "bit:g": {
+      "primary": "/parts/bit-g-01.webp",
+      "variants": [
+        "/parts/bit-g-01.webp",
+        "/parts/bit-g-02.webp"
+      ]
+    },
+    "bit:gb": {
+      "primary": "/parts/bit-gb-01.webp",
+      "variants": [
+        "/parts/bit-gb-01.webp",
+        "/parts/bit-gb-02.webp",
+        "/parts/bit-gb-03.webp",
+        "/parts/bit-gb-04.webp"
+      ]
+    },
+    "bit:gf": {
+      "primary": "/parts/bit-gf-01.webp",
+      "variants": [
+        "/parts/bit-gf-01.webp",
+        "/parts/bit-gf-02.webp",
+        "/parts/bit-gf-03.webp",
+        "/parts/bit-gf-04.webp",
+        "/parts/bit-gf-05.webp"
+      ]
+    },
+    "bit:gn": {
+      "primary": "/parts/bit-gn-01.webp",
+      "variants": [
+        "/parts/bit-gn-01.webp",
+        "/parts/bit-gn-02.webp",
+        "/parts/bit-gn-03.webp",
+        "/parts/bit-gn-04.webp"
+      ]
+    },
+    "bit:gp": {
+      "primary": "/parts/bit-gp-01.webp",
+      "variants": [
+        "/parts/bit-gp-01.webp",
+        "/parts/bit-gp-02.webp",
+        "/parts/bit-gp-03.webp"
+      ]
+    },
+    "bit:gr": {
+      "primary": "/parts/bit-gr-01.webp",
+      "variants": [
+        "/parts/bit-gr-01.webp",
+        "/parts/bit-gr-02.webp"
+      ]
+    },
+    "bit:gu": {
+      "primary": "/parts/bit-gu-01.webp",
+      "variants": [
+        "/parts/bit-gu-01.webp",
+        "/parts/bit-gu-02.webp",
+        "/parts/bit-gu-03.webp"
+      ]
+    },
+    "bit:h": {
+      "primary": "/parts/bit-h-01.webp",
+      "variants": [
+        "/parts/bit-h-01.webp",
+        "/parts/bit-h-02.webp",
+        "/parts/bit-h-03.webp",
+        "/parts/bit-h-04.webp",
+        "/parts/bit-h-05.webp"
+      ]
+    },
+    "bit:hn": {
+      "primary": "/parts/bit-hn-01.webp",
+      "variants": [
+        "/parts/bit-hn-01.webp",
+        "/parts/bit-hn-02.webp",
+        "/parts/bit-hn-03.webp"
+      ]
+    },
+    "bit:ht": {
+      "primary": "/parts/bit-ht-01.webp",
+      "variants": [
+        "/parts/bit-ht-01.webp"
+      ]
+    },
+    "bit:i": {
+      "primary": "/parts/bit-i-01.webp",
+      "variants": [
+        "/parts/bit-i-01.webp",
+        "/parts/bit-i-02.webp"
+      ]
+    },
+    "bit:j": {
+      "primary": "/parts/bit-j-01.webp",
+      "variants": [
+        "/parts/bit-j-01.webp"
+      ]
+    },
+    "bit:k": {
+      "primary": "/parts/bit-k-01.webp",
+      "variants": [
+        "/parts/bit-k-01.webp",
+        "/parts/bit-k-02.webp",
+        "/parts/bit-k-03.webp"
+      ]
+    },
+    "bit:l": {
+      "primary": "/parts/bit-l-01.webp",
+      "variants": [
+        "/parts/bit-l-01.webp",
+        "/parts/bit-l-02.webp",
+        "/parts/bit-l-03.webp"
+      ]
+    },
+    "bit:lf": {
+      "primary": "/parts/bit-lf-01.webp",
+      "variants": [
+        "/parts/bit-lf-01.webp",
+        "/parts/bit-lf-02.webp",
+        "/parts/bit-lf-03.webp",
+        "/parts/bit-lf-04.webp",
+        "/parts/bit-lf-05.webp",
+        "/parts/bit-lf-06.webp"
+      ]
+    },
+    "bit:lo": {
+      "primary": "/parts/bit-lo-01.webp",
+      "variants": [
+        "/parts/bit-lo-01.webp",
+        "/parts/bit-lo-02.webp"
+      ]
+    },
+    "bit:lr": {
+      "primary": "/parts/bit-lr-01.webp",
+      "variants": [
+        "/parts/bit-lr-01.webp",
+        "/parts/bit-lr-02.webp"
+      ]
+    },
+    "bit:m": {
+      "primary": "/parts/bit-m-01.webp",
+      "variants": [
+        "/parts/bit-m-01.webp",
+        "/parts/bit-m-02.webp"
+      ]
+    },
+    "bit:mn": {
+      "primary": "/parts/bit-mn-01.webp",
+      "variants": [
+        "/parts/bit-mn-01.webp",
+        "/parts/bit-mn-02.webp",
+        "/parts/bit-mn-03.webp"
+      ]
+    },
+    "bit:n": {
+      "primary": "/parts/bit-n-01.webp",
+      "variants": [
+        "/parts/bit-n-01.webp",
+        "/parts/bit-n-02.webp",
+        "/parts/bit-n-03.webp",
+        "/parts/bit-n-04.webp",
+        "/parts/bit-n-05.webp",
+        "/parts/bit-n-06.webp"
+      ]
+    },
+    "bit:nr": {
+      "primary": "/parts/bit-nr-01.webp",
+      "variants": [
+        "/parts/bit-nr-01.webp",
+        "/parts/bit-nr-02.webp",
+        "/parts/bit-nr-03.webp"
+      ]
+    },
+    "bit:o": {
+      "primary": "/parts/bit-o-01.webp",
+      "variants": [
+        "/parts/bit-o-01.webp",
+        "/parts/bit-o-02.webp",
+        "/parts/bit-o-03.webp",
+        "/parts/bit-o-04.webp"
+      ]
+    },
+    "bit:operate": {
+      "primary": "/parts/bit-operate-01.webp",
+      "variants": [
+        "/parts/bit-operate-01.webp"
+      ]
+    },
+    "bit:p": {
+      "primary": "/parts/bit-p-01.webp",
+      "variants": [
+        "/parts/bit-p-01.webp",
+        "/parts/bit-p-02.webp",
+        "/parts/bit-p-03.webp",
+        "/parts/bit-p-04.webp",
+        "/parts/bit-p-05.webp",
+        "/parts/bit-p-06.webp"
+      ]
+    },
+    "bit:q": {
+      "primary": "/parts/bit-q-01.webp",
+      "variants": [
+        "/parts/bit-q-01.webp",
+        "/parts/bit-q-02.webp",
+        "/parts/bit-q-03.webp",
+        "/parts/bit-q-04.webp"
+      ]
+    },
+    "bit:r": {
+      "primary": "/parts/bit-r-01.webp",
+      "variants": [
+        "/parts/bit-r-01.webp",
+        "/parts/bit-r-02.webp",
+        "/parts/bit-r-03.webp",
+        "/parts/bit-r-04.webp",
+        "/parts/bit-r-05.webp"
+      ]
+    },
+    "bit:ra": {
+      "primary": "/parts/bit-ra-01.webp",
+      "variants": [
+        "/parts/bit-ra-01.webp",
+        "/parts/bit-ra-02.webp",
+        "/parts/bit-ra-03.webp",
+        "/parts/bit-ra-04.webp",
+        "/parts/bit-ra-05.webp",
+        "/parts/bit-ra-06.webp"
+      ]
+    },
+    "bit:s": {
+      "primary": "/parts/bit-s-01.webp",
+      "variants": [
+        "/parts/bit-s-01.webp",
+        "/parts/bit-s-02.webp",
+        "/parts/bit-s-03.webp",
+        "/parts/bit-s-04.webp"
+      ]
+    },
+    "bit:t": {
+      "primary": "/parts/bit-t-01.webp",
+      "variants": [
+        "/parts/bit-t-01.webp",
+        "/parts/bit-t-02.webp",
+        "/parts/bit-t-03.webp",
+        "/parts/bit-t-04.webp",
+        "/parts/bit-t-05.webp",
+        "/parts/bit-t-06.webp"
+      ]
+    },
+    "bit:tk": {
+      "primary": "/parts/bit-tk-01.webp",
+      "variants": [
+        "/parts/bit-tk-01.webp"
+      ]
+    },
+    "bit:tp": {
+      "primary": "/parts/bit-tp-01.webp",
+      "variants": [
+        "/parts/bit-tp-01.webp",
+        "/parts/bit-tp-02.webp",
+        "/parts/bit-tp-03.webp"
+      ]
+    },
+    "bit:turbo": {
+      "primary": "/parts/bit-turbo-01.webp",
+      "variants": [
+        "/parts/bit-turbo-01.webp",
+        "/parts/bit-turbo-02.webp"
+      ]
+    },
+    "bit:u": {
+      "primary": "/parts/bit-u-01.webp",
+      "variants": [
+        "/parts/bit-u-01.webp",
+        "/parts/bit-u-02.webp",
+        "/parts/bit-u-03.webp"
+      ]
+    },
+    "bit:uf": {
+      "primary": "/parts/bit-uf-01.webp",
+      "variants": [
+        "/parts/bit-uf-01.webp"
+      ]
+    },
+    "bit:un": {
+      "primary": "/parts/bit-un-01.webp",
+      "variants": [
+        "/parts/bit-un-01.webp",
+        "/parts/bit-un-02.webp"
+      ]
+    },
+    "bit:v": {
+      "primary": "/parts/bit-v-01.webp",
+      "variants": [
+        "/parts/bit-v-01.webp",
+        "/parts/bit-v-02.webp",
+        "/parts/bit-v-03.webp",
+        "/parts/bit-v-04.webp",
+        "/parts/bit-v-05.webp",
+        "/parts/bit-v-06.webp"
+      ]
+    },
+    "bit:w": {
+      "primary": "/parts/bit-w-01.webp",
+      "variants": [
+        "/parts/bit-w-01.webp",
+        "/parts/bit-w-02.webp",
+        "/parts/bit-w-03.webp",
+        "/parts/bit-w-04.webp",
+        "/parts/bit-w-05.webp"
+      ]
+    },
+    "bit:wb": {
+      "primary": "/parts/bit-wb-01.webp",
+      "variants": [
+        "/parts/bit-wb-01.webp",
+        "/parts/bit-wb-02.webp",
+        "/parts/bit-wb-03.webp",
+        "/parts/bit-wb-04.webp"
+      ]
+    },
+    "bit:ww": {
+      "primary": "/parts/bit-ww-01.webp",
+      "variants": [
+        "/parts/bit-ww-01.webp"
+      ]
+    },
+    "bit:y": {
+      "primary": "/parts/bit-y-01.webp",
+      "variants": [
+        "/parts/bit-y-01.webp",
+        "/parts/bit-y-02.webp"
+      ]
+    },
+    "bit:z": {
+      "primary": "/parts/bit-z-01.webp",
+      "variants": [
+        "/parts/bit-z-01.webp",
+        "/parts/bit-z-02.webp"
+      ]
+    },
+    "blade:aero-circle": {
+      "primary": "/parts/blade-aero-circle-01.webp",
+      "variants": [
+        "/parts/blade-aero-circle-01.webp",
+        "/parts/blade-aero-circle-02.webp"
+      ]
+    },
+    "blade:aero-pegasus": {
+      "primary": "/parts/blade-aero-pegasus-01.webp",
+      "variants": [
+        "/parts/blade-aero-pegasus-01.webp"
+      ]
+    },
+    "blade:bear-scratch": {
+      "primary": "/parts/blade-bear-scratch-01.webp",
+      "variants": [
+        "/parts/blade-bear-scratch-01.webp"
+      ]
+    },
+    "blade:black-shell": {
+      "primary": "/parts/blade-black-shell-01.webp",
+      "variants": [
+        "/parts/blade-black-shell-01.webp",
+        "/parts/blade-black-shell-02.webp",
+        "/parts/blade-black-shell-03.webp"
+      ]
+    },
+    "blade:bullet-griffon": {
+      "primary": "/parts/blade-bullet-griffon-01.webp",
+      "variants": [
+        "/parts/blade-bullet-griffon-01.webp"
+      ]
+    },
+    "blade:clock-mirage": {
+      "primary": "/parts/blade-clock-mirage-01.webp",
+      "variants": [
+        "/parts/blade-clock-mirage-01.webp",
+        "/parts/blade-clock-mirage-02.webp",
+        "/parts/blade-clock-mirage-03.webp"
+      ]
+    },
+    "blade:cobalt-dragoon": {
+      "primary": "/parts/blade-cobalt-dragoon-01.webp",
+      "variants": [
+        "/parts/blade-cobalt-dragoon-01.webp",
+        "/parts/blade-cobalt-dragoon-02.webp",
+        "/parts/blade-cobalt-dragoon-03.webp",
+        "/parts/blade-cobalt-dragoon-04.webp"
+      ]
+    },
+    "blade:cobalt-drake": {
+      "primary": "/parts/blade-cobalt-drake-01.webp",
+      "variants": [
+        "/parts/blade-cobalt-drake-01.webp"
+      ]
+    },
+    "blade:crimson-garuda": {
+      "primary": "/parts/blade-crimson-garuda-01.webp",
+      "variants": [
+        "/parts/blade-crimson-garuda-01.webp",
+        "/parts/blade-crimson-garuda-02.webp"
+      ]
+    },
+    "blade:darth-vader": {
+      "primary": "/parts/blade-darth-vader-01.webp",
+      "variants": [
+        "/parts/blade-darth-vader-01.webp"
+      ]
+    },
+    "blade:din-djarin": {
+      "primary": "/parts/blade-din-djarin-01.webp",
+      "variants": [
+        "/parts/blade-din-djarin-01.webp"
+      ]
+    },
+    "blade:draciel-shield": {
+      "primary": "/parts/blade-draciel-shield-01.webp",
+      "variants": [
+        "/parts/blade-draciel-shield-01.webp"
+      ]
+    },
+    "blade:dragoon-storm": {
+      "primary": "/parts/blade-dragoon-storm-01.webp",
+      "variants": [
+        "/parts/blade-dragoon-storm-01.webp",
+        "/parts/blade-dragoon-storm-02.webp"
+      ]
+    },
+    "blade:dran-buster": {
+      "primary": "/parts/blade-dran-buster-01.webp",
+      "variants": [
+        "/parts/blade-dran-buster-01.webp",
+        "/parts/blade-dran-buster-02.webp",
+        "/parts/blade-dran-buster-03.webp",
+        "/parts/blade-dran-buster-04.webp",
+        "/parts/blade-dran-buster-05.webp",
+        "/parts/blade-dran-buster-06.webp"
+      ]
+    },
+    "blade:dran-dagger": {
+      "primary": "/parts/blade-dran-dagger-01.webp",
+      "variants": [
+        "/parts/blade-dran-dagger-01.webp",
+        "/parts/blade-dran-dagger-02.webp",
+        "/parts/blade-dran-dagger-03.webp",
+        "/parts/blade-dran-dagger-04.webp"
+      ]
+    },
+    "blade:dran-strike": {
+      "primary": "/parts/blade-dran-strike-01.webp",
+      "variants": [
+        "/parts/blade-dran-strike-01.webp",
+        "/parts/blade-dran-strike-02.webp",
+        "/parts/blade-dran-strike-03.webp",
+        "/parts/blade-dran-strike-04.webp"
+      ]
+    },
+    "blade:dran-sword": {
+      "primary": "/parts/blade-dran-sword-01.webp",
+      "variants": [
+        "/parts/blade-dran-sword-01.webp",
+        "/parts/blade-dran-sword-02.webp",
+        "/parts/blade-dran-sword-03.webp",
+        "/parts/blade-dran-sword-04.webp",
+        "/parts/blade-dran-sword-05.webp",
+        "/parts/blade-dran-sword-06.webp"
+      ]
+    },
+    "blade:dranzer-spiral": {
+      "primary": "/parts/blade-dranzer-spiral-01.webp",
+      "variants": [
+        "/parts/blade-dranzer-spiral-01.webp",
+        "/parts/blade-dranzer-spiral-02.webp"
+      ]
+    },
+    "blade:driger-slash": {
+      "primary": "/parts/blade-driger-slash-01.webp",
+      "variants": [
+        "/parts/blade-driger-slash-01.webp"
+      ]
+    },
+    "blade:ghost-circle": {
+      "primary": "/parts/blade-ghost-circle-01.webp",
+      "variants": [
+        "/parts/blade-ghost-circle-01.webp",
+        "/parts/blade-ghost-circle-02.webp",
+        "/parts/blade-ghost-circle-03.webp"
+      ]
+    },
+    "blade:gill-shark": {
+      "primary": "/parts/blade-gill-shark-01.webp",
+      "variants": [
+        "/parts/blade-gill-shark-01.webp"
+      ]
+    },
+    "blade:glory-valkyrie": {
+      "primary": "/parts/blade-glory-valkyrie-01.webp",
+      "variants": [
+        "/parts/blade-glory-valkyrie-01.webp",
+        "/parts/blade-glory-valkyrie-02.webp"
+      ]
+    },
+    "blade:goat-tackle": {
+      "primary": "/parts/blade-goat-tackle-01.webp",
+      "variants": [
+        "/parts/blade-goat-tackle-01.webp"
+      ]
+    },
+    "blade:golem-rock": {
+      "primary": "/parts/blade-golem-rock-01.webp",
+      "variants": [
+        "/parts/blade-golem-rock-01.webp",
+        "/parts/blade-golem-rock-02.webp"
+      ]
+    },
+    "blade:hells-chain": {
+      "primary": "/parts/blade-hells-chain-01.webp",
+      "variants": [
+        "/parts/blade-hells-chain-01.webp",
+        "/parts/blade-hells-chain-02.webp"
+      ]
+    },
+    "blade:hells-hammer": {
+      "primary": "/parts/blade-hells-hammer-01.webp",
+      "variants": [
+        "/parts/blade-hells-hammer-01.webp",
+        "/parts/blade-hells-hammer-02.webp",
+        "/parts/blade-hells-hammer-03.webp",
+        "/parts/blade-hells-hammer-04.webp"
+      ]
+    },
+    "blade:hells-nether": {
+      "primary": "/parts/blade-hells-nether-01.webp",
+      "variants": [
+        "/parts/blade-hells-nether-01.webp"
+      ]
+    },
+    "blade:hells-scythe": {
+      "primary": "/parts/blade-hells-scythe-01.webp",
+      "variants": [
+        "/parts/blade-hells-scythe-01.webp",
+        "/parts/blade-hells-scythe-02.webp",
+        "/parts/blade-hells-scythe-03.webp",
+        "/parts/blade-hells-scythe-04.webp"
+      ]
+    },
+    "blade:impact-drake": {
+      "primary": "/parts/blade-impact-drake-01.webp",
+      "variants": [
+        "/parts/blade-impact-drake-01.webp",
+        "/parts/blade-impact-drake-02.webp"
+      ]
+    },
+    "blade:iron-man": {
+      "primary": "/parts/blade-iron-man-01.webp",
+      "variants": [
+        "/parts/blade-iron-man-01.webp"
+      ]
+    },
+    "blade:jurassic-mosa": {
+      "primary": "/parts/blade-jurassic-mosa-01.webp",
+      "variants": [
+        "/parts/blade-jurassic-mosa-01.webp"
+      ]
+    },
+    "blade:jurassic-quetz": {
+      "primary": "/parts/blade-jurassic-quetz-01.webp",
+      "variants": [
+        "/parts/blade-jurassic-quetz-01.webp"
+      ]
+    },
+    "blade:jurassic-spino": {
+      "primary": "/parts/blade-jurassic-spino-01.webp",
+      "variants": [
+        "/parts/blade-jurassic-spino-01.webp"
+      ]
+    },
+    "blade:jurassic-trex": {
+      "primary": "/parts/blade-jurassic-trex-01.webp",
+      "variants": [
+        "/parts/blade-jurassic-trex-01.webp"
+      ]
+    },
+    "blade:knight-lance": {
+      "primary": "/parts/blade-knight-lance-01.webp",
+      "variants": [
+        "/parts/blade-knight-lance-01.webp",
+        "/parts/blade-knight-lance-02.webp"
+      ]
+    },
+    "blade:knight-mail": {
+      "primary": "/parts/blade-knight-mail-01.webp",
+      "variants": [
+        "/parts/blade-knight-mail-01.webp"
+      ]
+    },
+    "blade:knight-shield": {
+      "primary": "/parts/blade-knight-shield-01.webp",
+      "variants": [
+        "/parts/blade-knight-shield-01.webp",
+        "/parts/blade-knight-shield-02.webp",
+        "/parts/blade-knight-shield-03.webp",
+        "/parts/blade-knight-shield-04.webp",
+        "/parts/blade-knight-shield-05.webp",
+        "/parts/blade-knight-shield-06.webp"
+      ]
+    },
+    "blade:leon-claw": {
+      "primary": "/parts/blade-leon-claw-01.webp",
+      "variants": [
+        "/parts/blade-leon-claw-01.webp",
+        "/parts/blade-leon-claw-02.webp"
+      ]
+    },
+    "blade:leon-crest": {
+      "primary": "/parts/blade-leon-crest-01.webp",
+      "variants": [
+        "/parts/blade-leon-crest-01.webp",
+        "/parts/blade-leon-crest-02.webp"
+      ]
+    },
+    "blade:lightning-ldragos": {
+      "primary": "/parts/blade-lightning-ldragos-01.webp",
+      "variants": [
+        "/parts/blade-lightning-ldragos-01.webp",
+        "/parts/blade-lightning-ldragos-02.webp"
+      ]
+    },
+    "blade:luke-skywalker": {
+      "primary": "/parts/blade-luke-skywalker-01.webp",
+      "variants": [
+        "/parts/blade-luke-skywalker-01.webp"
+      ]
+    },
+    "blade:megatron": {
+      "primary": "/parts/blade-megatron-01.webp",
+      "variants": [
+        "/parts/blade-megatron-01.webp"
+      ]
+    },
+    "blade:meteor-dragoon": {
+      "primary": "/parts/blade-meteor-dragoon-01.webp",
+      "variants": [
+        "/parts/blade-meteor-dragoon-01.webp"
+      ]
+    },
+    "blade:moff-gideon": {
+      "primary": "/parts/blade-moff-gideon-01.webp",
+      "variants": [
+        "/parts/blade-moff-gideon-01.webp"
+      ]
+    },
+    "blade:mummy-curse": {
+      "primary": "/parts/blade-mummy-curse-01.webp",
+      "variants": [
+        "/parts/blade-mummy-curse-01.webp",
+        "/parts/blade-mummy-curse-02.webp"
+      ]
+    },
+    "blade:optimus-primal": {
+      "primary": "/parts/blade-optimus-primal-01.webp",
+      "variants": [
+        "/parts/blade-optimus-primal-01.webp"
+      ]
+    },
+    "blade:optimus-prime": {
+      "primary": "/parts/blade-optimus-prime-01.webp",
+      "variants": [
+        "/parts/blade-optimus-prime-01.webp"
+      ]
+    },
+    "blade:phoenix-feather": {
+      "primary": "/parts/blade-phoenix-feather-01.webp",
+      "variants": [
+        "/parts/blade-phoenix-feather-01.webp"
+      ]
+    },
+    "blade:phoenix-rudder": {
+      "primary": "/parts/blade-phoenix-rudder-01.webp",
+      "variants": [
+        "/parts/blade-phoenix-rudder-01.webp",
+        "/parts/blade-phoenix-rudder-02.webp"
+      ]
+    },
+    "blade:phoenix-wing": {
+      "primary": "/parts/blade-phoenix-wing-01.webp",
+      "variants": [
+        "/parts/blade-phoenix-wing-01.webp",
+        "/parts/blade-phoenix-wing-02.webp"
+      ]
+    },
+    "blade:ptera-swing": {
+      "primary": "/parts/blade-ptera-swing-01.webp",
+      "variants": [
+        "/parts/blade-ptera-swing-01.webp"
+      ]
+    },
+    "blade:rhino-horn": {
+      "primary": "/parts/blade-rhino-horn-01.webp",
+      "variants": [
+        "/parts/blade-rhino-horn-01.webp",
+        "/parts/blade-rhino-horn-02.webp"
+      ]
+    },
+    "blade:samurai-calibur": {
+      "primary": "/parts/blade-samurai-calibur-01.webp",
+      "variants": [
+        "/parts/blade-samurai-calibur-01.webp"
+      ]
+    },
+    "blade:samurai-saber": {
+      "primary": "/parts/blade-samurai-saber-01.webp",
+      "variants": [
+        "/parts/blade-samurai-saber-01.webp",
+        "/parts/blade-samurai-saber-02.webp"
+      ]
+    },
+    "blade:scorpio-spear": {
+      "primary": "/parts/blade-scorpio-spear-01.webp",
+      "variants": [
+        "/parts/blade-scorpio-spear-01.webp"
+      ]
+    },
+    "blade:shark-edge": {
+      "primary": "/parts/blade-shark-edge-01.webp",
+      "variants": [
+        "/parts/blade-shark-edge-01.webp",
+        "/parts/blade-shark-edge-02.webp",
+        "/parts/blade-shark-edge-03.webp",
+        "/parts/blade-shark-edge-04.webp",
+        "/parts/blade-shark-edge-05.webp",
+        "/parts/blade-shark-edge-06.webp"
+      ]
+    },
+    "blade:shark-scale": {
+      "primary": "/parts/blade-shark-scale-01.webp",
+      "variants": [
+        "/parts/blade-shark-scale-01.webp"
+      ]
+    },
+    "blade:shelter-drake": {
+      "primary": "/parts/blade-shelter-drake-01.webp",
+      "variants": [
+        "/parts/blade-shelter-drake-01.webp",
+        "/parts/blade-shelter-drake-02.webp",
+        "/parts/blade-shelter-drake-03.webp"
+      ]
+    },
+    "blade:shinobi-shadow": {
+      "primary": "/parts/blade-shinobi-shadow-01.webp",
+      "variants": [
+        "/parts/blade-shinobi-shadow-01.webp",
+        "/parts/blade-shinobi-shadow-02.webp",
+        "/parts/blade-shinobi-shadow-03.webp",
+        "/parts/blade-shinobi-shadow-04.webp"
+      ]
+    },
+    "blade:silver-wolf": {
+      "primary": "/parts/blade-silver-wolf-01.webp",
+      "variants": [
+        "/parts/blade-silver-wolf-01.webp",
+        "/parts/blade-silver-wolf-02.webp"
+      ]
+    },
+    "blade:sphinx-cowl": {
+      "primary": "/parts/blade-sphinx-cowl-01.webp",
+      "variants": [
+        "/parts/blade-sphinx-cowl-01.webp"
+      ]
+    },
+    "blade:spider-man": {
+      "primary": "/parts/blade-spider-man-01.webp",
+      "variants": [
+        "/parts/blade-spider-man-01.webp"
+      ]
+    },
+    "blade:starscream": {
+      "primary": "/parts/blade-starscream-01.webp",
+      "variants": [
+        "/parts/blade-starscream-01.webp"
+      ]
+    },
+    "blade:storm-pegasis": {
+      "primary": "/parts/blade-storm-pegasis-01.webp",
+      "variants": [
+        "/parts/blade-storm-pegasis-01.webp",
+        "/parts/blade-storm-pegasis-02.webp"
+      ]
+    },
+    "blade:storm-spriggan": {
+      "primary": "/parts/blade-storm-spriggan-01.webp",
+      "variants": [
+        "/parts/blade-storm-spriggan-01.webp"
+      ]
+    },
+    "blade:thanos": {
+      "primary": "/parts/blade-thanos-01.webp",
+      "variants": [
+        "/parts/blade-thanos-01.webp"
+      ]
+    },
+    "blade:tricerapress": {
+      "primary": "/parts/blade-tricerapress-01.webp",
+      "variants": [
+        "/parts/blade-tricerapress-01.webp"
+      ]
+    },
+    "blade:tusk-mammoth": {
+      "primary": "/parts/blade-tusk-mammoth-01.webp",
+      "variants": [
+        "/parts/blade-tusk-mammoth-01.webp",
+        "/parts/blade-tusk-mammoth-02.webp"
+      ]
+    },
+    "blade:tyranno-beat": {
+      "primary": "/parts/blade-tyranno-beat-01.webp",
+      "variants": [
+        "/parts/blade-tyranno-beat-01.webp",
+        "/parts/blade-tyranno-beat-02.webp",
+        "/parts/blade-tyranno-beat-03.webp",
+        "/parts/blade-tyranno-beat-04.webp"
+      ]
+    },
+    "blade:tyranno-roar": {
+      "primary": "/parts/blade-tyranno-roar-01.webp",
+      "variants": [
+        "/parts/blade-tyranno-roar-01.webp"
+      ]
+    },
+    "blade:unicorn-sting": {
+      "primary": "/parts/blade-unicorn-sting-01.webp",
+      "variants": [
+        "/parts/blade-unicorn-sting-01.webp",
+        "/parts/blade-unicorn-sting-02.webp"
+      ]
+    },
+    "blade:venom": {
+      "primary": "/parts/blade-venom-01.webp",
+      "variants": [
+        "/parts/blade-venom-01.webp"
+      ]
+    },
+    "blade:victory-valkyrie": {
+      "primary": "/parts/blade-victory-valkyrie-01.webp",
+      "variants": [
+        "/parts/blade-victory-valkyrie-01.webp"
+      ]
+    },
+    "blade:viper-tail": {
+      "primary": "/parts/blade-viper-tail-01.webp",
+      "variants": [
+        "/parts/blade-viper-tail-01.webp"
+      ]
+    },
+    "blade:weiss-tiger": {
+      "primary": "/parts/blade-weiss-tiger-01.webp",
+      "variants": [
+        "/parts/blade-weiss-tiger-01.webp",
+        "/parts/blade-weiss-tiger-02.webp"
+      ]
+    },
+    "blade:whale-wave": {
+      "primary": "/parts/blade-whale-wave-01.webp",
+      "variants": [
+        "/parts/blade-whale-wave-01.webp",
+        "/parts/blade-whale-wave-02.webp",
+        "/parts/blade-whale-wave-03.webp",
+        "/parts/blade-whale-wave-04.webp"
+      ]
+    },
+    "blade:wizard-arrow": {
+      "primary": "/parts/blade-wizard-arrow-01.webp",
+      "variants": [
+        "/parts/blade-wizard-arrow-01.webp",
+        "/parts/blade-wizard-arrow-02.webp",
+        "/parts/blade-wizard-arrow-03.webp",
+        "/parts/blade-wizard-arrow-04.webp",
+        "/parts/blade-wizard-arrow-05.webp",
+        "/parts/blade-wizard-arrow-06.webp"
+      ]
+    },
+    "blade:wizard-rod": {
+      "primary": "/parts/blade-wizard-rod-01.webp",
+      "variants": [
+        "/parts/blade-wizard-rod-01.webp",
+        "/parts/blade-wizard-rod-02.webp",
+        "/parts/blade-wizard-rod-03.webp"
+      ]
+    },
+    "blade:wyvern-gale": {
+      "primary": "/parts/blade-wyvern-gale-01.webp",
+      "variants": [
+        "/parts/blade-wyvern-gale-01.webp",
+        "/parts/blade-wyvern-gale-02.webp"
+      ]
+    },
+    "blade:wyvern-hover": {
+      "primary": "/parts/blade-wyvern-hover-01.webp",
+      "variants": [
+        "/parts/blade-wyvern-hover-01.webp"
+      ]
+    },
+    "blade:xeno-xcalibur": {
+      "primary": "/parts/blade-xeno-xcalibur-01.webp",
+      "variants": [
+        "/parts/blade-xeno-xcalibur-01.webp"
+      ]
+    },
+    "cx-assist:assault": {
+      "primary": "/parts/cx-assist-assault-01.webp",
+      "variants": [
+        "/parts/cx-assist-assault-01.webp",
+        "/parts/cx-assist-assault-02.webp",
+        "/parts/cx-assist-assault-03.webp"
+      ]
+    },
+    "cx-assist:bumper": {
+      "primary": "/parts/cx-assist-bumper-01.webp",
+      "variants": [
+        "/parts/cx-assist-bumper-01.webp",
+        "/parts/cx-assist-bumper-02.webp",
+        "/parts/cx-assist-bumper-03.webp",
+        "/parts/cx-assist-bumper-04.webp",
+        "/parts/cx-assist-bumper-05.webp"
+      ]
+    },
+    "cx-assist:charge": {
+      "primary": "/parts/cx-assist-charge-01.webp",
+      "variants": [
+        "/parts/cx-assist-charge-01.webp",
+        "/parts/cx-assist-charge-02.webp"
+      ]
+    },
+    "cx-assist:dual": {
+      "primary": "/parts/cx-assist-dual-01.webp",
+      "variants": [
+        "/parts/cx-assist-dual-01.webp"
+      ]
+    },
+    "cx-assist:erase": {
+      "primary": "/parts/cx-assist-erase-01.webp",
+      "variants": [
+        "/parts/cx-assist-erase-01.webp"
+      ]
+    },
+    "cx-assist:free": {
+      "primary": "/parts/cx-assist-free-01.webp",
+      "variants": [
+        "/parts/cx-assist-free-01.webp"
+      ]
+    },
+    "cx-assist:heavy": {
+      "primary": "/parts/cx-assist-heavy-01.webp",
+      "variants": [
+        "/parts/cx-assist-heavy-01.webp"
+      ]
+    },
+    "cx-assist:jaggy": {
+      "primary": "/parts/cx-assist-jaggy-01.webp",
+      "variants": [
+        "/parts/cx-assist-jaggy-01.webp",
+        "/parts/cx-assist-jaggy-02.webp",
+        "/parts/cx-assist-jaggy-03.webp",
+        "/parts/cx-assist-jaggy-04.webp"
+      ]
+    },
+    "cx-assist:jaggy-over": {
+      "primary": "/parts/cx-assist-jaggy-over-01.webp",
+      "variants": [
+        "/parts/cx-assist-jaggy-over-01.webp",
+        "/parts/cx-assist-jaggy-over-02.webp"
+      ]
+    },
+    "cx-assist:knuckle": {
+      "primary": "/parts/cx-assist-knuckle-01.webp",
+      "variants": [
+        "/parts/cx-assist-knuckle-01.webp",
+        "/parts/cx-assist-knuckle-02.webp"
+      ]
+    },
+    "cx-assist:massive": {
+      "primary": "/parts/cx-assist-massive-01.webp",
+      "variants": [
+        "/parts/cx-assist-massive-01.webp"
+      ]
+    },
+    "cx-assist:quake": {
+      "primary": "/parts/cx-assist-quake-01.webp",
+      "variants": [
+        "/parts/cx-assist-quake-01.webp",
+        "/parts/cx-assist-quake-02.webp",
+        "/parts/cx-assist-quake-03.webp"
+      ]
+    },
+    "cx-assist:round": {
+      "primary": "/parts/cx-assist-round-01.webp",
+      "variants": [
+        "/parts/cx-assist-round-01.webp",
+        "/parts/cx-assist-round-02.webp"
+      ]
+    },
+    "cx-assist:slash": {
+      "primary": "/parts/cx-assist-slash-01.webp",
+      "variants": [
+        "/parts/cx-assist-slash-01.webp",
+        "/parts/cx-assist-slash-02.webp",
+        "/parts/cx-assist-slash-03.webp",
+        "/parts/cx-assist-slash-04.webp",
+        "/parts/cx-assist-slash-05.webp",
+        "/parts/cx-assist-slash-06.webp"
+      ]
+    },
+    "cx-assist:turn": {
+      "primary": "/parts/cx-assist-turn-01.webp",
+      "variants": [
+        "/parts/cx-assist-turn-01.webp",
+        "/parts/cx-assist-turn-02.webp",
+        "/parts/cx-assist-turn-03.webp",
+        "/parts/cx-assist-turn-04.webp",
+        "/parts/cx-assist-turn-05.webp"
+      ]
+    },
+    "cx-assist:vertical": {
+      "primary": "/parts/cx-assist-vertical-01.webp",
+      "variants": [
+        "/parts/cx-assist-vertical-01.webp"
+      ]
+    },
+    "cx-assist:wheel": {
+      "primary": "/parts/cx-assist-wheel-01.webp",
+      "variants": [
+        "/parts/cx-assist-wheel-01.webp",
+        "/parts/cx-assist-wheel-02.webp",
+        "/parts/cx-assist-wheel-03.webp",
+        "/parts/cx-assist-wheel-04.webp",
+        "/parts/cx-assist-wheel-05.webp",
+        "/parts/cx-assist-wheel-06.webp"
+      ]
+    },
+    "cx-assist:zest": {
+      "primary": "/parts/cx-assist-zest-01.webp",
+      "variants": [
+        "/parts/cx-assist-zest-01.webp"
+      ]
+    },
+    "cx-chip:bahamut": {
+      "primary": "/parts/cx-chip-bahamut-01.webp",
+      "variants": [
+        "/parts/cx-chip-bahamut-01.webp",
+        "/parts/cx-chip-bahamut-02.webp"
+      ]
+    },
+    "cx-chip:brachio": {
+      "primary": "/parts/cx-chip-brachio-01.webp",
+      "variants": [
+        "/parts/cx-chip-brachio-01.webp",
+        "/parts/cx-chip-brachio-02.webp",
+        "/parts/cx-chip-brachio-03.webp"
+      ]
+    },
+    "cx-chip:cerberus": {
+      "primary": "/parts/cx-chip-cerberus-01.webp",
+      "variants": [
+        "/parts/cx-chip-cerberus-01.webp",
+        "/parts/cx-chip-cerberus-02.webp",
+        "/parts/cx-chip-cerberus-03.webp"
+      ]
+    },
+    "cx-chip:croc": {
+      "primary": "/parts/cx-chip-croc-01.webp",
+      "variants": [
+        "/parts/cx-chip-croc-01.webp",
+        "/parts/cx-chip-croc-02.webp",
+        "/parts/cx-chip-croc-03.webp"
+      ]
+    },
+    "cx-chip:dran": {
+      "primary": "/parts/cx-chip-dran-01.webp",
+      "variants": [
+        "/parts/cx-chip-dran-01.webp",
+        "/parts/cx-chip-dran-02.webp",
+        "/parts/cx-chip-dran-03.webp",
+        "/parts/cx-chip-dran-04.webp",
+        "/parts/cx-chip-dran-05.webp",
+        "/parts/cx-chip-dran-06.webp"
+      ]
+    },
+    "cx-chip:eclipse": {
+      "primary": "/parts/cx-chip-eclipse-01.webp",
+      "variants": [
+        "/parts/cx-chip-eclipse-01.webp",
+        "/parts/cx-chip-eclipse-02.webp"
+      ]
+    },
+    "cx-chip:emperor": {
+      "primary": "/parts/cx-chip-emperor-01.webp",
+      "variants": [
+        "/parts/cx-chip-emperor-01.webp"
+      ]
+    },
+    "cx-chip:eva00": {
+      "primary": "/parts/cx-chip-eva00-01.webp",
+      "variants": [
+        "/parts/cx-chip-eva00-01.webp"
+      ]
+    },
+    "cx-chip:eva01": {
+      "primary": "/parts/cx-chip-eva01-01.webp",
+      "variants": [
+        "/parts/cx-chip-eva01-01.webp"
+      ]
+    },
+    "cx-chip:eva02": {
+      "primary": "/parts/cx-chip-eva02-01.webp",
+      "variants": [
+        "/parts/cx-chip-eva02-01.webp"
+      ]
+    },
+    "cx-chip:fox": {
+      "primary": "/parts/cx-chip-fox-01.webp",
+      "variants": [
+        "/parts/cx-chip-fox-01.webp",
+        "/parts/cx-chip-fox-02.webp",
+        "/parts/cx-chip-fox-03.webp"
+      ]
+    },
+    "cx-chip:hells": {
+      "primary": "/parts/cx-chip-hells-01.webp",
+      "variants": [
+        "/parts/cx-chip-hells-01.webp",
+        "/parts/cx-chip-hells-02.webp",
+        "/parts/cx-chip-hells-03.webp"
+      ]
+    },
+    "cx-chip:knight": {
+      "primary": "/parts/cx-chip-knight-01.webp",
+      "variants": [
+        "/parts/cx-chip-knight-01.webp"
+      ]
+    },
+    "cx-chip:pegasus": {
+      "primary": "/parts/cx-chip-pegasus-01.webp",
+      "variants": [
+        "/parts/cx-chip-pegasus-01.webp",
+        "/parts/cx-chip-pegasus-02.webp",
+        "/parts/cx-chip-pegasus-03.webp"
+      ]
+    },
+    "cx-chip:perseus": {
+      "primary": "/parts/cx-chip-perseus-01.webp",
+      "variants": [
+        "/parts/cx-chip-perseus-01.webp",
+        "/parts/cx-chip-perseus-02.webp",
+        "/parts/cx-chip-perseus-03.webp"
+      ]
+    },
+    "cx-chip:phoenix": {
+      "primary": "/parts/cx-chip-phoenix-01.webp",
+      "variants": [
+        "/parts/cx-chip-phoenix-01.webp"
+      ]
+    },
+    "cx-chip:ragna": {
+      "primary": "/parts/cx-chip-ragna-01.webp",
+      "variants": [
+        "/parts/cx-chip-ragna-01.webp",
+        "/parts/cx-chip-ragna-02.webp"
+      ]
+    },
+    "cx-chip:rhino": {
+      "primary": "/parts/cx-chip-rhino-01.webp",
+      "variants": [
+        "/parts/cx-chip-rhino-01.webp"
+      ]
+    },
+    "cx-chip:tiga": {
+      "primary": "/parts/cx-chip-tiga-01.webp",
+      "variants": [
+        "/parts/cx-chip-tiga-01.webp",
+        "/parts/cx-chip-tiga-02.webp"
+      ]
+    },
+    "cx-chip:unicorn": {
+      "primary": "/parts/cx-chip-unicorn-01.webp",
+      "variants": [
+        "/parts/cx-chip-unicorn-01.webp",
+        "/parts/cx-chip-unicorn-02.webp"
+      ]
+    },
+    "cx-chip:whale": {
+      "primary": "/parts/cx-chip-whale-01.webp",
+      "variants": [
+        "/parts/cx-chip-whale-01.webp"
+      ]
+    },
+    "cx-chip:wizard": {
+      "primary": "/parts/cx-chip-wizard-01.webp",
+      "variants": [
+        "/parts/cx-chip-wizard-01.webp"
+      ]
+    },
+    "cx-chip:wolf": {
+      "primary": "/parts/cx-chip-wolf-01.webp",
+      "variants": [
+        "/parts/cx-chip-wolf-01.webp",
+        "/parts/cx-chip-wolf-02.webp"
+      ]
+    },
+    "cx-main:arc": {
+      "primary": "/parts/cx-main-arc-01.webp",
+      "variants": [
+        "/parts/cx-main-arc-01.webp",
+        "/parts/cx-main-arc-02.webp",
+        "/parts/cx-main-arc-03.webp"
+      ]
+    },
+    "cx-main:blast": {
+      "primary": "/parts/cx-main-blast-01.webp",
+      "variants": [
+        "/parts/cx-main-blast-01.webp",
+        "/parts/cx-main-blast-02.webp"
+      ]
+    },
+    "cx-main:brave": {
+      "primary": "/parts/cx-main-brave-01.webp",
+      "variants": [
+        "/parts/cx-main-brave-01.webp",
+        "/parts/cx-main-brave-02.webp",
+        "/parts/cx-main-brave-03.webp",
+        "/parts/cx-main-brave-04.webp",
+        "/parts/cx-main-brave-05.webp",
+        "/parts/cx-main-brave-06.webp"
+      ]
+    },
+    "cx-main:brush": {
+      "primary": "/parts/cx-main-brush-01.webp",
+      "variants": [
+        "/parts/cx-main-brush-01.webp",
+        "/parts/cx-main-brush-02.webp",
+        "/parts/cx-main-brush-03.webp",
+        "/parts/cx-main-brush-04.webp",
+        "/parts/cx-main-brush-05.webp"
+      ]
+    },
+    "cx-main:dark": {
+      "primary": "/parts/cx-main-dark-01.webp",
+      "variants": [
+        "/parts/cx-main-dark-01.webp",
+        "/parts/cx-main-dark-02.webp",
+        "/parts/cx-main-dark-03.webp",
+        "/parts/cx-main-dark-04.webp"
+      ]
+    },
+    "cx-main:eclipse": {
+      "primary": "/parts/cx-main-eclipse-01.webp",
+      "variants": [
+        "/parts/cx-main-eclipse-01.webp",
+        "/parts/cx-main-eclipse-02.webp"
+      ]
+    },
+    "cx-main:flame": {
+      "primary": "/parts/cx-main-flame-01.webp",
+      "variants": [
+        "/parts/cx-main-flame-01.webp",
+        "/parts/cx-main-flame-02.webp",
+        "/parts/cx-main-flame-03.webp"
+      ]
+    },
+    "cx-main:flare": {
+      "primary": "/parts/cx-main-flare-01.webp",
+      "variants": [
+        "/parts/cx-main-flare-01.webp"
+      ]
+    },
+    "cx-main:hunt": {
+      "primary": "/parts/cx-main-hunt-01.webp",
+      "variants": [
+        "/parts/cx-main-hunt-01.webp"
+      ]
+    },
+    "cx-main:might": {
+      "primary": "/parts/cx-main-might-01.webp",
+      "variants": [
+        "/parts/cx-main-might-01.webp"
+      ]
+    },
+    "cx-main:reaper": {
+      "primary": "/parts/cx-main-reaper-01.webp",
+      "variants": [
+        "/parts/cx-main-reaper-01.webp",
+        "/parts/cx-main-reaper-02.webp",
+        "/parts/cx-main-reaper-03.webp"
+      ]
+    },
+    "cx-metal:blitz": {
+      "primary": "/parts/cx-metal-blitz-01.webp",
+      "variants": [
+        "/parts/cx-metal-blitz-01.webp",
+        "/parts/cx-metal-blitz-02.webp"
+      ]
+    },
+    "cx-metal:crest": {
+      "primary": "/parts/cx-metal-crest-01.webp",
+      "variants": [
+        "/parts/cx-metal-crest-01.webp",
+        "/parts/cx-metal-crest-02.webp",
+        "/parts/cx-metal-crest-03.webp"
+      ]
+    },
+    "cx-metal:fortress": {
+      "primary": "/parts/cx-metal-fortress-01.webp",
+      "variants": [
+        "/parts/cx-metal-fortress-01.webp"
+      ]
+    },
+    "cx-metal:rage": {
+      "primary": "/parts/cx-metal-rage-01.webp",
+      "variants": [
+        "/parts/cx-metal-rage-01.webp",
+        "/parts/cx-metal-rage-02.webp",
+        "/parts/cx-metal-rage-03.webp"
+      ]
+    },
+    "cx-metal:trihorn": {
+      "primary": "/parts/cx-metal-trihorn-01.webp",
+      "variants": [
+        "/parts/cx-metal-trihorn-01.webp",
+        "/parts/cx-metal-trihorn-02.webp"
+      ]
+    },
+    "cx-metal:whip": {
+      "primary": "/parts/cx-metal-whip-01.webp",
+      "variants": [
+        "/parts/cx-metal-whip-01.webp",
+        "/parts/cx-metal-whip-02.webp",
+        "/parts/cx-metal-whip-03.webp"
+      ]
+    },
+    "cx-over:break": {
+      "primary": "/parts/cx-over-break-01.webp",
+      "variants": [
+        "/parts/cx-over-break-01.webp",
+        "/parts/cx-over-break-02.webp"
+      ]
+    },
+    "cx-over:drive": {
+      "primary": "/parts/cx-over-drive-01.webp",
+      "variants": [
+        "/parts/cx-over-drive-01.webp",
+        "/parts/cx-over-drive-02.webp",
+        "/parts/cx-over-drive-03.webp"
+      ]
+    },
+    "cx-over:flow": {
+      "primary": "/parts/cx-over-flow-01.webp",
+      "variants": [
+        "/parts/cx-over-flow-01.webp",
+        "/parts/cx-over-flow-02.webp",
+        "/parts/cx-over-flow-03.webp",
+        "/parts/cx-over-flow-04.webp"
+      ]
+    },
+    "cx-over:guard": {
+      "primary": "/parts/cx-over-guard-01.webp",
+      "variants": [
+        "/parts/cx-over-guard-01.webp"
+      ]
+    },
+    "cx-over:pierce": {
+      "primary": "/parts/cx-over-pierce-01.webp",
+      "variants": [
+        "/parts/cx-over-pierce-01.webp",
+        "/parts/cx-over-pierce-02.webp"
+      ]
+    },
+    "cx-over:thrust": {
+      "primary": "/parts/cx-over-thrust-01.webp",
+      "variants": [
+        "/parts/cx-over-thrust-01.webp",
+        "/parts/cx-over-thrust-02.webp",
+        "/parts/cx-over-thrust-03.webp"
+      ]
+    },
+    "ratchet:0-60": {
+      "primary": "/parts/ratchet-0-60-01.webp",
+      "variants": [
+        "/parts/ratchet-0-60-01.webp"
+      ]
+    },
+    "ratchet:0-70": {
+      "primary": "/parts/ratchet-0-70-01.webp",
+      "variants": [
+        "/parts/ratchet-0-70-01.webp"
+      ]
+    },
+    "ratchet:0-80": {
+      "primary": "/parts/ratchet-0-80-01.webp",
+      "variants": [
+        "/parts/ratchet-0-80-01.webp",
+        "/parts/ratchet-0-80-02.webp",
+        "/parts/ratchet-0-80-03.webp",
+        "/parts/ratchet-0-80-04.webp",
+        "/parts/ratchet-0-80-05.webp",
+        "/parts/ratchet-0-80-06.webp"
+      ]
+    },
+    "ratchet:1-50": {
+      "primary": "/parts/ratchet-1-50-01.webp",
+      "variants": [
+        "/parts/ratchet-1-50-01.webp",
+        "/parts/ratchet-1-50-02.webp"
+      ]
+    },
+    "ratchet:1-60": {
+      "primary": "/parts/ratchet-1-60-01.webp",
+      "variants": [
+        "/parts/ratchet-1-60-01.webp",
+        "/parts/ratchet-1-60-02.webp",
+        "/parts/ratchet-1-60-03.webp",
+        "/parts/ratchet-1-60-04.webp",
+        "/parts/ratchet-1-60-05.webp",
+        "/parts/ratchet-1-60-06.webp"
+      ]
+    },
+    "ratchet:1-70": {
+      "primary": "/parts/ratchet-1-70-01.webp",
+      "variants": [
+        "/parts/ratchet-1-70-01.webp",
+        "/parts/ratchet-1-70-02.webp"
+      ]
+    },
+    "ratchet:1-80": {
+      "primary": "/parts/ratchet-1-80-01.webp",
+      "variants": [
+        "/parts/ratchet-1-80-01.webp",
+        "/parts/ratchet-1-80-02.webp",
+        "/parts/ratchet-1-80-03.webp"
+      ]
+    },
+    "ratchet:2-60": {
+      "primary": "/parts/ratchet-2-60-01.webp",
+      "variants": [
+        "/parts/ratchet-2-60-01.webp",
+        "/parts/ratchet-2-60-02.webp",
+        "/parts/ratchet-2-60-03.webp",
+        "/parts/ratchet-2-60-04.webp",
+        "/parts/ratchet-2-60-05.webp",
+        "/parts/ratchet-2-60-06.webp"
+      ]
+    },
+    "ratchet:2-70": {
+      "primary": "/parts/ratchet-2-70-01.webp",
+      "variants": [
+        "/parts/ratchet-2-70-01.webp",
+        "/parts/ratchet-2-70-02.webp",
+        "/parts/ratchet-2-70-03.webp"
+      ]
+    },
+    "ratchet:2-80": {
+      "primary": "/parts/ratchet-2-80-01.webp",
+      "variants": [
+        "/parts/ratchet-2-80-01.webp",
+        "/parts/ratchet-2-80-02.webp"
+      ]
+    },
+    "ratchet:3-60": {
+      "primary": "/parts/ratchet-3-60-01.webp",
+      "variants": [
+        "/parts/ratchet-3-60-01.webp",
+        "/parts/ratchet-3-60-02.webp",
+        "/parts/ratchet-3-60-03.webp",
+        "/parts/ratchet-3-60-04.webp",
+        "/parts/ratchet-3-60-05.webp",
+        "/parts/ratchet-3-60-06.webp"
+      ]
+    },
+    "ratchet:3-70": {
+      "primary": "/parts/ratchet-3-70-01.webp",
+      "variants": [
+        "/parts/ratchet-3-70-01.webp",
+        "/parts/ratchet-3-70-02.webp",
+        "/parts/ratchet-3-70-03.webp",
+        "/parts/ratchet-3-70-04.webp",
+        "/parts/ratchet-3-70-05.webp",
+        "/parts/ratchet-3-70-06.webp"
+      ]
+    },
+    "ratchet:3-80": {
+      "primary": "/parts/ratchet-3-80-01.webp",
+      "variants": [
+        "/parts/ratchet-3-80-01.webp",
+        "/parts/ratchet-3-80-02.webp",
+        "/parts/ratchet-3-80-03.webp",
+        "/parts/ratchet-3-80-04.webp",
+        "/parts/ratchet-3-80-05.webp",
+        "/parts/ratchet-3-80-06.webp"
+      ]
+    },
+    "ratchet:3-85": {
+      "primary": "/parts/ratchet-3-85-01.webp",
+      "variants": [
+        "/parts/ratchet-3-85-01.webp",
+        "/parts/ratchet-3-85-02.webp",
+        "/parts/ratchet-3-85-03.webp",
+        "/parts/ratchet-3-85-04.webp",
+        "/parts/ratchet-3-85-05.webp",
+        "/parts/ratchet-3-85-06.webp"
+      ]
+    },
+    "ratchet:4-50": {
+      "primary": "/parts/ratchet-4-50-01.webp",
+      "variants": [
+        "/parts/ratchet-4-50-01.webp",
+        "/parts/ratchet-4-50-02.webp",
+        "/parts/ratchet-4-50-03.webp",
+        "/parts/ratchet-4-50-04.webp",
+        "/parts/ratchet-4-50-05.webp"
+      ]
+    },
+    "ratchet:4-55": {
+      "primary": "/parts/ratchet-4-55-01.webp",
+      "variants": [
+        "/parts/ratchet-4-55-01.webp",
+        "/parts/ratchet-4-55-02.webp",
+        "/parts/ratchet-4-55-03.webp",
+        "/parts/ratchet-4-55-04.webp",
+        "/parts/ratchet-4-55-05.webp"
+      ]
+    },
+    "ratchet:4-60": {
+      "primary": "/parts/ratchet-4-60-01.webp",
+      "variants": [
+        "/parts/ratchet-4-60-01.webp",
+        "/parts/ratchet-4-60-02.webp",
+        "/parts/ratchet-4-60-03.webp",
+        "/parts/ratchet-4-60-04.webp",
+        "/parts/ratchet-4-60-05.webp",
+        "/parts/ratchet-4-60-06.webp"
+      ]
+    },
+    "ratchet:4-70": {
+      "primary": "/parts/ratchet-4-70-01.webp",
+      "variants": [
+        "/parts/ratchet-4-70-01.webp",
+        "/parts/ratchet-4-70-02.webp",
+        "/parts/ratchet-4-70-03.webp",
+        "/parts/ratchet-4-70-04.webp",
+        "/parts/ratchet-4-70-05.webp",
+        "/parts/ratchet-4-70-06.webp"
+      ]
+    },
+    "ratchet:4-80": {
+      "primary": "/parts/ratchet-4-80-01.webp",
+      "variants": [
+        "/parts/ratchet-4-80-01.webp",
+        "/parts/ratchet-4-80-02.webp",
+        "/parts/ratchet-4-80-03.webp",
+        "/parts/ratchet-4-80-04.webp",
+        "/parts/ratchet-4-80-05.webp",
+        "/parts/ratchet-4-80-06.webp"
+      ]
+    },
+    "ratchet:5-50": {
+      "primary": "/parts/ratchet-5-50-01.webp",
+      "variants": [
+        "/parts/ratchet-5-50-01.webp",
+        "/parts/ratchet-5-50-02.webp",
+        "/parts/ratchet-5-50-03.webp"
+      ]
+    },
+    "ratchet:5-60": {
+      "primary": "/parts/ratchet-5-60-01.webp",
+      "variants": [
+        "/parts/ratchet-5-60-01.webp",
+        "/parts/ratchet-5-60-02.webp",
+        "/parts/ratchet-5-60-03.webp",
+        "/parts/ratchet-5-60-04.webp",
+        "/parts/ratchet-5-60-05.webp",
+        "/parts/ratchet-5-60-06.webp"
+      ]
+    },
+    "ratchet:5-70": {
+      "primary": "/parts/ratchet-5-70-01.webp",
+      "variants": [
+        "/parts/ratchet-5-70-01.webp",
+        "/parts/ratchet-5-70-02.webp",
+        "/parts/ratchet-5-70-03.webp",
+        "/parts/ratchet-5-70-04.webp",
+        "/parts/ratchet-5-70-05.webp",
+        "/parts/ratchet-5-70-06.webp"
+      ]
+    },
+    "ratchet:5-80": {
+      "primary": "/parts/ratchet-5-80-01.webp",
+      "variants": [
+        "/parts/ratchet-5-80-01.webp",
+        "/parts/ratchet-5-80-02.webp",
+        "/parts/ratchet-5-80-03.webp",
+        "/parts/ratchet-5-80-04.webp",
+        "/parts/ratchet-5-80-05.webp",
+        "/parts/ratchet-5-80-06.webp"
+      ]
+    },
+    "ratchet:6-60": {
+      "primary": "/parts/ratchet-6-60-01.webp",
+      "variants": [
+        "/parts/ratchet-6-60-01.webp",
+        "/parts/ratchet-6-60-02.webp",
+        "/parts/ratchet-6-60-03.webp",
+        "/parts/ratchet-6-60-04.webp",
+        "/parts/ratchet-6-60-05.webp",
+        "/parts/ratchet-6-60-06.webp"
+      ]
+    },
+    "ratchet:6-70": {
+      "primary": "/parts/ratchet-6-70-01.webp",
+      "variants": [
+        "/parts/ratchet-6-70-01.webp"
+      ]
+    },
+    "ratchet:6-80": {
+      "primary": "/parts/ratchet-6-80-01.webp",
+      "variants": [
+        "/parts/ratchet-6-80-01.webp",
+        "/parts/ratchet-6-80-02.webp",
+        "/parts/ratchet-6-80-03.webp"
+      ]
+    },
+    "ratchet:7-55": {
+      "primary": "/parts/ratchet-7-55-01.webp",
+      "variants": [
+        "/parts/ratchet-7-55-01.webp",
+        "/parts/ratchet-7-55-02.webp",
+        "/parts/ratchet-7-55-03.webp"
+      ]
+    },
+    "ratchet:7-60": {
+      "primary": "/parts/ratchet-7-60-01.webp",
+      "variants": [
+        "/parts/ratchet-7-60-01.webp",
+        "/parts/ratchet-7-60-02.webp",
+        "/parts/ratchet-7-60-03.webp",
+        "/parts/ratchet-7-60-04.webp"
+      ]
+    },
+    "ratchet:7-70": {
+      "primary": "/parts/ratchet-7-70-01.webp",
+      "variants": [
+        "/parts/ratchet-7-70-01.webp",
+        "/parts/ratchet-7-70-02.webp",
+        "/parts/ratchet-7-70-03.webp"
+      ]
+    },
+    "ratchet:7-80": {
+      "primary": "/parts/ratchet-7-80-01.webp",
+      "variants": [
+        "/parts/ratchet-7-80-01.webp",
+        "/parts/ratchet-7-80-02.webp"
+      ]
+    },
+    "ratchet:8-70": {
+      "primary": "/parts/ratchet-8-70-01.webp",
+      "variants": [
+        "/parts/ratchet-8-70-01.webp"
+      ]
+    },
+    "ratchet:8-80": {
+      "primary": "/parts/ratchet-8-80-01.webp",
+      "variants": [
+        "/parts/ratchet-8-80-01.webp"
+      ]
+    },
+    "ratchet:9-60": {
+      "primary": "/parts/ratchet-9-60-01.webp",
+      "variants": [
+        "/parts/ratchet-9-60-01.webp",
+        "/parts/ratchet-9-60-02.webp",
+        "/parts/ratchet-9-60-03.webp",
+        "/parts/ratchet-9-60-04.webp",
+        "/parts/ratchet-9-60-05.webp",
+        "/parts/ratchet-9-60-06.webp"
+      ]
+    },
+    "ratchet:9-65": {
+      "primary": "/parts/ratchet-9-65-01.webp",
+      "variants": [
+        "/parts/ratchet-9-65-01.webp",
+        "/parts/ratchet-9-65-02.webp",
+        "/parts/ratchet-9-65-03.webp",
+        "/parts/ratchet-9-65-04.webp"
+      ]
+    },
+    "ratchet:9-70": {
+      "primary": "/parts/ratchet-9-70-01.webp",
+      "variants": [
+        "/parts/ratchet-9-70-01.webp",
+        "/parts/ratchet-9-70-02.webp",
+        "/parts/ratchet-9-70-03.webp",
+        "/parts/ratchet-9-70-04.webp"
+      ]
+    },
+    "ratchet:9-80": {
+      "primary": "/parts/ratchet-9-80-01.webp",
+      "variants": [
+        "/parts/ratchet-9-80-01.webp",
+        "/parts/ratchet-9-80-02.webp",
+        "/parts/ratchet-9-80-03.webp",
+        "/parts/ratchet-9-80-04.webp",
+        "/parts/ratchet-9-80-05.webp"
+      ]
+    },
+    "ratchet:m-85": {
+      "primary": "/parts/ratchet-m-85-01.webp",
+      "variants": [
+        "/parts/ratchet-m-85-01.webp",
+        "/parts/ratchet-m-85-02.webp",
+        "/parts/ratchet-m-85-03.webp"
+      ]
+    }
+  }
+}

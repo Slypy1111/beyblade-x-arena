@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkSimple,
   CheckCircle,
+  Lightning,
   MagnifyingGlass,
   Sparkle,
+  Star,
   Trash,
   WarningCircle,
   X,
@@ -13,7 +16,17 @@ import type {
   PartCategory,
   PartDefinition,
 } from '@beyblade-x/domain';
+import { api } from '../lib/api.ts';
+import { useAuth } from '../lib/auth.tsx';
 import { useI18n, type AppLocale } from '../lib/i18n.tsx';
+import type { SavedLoadout } from '../lib/types.ts';
+import {
+  getDefaultLoadoutId,
+  getPartAssetUrls,
+  getPreferredVariantIndex,
+  setPreferredVariantIndex,
+} from '../lib/partAssets.ts';
+import { ComboThumbStrip, PartThumbnail } from './PartThumbnail.tsx';
 import {
   BEY_TYPE_LABELS,
   LINE_LABELS,
@@ -349,11 +362,122 @@ function filterPartsForLineSwitch(partIds: readonly string[], targetMode: LineMo
     .map((p) => p.id);
 }
 
+function applyQuickPartToBey(
+  currentPartIds: readonly string[],
+  currentMode: LineMode,
+  part: PartDefinition,
+): { nextPartIds: string[]; nextMode: LineMode } {
+  let nextMode: LineMode = currentMode;
+  let filtered = [...currentPartIds];
+
+  if (part.category === 'UX_EXPAND_BLADE') {
+    nextMode = 'UX_EXPAND';
+    filtered = filtered.filter((id) => PART_BY_ID.get(id)?.category === 'BIT');
+    filtered.push(part.id);
+    return { nextPartIds: filtered, nextMode };
+  }
+
+  if (part.category.startsWith('CX_')) {
+    nextMode = 'CX';
+    filtered = filtered.filter((id) => {
+      const cat = PART_BY_ID.get(id)?.category;
+      if (!cat) return false;
+      if (cat === 'BLADE' || cat === 'UX_EXPAND_BLADE') return false;
+      if (part.category === 'CX_MAIN_BLADE') {
+        return cat !== 'CX_MAIN_BLADE' && cat !== 'CX_METAL_BLADE' && cat !== 'CX_OVER_BLADE';
+      }
+      if (part.category === 'CX_METAL_BLADE') {
+        return cat !== 'CX_MAIN_BLADE' && cat !== 'CX_METAL_BLADE';
+      }
+      if (part.category === 'CX_OVER_BLADE') {
+        return cat !== 'CX_OVER_BLADE' && cat !== 'CX_MAIN_BLADE';
+      }
+      return cat !== part.category;
+    });
+    filtered.push(part.id);
+    return { nextPartIds: filtered, nextMode };
+  }
+
+  if (part.category === 'BLADE') {
+    nextMode = part.line === 'UX' ? 'UX' : 'BX';
+    filtered = filtered.filter((id) => {
+      const cat = PART_BY_ID.get(id)?.category;
+      if (!cat) return false;
+      return cat === 'RATCHET' || cat === 'BIT' || cat === 'RATCHET_INTEGRATED_BIT';
+    });
+    filtered.push(part.id);
+    return { nextPartIds: filtered, nextMode };
+  }
+
+  if (part.category === 'RATCHET') {
+    if (nextMode === 'UX_EXPAND') {
+      nextMode = 'UX';
+      filtered = filtered.filter((id) => PART_BY_ID.get(id)?.category !== 'UX_EXPAND_BLADE');
+    }
+    filtered = filtered.filter((id) => {
+      const cat = PART_BY_ID.get(id)?.category;
+      return cat !== 'RATCHET' && cat !== 'RATCHET_INTEGRATED_BIT';
+    });
+    filtered.push(part.id);
+    return { nextPartIds: filtered, nextMode };
+  }
+
+  if (part.category === 'RATCHET_INTEGRATED_BIT') {
+    if (nextMode === 'UX_EXPAND') {
+      nextMode = 'UX';
+      filtered = filtered.filter((id) => PART_BY_ID.get(id)?.category !== 'UX_EXPAND_BLADE');
+    }
+    filtered = filtered.filter((id) => {
+      const cat = PART_BY_ID.get(id)?.category;
+      return cat !== 'RATCHET' && cat !== 'BIT' && cat !== 'RATCHET_INTEGRATED_BIT';
+    });
+    filtered.push(part.id);
+    return { nextPartIds: filtered, nextMode };
+  }
+
+  // Standard BIT
+  filtered = filtered.filter((id) => {
+    const cat = PART_BY_ID.get(id)?.category;
+    return cat !== 'BIT' && cat !== 'RATCHET_INTEGRATED_BIT';
+  });
+  filtered.push(part.id);
+  return { nextPartIds: filtered, nextMode };
+}
+
+function getCategorySlotTag(category: PartCategory, locale: AppLocale): string {
+  const isCN = locale === 'zh-CN';
+  const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
+  switch (category) {
+    case 'BLADE':
+      return isEN ? 'Blade' : '旋刃';
+    case 'UX_EXPAND_BLADE':
+      return isEN ? 'UX-E 2-Slot' : isCN ? '一体旋刃' : '一體旋刃';
+    case 'CX_LOCK_CHIP':
+      return isEN ? 'CX Chip' : isCN ? 'CX 晶片' : 'CX 晶片';
+    case 'CX_MAIN_BLADE':
+      return isEN ? 'CX Main' : 'CX 主刃';
+    case 'CX_METAL_BLADE':
+      return isEN ? 'CX Metal' : isCN ? 'CX 金属刃' : 'CX 金屬刃';
+    case 'CX_OVER_BLADE':
+      return isEN ? 'CX Over' : 'CX 超越刃';
+    case 'CX_ASSIST_BLADE':
+      return isEN ? 'CX Assist' : isCN ? 'CX 副刃' : 'CX 輔助刃';
+    case 'RATCHET':
+      return isEN ? 'Ratchet' : isCN ? '核轮/固锁' : '固鎖輪盤';
+    case 'BIT':
+      return isEN ? 'Bit' : isCN ? '轴心' : '軸心';
+    case 'RATCHET_INTEGRATED_BIT':
+      return isEN ? 'Int. Bit' : isCN ? '整合轴' : '整合軸';
+  }
+}
+
 interface PartSearchFieldProps {
   spec: SlotFieldSpec;
   locale: AppLocale;
   selectedPart: PartDefinition | null;
   usedMoldsInOtherSlots: ReadonlyMap<string, number>;
+  variantRev: number;
+  onSelectColorway: (moldId: string, variantIdx: number) => void;
   onSelect: (part: PartDefinition | null) => void;
 }
 
@@ -362,6 +486,8 @@ function PartSearchField({
   locale,
   selectedPart,
   usedMoldsInOtherSlots,
+  variantRev,
+  onSelectColorway,
   onSelect,
 }: PartSearchFieldProps) {
   const isCN = locale === 'zh-CN';
@@ -407,13 +533,15 @@ function PartSearchField({
       if (!query.trim() && seen.has(part.canonicalMoldId)) continue;
       seen.add(part.canonicalMoldId);
       deduped.push(part);
-      if (deduped.length >= 28) break;
+      if (deduped.length >= 40) break;
     }
     return deduped;
   }, [query, spec]);
 
   const selectedTypeInfo = selectedPart ? BEY_TYPE_LABELS[selectedPart.beyType] : null;
   const selectedLineInfo = selectedPart ? LINE_LABELS[selectedPart.line] : null;
+  const selectedAssets = selectedPart ? getPartAssetUrls(selectedPart) : { primary: null, variants: [] };
+  const activeVariantIdx = selectedPart ? getPreferredVariantIndex(selectedPart.canonicalMoldId) : 0;
 
   return (
     <div ref={containerRef} className="relative">
@@ -435,52 +563,93 @@ function PartSearchField({
       </div>
 
       {selectedPart && !open ? (
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(true);
-            setQuery('');
-          }}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#00D4FF]/35 bg-[#090E17] px-3 py-2 text-left transition hover:border-[#00D4FF]"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            {selectedTypeInfo && (
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: selectedTypeInfo.color }}
-                title={selectedTypeInfo.zh}
-              />
-            )}
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-[#F4F7FA]">
-                {formatPartName(selectedPart, locale)}
-                <span className="ml-1.5 font-normal text-[#8B97A8]">
-                  {selectedPart.aliases.en}
-                </span>
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#6E7E94]">
-                {selectedPart.aliases.shortCodes?.[0] && (
-                  <span className="text-[#00D4FF]">{selectedPart.aliases.shortCodes[0]}</span>
-                )}
-                {selectedPart.aliases.productCodes?.[0] && (
-                  <span>{selectedPart.aliases.productCodes[0]}</span>
-                )}
-                <span>{isEN ? selectedPart.spinDirection : SPIN_LABELS[selectedPart.spinDirection]}</span>
+        <div className="rounded-xl border border-[#00D4FF]/35 bg-[#090E17] transition hover:border-[#00D4FF]">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              setQuery('');
+            }}
+            className="flex w-full items-center justify-between gap-2.5 px-2.5 py-2 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <PartThumbnail part={selectedPart} size="md" variantRev={variantRev} />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {selectedTypeInfo && (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: selectedTypeInfo.color }}
+                      title={selectedTypeInfo.zh}
+                    />
+                  )}
+                  <span className="truncate text-xs font-bold text-[#F4F7FA]">
+                    {formatPartName(selectedPart, locale)}
+                  </span>
+                  {selectedPart.isCollab && (
+                    <span className="shrink-0 rounded bg-fuchsia-500/20 px-1 py-0.5 text-[9px] font-bold text-fuchsia-300">
+                      {isEN ? 'COLLAB' : isCN ? '联名' : '聯名'}
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-[10px] text-[#8B97A8]">{selectedPart.aliases.en}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#6E7E94]">
+                  {selectedPart.aliases.shortCodes?.[0] && (
+                    <span className="text-[#00D4FF]">{selectedPart.aliases.shortCodes[0]}</span>
+                  )}
+                  {selectedPart.aliases.productCodes?.[0] && (
+                    <span>{selectedPart.aliases.productCodes[0]}</span>
+                  )}
+                  <span>{isEN ? selectedPart.spinDirection : SPIN_LABELS[selectedPart.spinDirection]}</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {selectedLineInfo && (
-              <span
-                className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${selectedLineInfo.badgeClass}`}
-              >
-                {selectedLineInfo.short}
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              {selectedLineInfo && (
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${selectedLineInfo.badgeClass}`}
+                >
+                  {selectedLineInfo.short}
+                </span>
+              )}
+              <span className="text-[10px] text-[#00D4FF]">{isEN ? 'Change' : isCN ? '更换' : '更換'}</span>
+            </div>
+          </button>
+
+          {selectedAssets.variants.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-white/8 px-2.5 py-1.5">
+              <span className="text-[10px] font-medium text-[#6E7E94]">
+                {isEN ? 'Colorway:' : isCN ? '涂装:' : '配色:'}
               </span>
-            )}
-            <span className="text-[10px] text-[#00D4FF]">{isEN ? 'Change' : isCN ? '更换' : '更換'}</span>
-          </div>
-        </button>
+              {selectedAssets.variants.map((url, vIdx) => {
+                const isActive =
+                  (activeVariantIdx < selectedAssets.variants.length ? activeVariantIdx : 0) === vIdx;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    data-testid={`colorway-swatch-${spec.key}-${vIdx}`}
+                    onClick={() => onSelectColorway(selectedPart.canonicalMoldId, vIdx)}
+                    aria-label={`Colorway ${vIdx + 1}`}
+                    className={`h-7 w-7 overflow-hidden rounded-lg border bg-[#05070B] p-0.5 transition ${
+                      isActive
+                        ? 'border-[#00D4FF] ring-1 ring-[#00D4FF]/60 scale-105'
+                        : 'border-white/12 opacity-75 hover:opacity-100 hover:border-white/30'
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt={`${selectedPart.aliases.en} #${vIdx + 1}`}
+                      loading="lazy"
+                      className="h-full w-full object-contain"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="relative">
           <MagnifyingGlass
@@ -503,10 +672,10 @@ function PartSearchField({
                     ? `搜索替换 ${formatPartName(selectedPart, locale)}...`
                     : `搜尋替換 ${formatPartName(selectedPart, locale)}...`
                 : isEN
-                  ? `Search ${getSlotLabelLocalized(spec.slot, locale)} (e.g. 9-60 / Wizard)...`
+                  ? `Search ${getSlotLabelLocalized(spec.slot, locale)} (e.g. 1-60 / Wizard)...`
                   : isCN
-                    ? `输入中/英文或简码搜索 ${getSlotLabelLocalized(spec.slot, locale)}（如 9-60 / Wizard）`
-                    : `輸入中/英文或簡碼搜尋 ${SLOT_LABELS[spec.slot].zh}（如 9-60 / Wizard / 巫師）`
+                    ? `输入中/英文或简码搜索 ${getSlotLabelLocalized(spec.slot, locale)}（如 1-60 / 魔导神杖）`
+                    : `輸入中/英文或簡碼搜尋 ${SLOT_LABELS[spec.slot].zh}（如 1-60 / Wizard / 神杖）`
             }
             className="w-full rounded-xl border border-white/14 bg-[#05070B] py-2 pl-8 pr-8 text-xs text-[#F4F7FA] placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none"
           />
@@ -524,7 +693,7 @@ function PartSearchField({
       )}
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-2xl border border-[#00D4FF]/35 bg-[#0B101A] p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.78)]">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-2xl border border-[#00D4FF]/35 bg-[#0B101A] p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.82)]">
           {candidates.length === 0 ? (
             <div className="px-3 py-4 text-center text-xs text-[#6E7E94]">
               {isEN
@@ -548,33 +717,37 @@ function PartSearchField({
                     setOpen(false);
                     setQuery('');
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition ${
                     isSelected
                       ? 'bg-[#00D4FF]/16 text-[#00D4FF]'
                       : 'hover:bg-white/[0.06] text-[#F4F7FA]'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: typeInfo.color }}
-                    />
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <PartThumbnail part={part} size="sm" variantRev={variantRev} />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold">
-                        {formatPartName(part, locale)}
-                        <span className="ml-1.5 font-normal text-[#8B97A8]">
-                          {part.aliases.en}
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: typeInfo.color }}
+                        />
+                        <span className="truncate text-xs font-bold">
+                          {formatPartName(part, locale)}
                         </span>
+                        {part.isCollab && (
+                          <span className="shrink-0 rounded bg-fuchsia-500/20 px-1 py-0.5 text-[9px] font-bold text-fuchsia-300">
+                            {isEN ? 'COLLAB' : isCN ? '联名' : '聯名'}
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#6E7E94]">
+                        <span className="truncate text-[#8B97A8]">{part.aliases.en}</span>
                         {part.aliases.shortCodes?.[0] && (
                           <span className="text-[#00D4FF]">{part.aliases.shortCodes[0]}</span>
                         )}
                         {part.aliases.productCodes?.[0] && (
                           <span>{part.aliases.productCodes[0]}</span>
                         )}
-                        <span>{typeInfo.short}</span>
-                        <span>· {part.spinDirection === 'LEFT' ? 'L' : part.spinDirection === 'OMNI' ? 'L/R' : 'R'}</span>
                       </div>
                     </div>
                   </div>
@@ -582,7 +755,7 @@ function PartSearchField({
                   <div className="flex shrink-0 items-center gap-1.5">
                     {usedInSlot !== undefined && (
                       <span className="rounded-full border border-[#FFB020]/45 bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                        {isEN ? `Used in #${usedInSlot}` : `已在 #${usedInSlot} 使用`}
+                        {isEN ? `#${usedInSlot}` : `#${usedInSlot} 已用`}
                       </span>
                     )}
                     <span
@@ -622,6 +795,7 @@ export function TextDeckEditorModal({
   onClose,
   onSave,
 }: TextDeckEditorModalProps) {
+  const { user } = useAuth();
   const { locale, t } = useI18n();
   const isCN = locale === 'zh-CN';
   const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
@@ -643,6 +817,60 @@ export function TextDeckEditorModal({
   const [isPublic, setIsPublic] = useState(initialIsPublic);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedGarage, setSavedGarage] = useState<SavedLoadout[]>([]);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickToast, setQuickToast] = useState<string | null>(null);
+  const [variantRev, setVariantRev] = useState(0);
+  const quickRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (quickRef.current && !quickRef.current.contains(e.target as Node)) {
+        setQuickOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!open || !user || showLoadoutMetadata) return;
+    let cancelled = false;
+    void api
+      .listGarage()
+      .then((res) => {
+        if (cancelled) return;
+        const prefId = getDefaultLoadoutId();
+        const sorted = [...res.loadouts].sort((a, b) => {
+          if (a.loadoutId === prefId) return -1;
+          if (b.loadoutId === prefId) return 1;
+          return 0;
+        });
+        setSavedGarage(sorted);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedGarage([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user, showLoadoutMetadata]);
+
+  const quickSearchHits = useMemo(() => {
+    const q = quickQuery.trim();
+    if (!q) return [];
+    const hits = PART_SEARCH_INDEX.search(q, { limit: 30 });
+    const seen = new Set<string>();
+    const deduped: PartDefinition[] = [];
+    for (const h of hits) {
+      if (seen.has(h.part.canonicalMoldId)) continue;
+      seen.add(h.part.canonicalMoldId);
+      deduped.push(h.part);
+      if (deduped.length >= 16) break;
+    }
+    return deduped;
+  }, [quickQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -668,6 +896,9 @@ export function TextDeckEditorModal({
     setIsPublic(initialIsPublic);
     setActiveSlotIdx(0);
     setSaveError(null);
+    setQuickQuery('');
+    setQuickOpen(false);
+    setQuickToast(null);
   }, [open, initialSlots, initialLoadoutName, initialLoadoutNotes, initialIsPublic]);
 
   const deckInput = useMemo(
@@ -706,6 +937,65 @@ export function TextDeckEditorModal({
   }, [slotParts]);
 
   if (!open) return null;
+
+  const applyGarageLoadout = (loadout: SavedLoadout) => {
+    const next: [string[], string[], string[]] = [
+      [...loadout.slots[0].partIds],
+      [...loadout.slots[1].partIds],
+      [...loadout.slots[2].partIds],
+    ];
+    setSlotParts(next);
+    setLineModes([
+      inferLineModeFromPartIds(next[0]),
+      inferLineModeFromPartIds(next[1]),
+      inferLineModeFromPartIds(next[2]),
+    ]);
+    setSaveError(null);
+    setQuickToast(
+      isEN
+        ? `Applied "${loadout.name}" to all 3 slots!`
+        : isCN
+          ? `已一键套用「${loadout.name}」全部 3 只陀螺！`
+          : `已一鍵套用「${loadout.name}」全部 3 隻陀螺！`,
+    );
+  };
+
+  const handleQuickAddPart = (part: PartDefinition) => {
+    const { nextPartIds, nextMode } = applyQuickPartToBey(
+      slotParts[activeSlotIdx],
+      lineModes[activeSlotIdx],
+      part,
+    );
+    setLineModes((prev) => {
+      const next: [LineMode, LineMode, LineMode] = [...prev] as [LineMode, LineMode, LineMode];
+      next[activeSlotIdx] = nextMode;
+      return next;
+    });
+    setSlotParts((prev) => {
+      const next: [string[], string[], string[]] = [
+        [...prev[0]],
+        [...prev[1]],
+        [...prev[2]],
+      ];
+      next[activeSlotIdx] = nextPartIds;
+      return next;
+    });
+    setQuickQuery('');
+    setQuickOpen(false);
+    setSaveError(null);
+    setQuickToast(
+      isEN
+        ? `Slotted into BEY #${activeSlotIdx + 1}: ${formatPartName(part, locale)}`
+        : isCN
+          ? `已装入 BEY #${activeSlotIdx + 1}：${formatPartName(part, locale)}`
+          : `已裝入 BEY #${activeSlotIdx + 1}：${formatPartName(part, locale)}`,
+    );
+  };
+
+  const handleSelectColorway = (moldId: string, variantIdx: number) => {
+    setPreferredVariantIndex(moldId, variantIdx);
+    setVariantRev((r) => r + 1);
+  };
 
   const applyPreset = (preset: PresetDeck) => {
     const next: [string[], string[], string[]] = [
@@ -842,6 +1132,67 @@ export function TextDeckEditorModal({
 
           {/* Body */}
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            {/* 1-Tap Apply Saved Garage Decks (when registering / Phase 2 swap) */}
+            {!showLoadoutMetadata && savedGarage.length > 0 && (
+              <div
+                data-testid="modal-saved-garage-strip"
+                className="rounded-2xl border border-[#FFB020]/40 bg-gradient-to-r from-[#FFB020]/10 via-[#090F1A] to-[#05070B] p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#FFB020]">
+                    <Lightning size={14} weight="fill" />
+                    <span>
+                      {isEN
+                        ? '1-Click Apply My Saved Garage Deck'
+                        : isCN
+                          ? '一键套用我的陀螺组（免手动填零件）'
+                          : '一鍵套用我的陀螺組（免手動填零件）'}
+                    </span>
+                  </div>
+                  <BookmarkSimple size={14} className="text-[#FFB020]/80" />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {savedGarage.map((item, gIdx) => {
+                    const isDefault =
+                      (getDefaultLoadoutId() && getDefaultLoadoutId() === item.loadoutId) ||
+                      (!getDefaultLoadoutId() && gIdx === 0);
+                    return (
+                      <button
+                        key={item.loadoutId}
+                        type="button"
+                        data-testid={`modal-apply-garage-${gIdx}`}
+                        onClick={() => applyGarageLoadout(item)}
+                        className="flex flex-col gap-1.5 rounded-xl border border-white/12 bg-[#05070B]/90 px-3 py-2 text-left transition hover:border-[#FFB020] hover:bg-[#FFB020]/10"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate text-xs font-bold text-[#F4F7FA]">
+                            {item.name}
+                          </span>
+                          {isDefault && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FFB020]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#FFB020]">
+                              <Star size={9} weight="fill" />
+                              {isEN ? 'Main' : isCN ? '主力组' : '主力組'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 overflow-hidden">
+                          {item.slots.map((s, sIdx) => (
+                            <ComboThumbStrip
+                              key={sIdx}
+                              partIds={s.partIds}
+                              size="xs"
+                              maxItems={3}
+                              variantRev={variantRev}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Quick Presets Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#05070B] px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#00D4FF]">
@@ -957,6 +1308,14 @@ export function TextDeckEditorModal({
                         </span>
                       )}
                     </div>
+                    <div className="mt-1.5">
+                      <ComboThumbStrip
+                        partIds={slotParts[idx]}
+                        size="xs"
+                        maxItems={6}
+                        variantRev={variantRev}
+                      />
+                    </div>
                     <div className="mt-1.5 truncate text-xs font-bold text-[#F4F7FA]">
                       {formatComboDisplay(slotParts[idx], locale)}
                     </div>
@@ -1006,6 +1365,129 @@ export function TextDeckEditorModal({
                 </div>
               </div>
 
+              {/* Unified Instant Part Finder Omnibox */}
+              <div ref={quickRef} className="relative">
+                <div className="relative">
+                  <MagnifyingGlass
+                    size={15}
+                    weight="bold"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#00D4FF]"
+                  />
+                  <input
+                    type="text"
+                    data-testid="deck-unified-part-search"
+                    value={quickQuery}
+                    onFocus={() => setQuickOpen(true)}
+                    onChange={(e) => {
+                      setQuickQuery(e.target.value);
+                      setQuickOpen(true);
+                    }}
+                    placeholder={
+                      isEN
+                        ? 'Quick search ANY part (e.g. 1-60, Wizard Rod, LR, Iron Man, Over G, EVA-01) → click to slot...'
+                        : isCN
+                          ? '全零件极速搜索（如 1-60、魔导神杖、钢铁侠、初号机、超越刃G）→ 点击带照片直接上槽...'
+                          : '全零件極速搜尋（如 1-60、魔導神杖、鋼鐵人、初號機、超越刃G）→ 點擊帶照片直接上槽...'
+                    }
+                    className="w-full rounded-xl border border-[#00D4FF]/40 bg-[#05070B] py-2.5 pl-9 pr-9 text-xs text-[#F4F7FA] placeholder:text-[#6E7E94] focus:border-[#00D4FF] focus:outline-none focus:ring-1 focus:ring-[#00D4FF]/40"
+                  />
+                  {quickQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickQuery('');
+                        setQuickOpen(false);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E7E94] hover:text-white"
+                      aria-label="Clear quick search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                {quickToast && !quickOpen && (
+                  <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#10B981]">
+                    <CheckCircle size={13} weight="fill" />
+                    <span>{quickToast}</span>
+                  </div>
+                )}
+
+                {quickOpen && quickQuery.trim().length > 0 && (
+                  <div
+                    data-testid="deck-unified-part-results"
+                    className="absolute left-0 right-0 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-2xl border border-[#00D4FF]/50 bg-[#0A101B] p-1.5 shadow-[0_22px_56px_rgba(0,0,0,0.88)]"
+                  >
+                    {quickSearchHits.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-xs text-[#6E7E94]">
+                        {isEN
+                          ? `No parts found for "${quickQuery}"`
+                          : isCN
+                            ? `未找到与「${quickQuery}」匹配的零件`
+                            : `找不到與「${quickQuery}」相符的零件`}
+                      </div>
+                    ) : (
+                      quickSearchHits.map((part) => {
+                        const typeInfo = BEY_TYPE_LABELS[part.beyType];
+                        const usedInSlot = usedMoldsBySlot[activeSlotIdx]!.get(part.canonicalMoldId);
+                        return (
+                          <button
+                            key={part.id}
+                            type="button"
+                            data-testid={`quick-hit-${part.id}`}
+                            onClick={() => handleQuickAddPart(part)}
+                            className="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-[#F4F7FA] transition hover:bg-[#00D4FF]/14"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <PartThumbnail part={part} size="sm" variantRev={variantRev} />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: typeInfo.color }}
+                                  />
+                                  <span className="truncate text-xs font-bold">
+                                    {formatPartName(part, locale)}
+                                  </span>
+                                  {part.isCollab && (
+                                    <span className="shrink-0 rounded bg-fuchsia-500/20 px-1 py-0.5 text-[9px] font-bold text-fuchsia-300">
+                                      {isEN ? 'COLLAB' : isCN ? '联名' : '聯名'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10px] text-[#8B97A8]">
+                                  <span>{part.aliases.en}</span>
+                                  {part.aliases.zhCN !== formatPartName(part, locale) && (
+                                    <span className="text-[#6E7E94]">· {part.aliases.zhCN}</span>
+                                  )}
+                                  {part.aliases.shortCodes?.[0] && (
+                                    <span className="text-[#00D4FF]">{part.aliases.shortCodes[0]}</span>
+                                  )}
+                                  {part.aliases.productCodes?.[0] && (
+                                    <span>{part.aliases.productCodes[0]}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {usedInSlot !== undefined && (
+                                <span className="rounded-full border border-[#FFB020]/45 bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                                  #{usedInSlot}
+                                </span>
+                              )}
+                              <span className="rounded-full border border-[#00D4FF]/35 bg-[#00D4FF]/12 px-2 py-0.5 text-[10px] font-bold text-[#00D4FF]">
+                                {getCategorySlotTag(part.category, locale)}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Polymorphic Hardware Slot Search Inputs */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {activeSpecs.map((spec) => (
@@ -1015,6 +1497,8 @@ export function TextDeckEditorModal({
                     locale={locale}
                     selectedPart={getSelectedPartForField(activePartIds, spec)}
                     usedMoldsInOtherSlots={usedMoldsBySlot[activeSlotIdx]!}
+                    variantRev={variantRev}
+                    onSelectColorway={handleSelectColorway}
                     onSelect={(part) => handleSelectPart(activeSlotIdx, spec, part)}
                   />
                 ))}
@@ -1076,10 +1560,10 @@ export function TextDeckEditorModal({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3.5">
             <div className="text-[11px] text-[#8B97A8]">
               {isEN
-                ? 'Fast text deck picker · Supports BX / UX / CX / UX Expand'
+                ? 'Visual 3on3 Configurator · 234 photographed molds · BX / UX / CX / Collab'
                 : isCN
-                  ? '纯文字极速配置 · 支持 BX / UX / CX / UX Expand 动态槽位'
-                  : '純文字極速配置 · 支援 BX / UX / CX / UX Expand 動態槽位'}
+                  ? '实拍图鉴极速配装 · 支持 234 款模具多涂装 · BX / UX / CX / 联名全覆盖'
+                  : '實拍圖鑑極速配裝 · 支援 234 款模具多塗裝 · BX / UX / CX / 聯名全覆蓋'}
             </div>
             <div className="flex items-center gap-2">
               <button

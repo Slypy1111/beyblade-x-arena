@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { OFFICIAL_PARTS_CATALOG, groupPartsByMold } from '@beyblade-x/domain';
 import { buildApp, type BuiltArenaApp } from '../app.js';
 
 function extractCookiePair(setCookieHeader: string | null): string {
@@ -238,8 +239,9 @@ describe('Beyblade X Arena v3 Backend Capabilities', () => {
       moldGroupCount: number;
     }>('GET', '/api/parts?grouped=true&sort=weight_desc');
     expect(grouped.status).toBe(200);
-    expect(grouped.data.total).toBe(153);
-    expect(grouped.data.moldGroupCount).toBe(147);
+    expect(grouped.data.total).toBeGreaterThanOrEqual(240);
+    expect(grouped.data.total).toBe(OFFICIAL_PARTS_CATALOG.length);
+    expect(grouped.data.moldGroupCount).toBe(groupPartsByMold(OFFICIAL_PARTS_CATALOG).length);
     const gvGroup = grouped.data.moldGroups.find((g) => g.canonicalMoldId === 'blade:glory-valkyrie');
     expect(gvGroup?.colorways.length).toBeGreaterThanOrEqual(2);
 

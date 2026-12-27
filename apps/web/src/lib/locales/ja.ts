@@ -320,7 +320,7 @@ export const ja: LocaleDictionary = {
   'join.displayNameLabel': '会場コール用ブレーダー名',
   'join.displayNamePlaceholder': '点呼で呼ばれる名前',
   'join.modeCustom': 'カスタム3on3作成',
-  'join.modeCustomSub': 'BX/UX/CXパーツを高速検索',
+  'join.modeCustomSub': 'BX/UX/CX・コラボパーツを実写図鑑で高速検索',
   'join.modeGarage': 'マイガレージから読込 ({n})',
   'join.modeGarageSub': '保存済み3on3をワンタップ適用',
   'join.modeStarter': '2026環境テンプレ',

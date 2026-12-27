@@ -320,7 +320,7 @@ export const zhTW: LocaleDictionary = {
   'join.displayNameLabel': '賽場顯示名稱',
   'join.displayNamePlaceholder': '現場點名使用名稱',
   'join.modeCustom': '自訂 3on3 配置單',
-  'join.modeCustomSub': '純文字搜尋 BX/UX/CX 零件',
+  'join.modeCustomSub': '實拍圖鑑搜尋 BX/UX/CX/聯名 零件，支援多塗裝',
   'join.modeGarage': '套用個人車庫 ({n})',
   'join.modeGarageSub': '一鍵匯入常用 3on3 牌表',
   'join.modeStarter': '2026 主力範本',

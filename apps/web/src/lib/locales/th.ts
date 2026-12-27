@@ -320,7 +320,7 @@ export const th: LocaleDictionary = {
   'join.displayNameLabel': 'ชื่อเรียกในสนามแข่ง',
   'join.displayNamePlaceholder': 'ชื่อที่ใช้ขานเรียกที่โต๊ะ',
   'join.modeCustom': 'จัดเด็ค 3on3 เอง',
-  'join.modeCustomSub': 'ค้นหาชิ้นส่วน BX/UX/CX',
+  'join.modeCustomSub': 'ค้นหาชิ้นส่วน BX/UX/CX และคอลแลบพร้อมภาพถ่ายจริง',
   'join.modeGarage': 'ใช้จากการาจ ({n})',
   'join.modeGarageSub': 'นำเข้าเด็ค 3on3 ที่บันทึกไว้',
   'join.modeStarter': 'ชุดเมต้า 2026 สำเร็จรูป',

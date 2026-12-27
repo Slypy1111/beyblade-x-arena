@@ -206,13 +206,27 @@ export function formatPartShortName(
   return sku ? `${sku} ${localized}` : localized;
 }
 
+const DISPLAY_CATEGORY_ORDER: Record<PartCategory, number> = {
+  CX_LOCK_CHIP: 0,
+  BLADE: 1,
+  UX_EXPAND_BLADE: 1,
+  CX_MAIN_BLADE: 1,
+  CX_METAL_BLADE: 2,
+  CX_OVER_BLADE: 3,
+  CX_ASSIST_BLADE: 4,
+  RATCHET: 5,
+  BIT: 6,
+  RATCHET_INTEGRATED_BIT: 6,
+};
+
 export function formatComboDisplay(
   partIds: readonly string[],
   locale: AppLocale = 'zh-HK',
 ): string {
   const parts = partIds
     .map((id) => PART_BY_ID.get(id))
-    .filter((p): p is PartDefinition => Boolean(p));
+    .filter((p): p is PartDefinition => Boolean(p))
+    .sort((a, b) => (DISPLAY_CATEGORY_ORDER[a.category] ?? 9) - (DISPLAY_CATEGORY_ORDER[b.category] ?? 9));
   if (parts.length === 0) return UNSET_COMBO_LABELS[locale] ?? '未配置';
   const names = parts.map((p) => {
     if (

@@ -13,6 +13,7 @@ import {
   SealCheck,
   ShareNetwork,
   SignOut,
+  Star,
   Trash,
   Trophy,
   UserCircle,
@@ -38,6 +39,8 @@ import type {
 } from '../lib/types.ts';
 import { TextDeckEditorModal } from '../components/TextDeckEditorModal.tsx';
 import { PersonalCardSheet } from '../components/PersonalCardSheet.tsx';
+import { ComboThumbStrip } from '../components/PartThumbnail.tsx';
+import { getDefaultLoadoutId, setDefaultLoadoutId } from '../lib/partAssets.ts';
 
 const WEBAUTHN_PASSKEY_ENABLED = import.meta.env.VITE_ENABLE_WEBAUTHN === 'true';
 
@@ -315,9 +318,17 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const [saveBusy, setSaveBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  // Inline Pure-Text 3on3 Loadout Editor Modal
+  // Inline Visual 3on3 Loadout Editor Modal & Default Main Deck
   const [deckModalOpen, setDeckModalOpen] = useState(false);
   const [editingLoadout, setEditingLoadout] = useState<SavedLoadout | null>(null);
+  const [defaultLoadoutId, setDefaultLoadoutIdState] = useState<string | null>(() =>
+    getDefaultLoadoutId(),
+  );
+
+  const handleSetDefaultLoadout = (loadoutId: string) => {
+    setDefaultLoadoutId(loadoutId);
+    setDefaultLoadoutIdState(loadoutId);
+  };
 
   // Passkey & Ticket QR Modal
   const [passkeyStatus, setPasskeyStatus] = useState<string | null>(null);
@@ -398,7 +409,15 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
   const handleDeleteLoadout = async (loadoutId: string) => {
     try {
       await api.deleteGarageLoadout(loadoutId);
-      setGarage((prev) => prev.filter((l) => l.loadoutId !== loadoutId));
+      setGarage((prev) => {
+        const next = prev.filter((l) => l.loadoutId !== loadoutId);
+        if (defaultLoadoutId === loadoutId) {
+          const fallback = next[0]?.loadoutId ?? null;
+          setDefaultLoadoutId(fallback);
+          setDefaultLoadoutIdState(fallback);
+        }
+        return next;
+      });
     } catch {
       // ignore
     }
@@ -932,88 +951,128 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
 
         {garage.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {garage.map((item) => (
-              <div
-                key={item.loadoutId}
-                className="rounded-2xl border border-white/10 bg-[#05070B] p-4 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-[#F4F7FA]">{item.name}</div>
-                    {item.notes && (
-                      <div className="mt-0.5 text-xs text-[#8B97A8]">{item.notes}</div>
-                    )}
-                  </div>
-                  {isSelf && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingLoadout(item);
-                          setDeckModalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/10 px-2.5 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
-                      >
-                        <PencilSimple size={12} weight="bold" />
-                        <span>{t('common.edit')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteLoadout(item.loadoutId)}
-                        className="rounded-full border border-white/10 p-1.5 text-[#8B97A8] hover:text-[#FF3B5C]"
-                        title={t('common.delete')}
-                      >
-                        <Trash size={14} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  {item.slots.map((slot, idx) => {
-                    const primaryPart = slot.partIds
-                      .map((id) => PART_BY_ID.get(id))
-                      .find(
-                        (p) =>
-                          p &&
-                          (p.providesSlots.includes('BLADE_BODY') ||
-                            p.category === 'CX_MAIN_BLADE' ||
-                            p.category === 'CX_METAL_BLADE'),
-                      );
-                    const typeInfo = primaryPart ? BEY_TYPE_LABELS[primaryPart.beyType] : null;
-                    const lineInfo = primaryPart ? LINE_LABELS[primaryPart.line] : null;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/6 bg-[#0B0F17] px-3 py-2 text-xs"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
-                            #{idx + 1}
-                          </span>
-                          {typeInfo && (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: typeInfo.color }}
-                            />
-                          )}
-                          <span className="truncate font-medium text-[#F4F7FA]">
-                            {formatComboDisplay(slot.partIds, locale)}
-                          </span>
-                        </div>
-                        {lineInfo && (
-                          <span
-                            className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${lineInfo.badgeClass}`}
-                          >
-                            {lineInfo.short}
+            {garage.map((item, itemIdx) => {
+              const isDefaultDeck = defaultLoadoutId
+                ? defaultLoadoutId === item.loadoutId
+                : itemIdx === 0;
+              const isCN = locale === 'zh-CN';
+              const isEN = locale === 'en' || locale === 'ja' || locale === 'th';
+              return (
+                <div
+                  key={item.loadoutId}
+                  data-testid={`garage-loadout-card-${itemIdx}`}
+                  className={`rounded-2xl border bg-[#05070B] p-4 space-y-3 transition ${
+                    isDefaultDeck
+                      ? 'border-[#FFB020]/55 shadow-[0_0_24px_rgba(255,176,32,0.08)]'
+                      : 'border-white/10'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#F4F7FA]">{item.name}</span>
+                        {isDefaultDeck && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/50 bg-[#FFB020]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#FFB020]">
+                            <Star size={11} weight="fill" />
+                            <span>
+                              {isEN
+                                ? 'Default Entry Deck'
+                                : isCN
+                                  ? '默认参赛主力组'
+                                  : '預設參賽主力組'}
+                            </span>
                           </span>
                         )}
                       </div>
-                    );
-                  })}
+                      {item.notes && (
+                        <div className="mt-0.5 text-xs text-[#8B97A8]">{item.notes}</div>
+                      )}
+                    </div>
+                    {isSelf && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!isDefaultDeck && (
+                          <button
+                            type="button"
+                            data-testid="set-default-loadout-btn"
+                            onClick={() => handleSetDefaultLoadout(item.loadoutId)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-2.5 py-1 text-[11px] font-bold text-[#FFB020] hover:bg-[#FFB020]/20"
+                          >
+                            <Star size={12} weight="bold" />
+                            <span>
+                              {isEN ? 'Set Main' : isCN ? '设为主力组' : '設為主力組'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLoadout(item);
+                            setDeckModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#00D4FF]/40 bg-[#00D4FF]/10 px-2.5 py-1 text-[11px] font-bold text-[#00D4FF] hover:bg-[#00D4FF]/20"
+                        >
+                          <PencilSimple size={12} weight="bold" />
+                          <span>{t('common.edit')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteLoadout(item.loadoutId)}
+                          className="rounded-full border border-white/10 p-1.5 text-[#8B97A8] hover:text-[#FF3B5C]"
+                          title={t('common.delete')}
+                        >
+                          <Trash size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {item.slots.map((slot, idx) => {
+                      const primaryPart = slot.partIds
+                        .map((id) => PART_BY_ID.get(id))
+                        .find(
+                          (p) =>
+                            p &&
+                            (p.providesSlots.includes('BLADE_BODY') ||
+                              p.category === 'CX_MAIN_BLADE' ||
+                              p.category === 'CX_METAL_BLADE'),
+                        );
+                      const typeInfo = primaryPart ? BEY_TYPE_LABELS[primaryPart.beyType] : null;
+                      const lineInfo = primaryPart ? LINE_LABELS[primaryPart.line] : null;
+                      return (
+                        <div
+                          key={idx}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/6 bg-[#0B0F17] px-3 py-2 text-xs"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">
+                              #{idx + 1}
+                            </span>
+                            <ComboThumbStrip partIds={slot.partIds} size="xs" />
+                            {typeInfo && (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: typeInfo.color }}
+                              />
+                            )}
+                            <span className="truncate font-medium text-[#F4F7FA]">
+                              {formatComboDisplay(slot.partIds, locale)}
+                            </span>
+                          </div>
+                          {lineInfo && (
+                            <span
+                              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${lineInfo.badgeClass}`}
+                            >
+                              {lineInfo.short}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="rounded-2xl border border-white/6 bg-[#05070B] py-10 text-center text-xs text-[#6E7E94]">

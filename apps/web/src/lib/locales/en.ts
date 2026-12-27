@@ -320,7 +320,7 @@ export const en: LocaleDictionary = {
   'join.displayNameLabel': 'Tournament Display Name',
   'join.displayNamePlaceholder': 'Name called at tables',
   'join.modeCustom': 'Custom 3on3 Deck',
-  'join.modeCustomSub': 'Text search BX/UX/CX parts',
+  'join.modeCustomSub': 'Visual photo search for BX/UX/CX & Collab parts',
   'join.modeGarage': 'Use My Garage ({n})',
   'join.modeGarageSub': '1-tap import saved 3on3',
   'join.modeStarter': '2026 Meta Template',

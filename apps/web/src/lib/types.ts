@@ -312,11 +312,14 @@ export interface VisibleDeckRegistration {
   visibilityPolicy: DeckVisibilityPolicy;
   phase1Snapshot: DeckSnapshot | null;
   phase2Snapshot: DeckSnapshot | null;
+  draftSlots?: readonly [BeyComboInput, BeyComboInput, BeyComboInput] | null;
   phase2DraftSlots: readonly [BeyComboInput, BeyComboInput, BeyComboInput] | null;
   phase1Visible: boolean;
   phase2Visible: boolean;
   phase1Redacted: boolean;
   phase2Redacted: boolean;
+  draftRedacted?: boolean;
+  hasDraftDeck?: boolean;
   hasPhase1Deck?: boolean;
   hasPhase2Deck?: boolean;
   phase2Changed?: boolean;

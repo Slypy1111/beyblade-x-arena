@@ -151,6 +151,7 @@ export const PartDefinitionSchema = z.object({
   spinDirection: SpinDirectionSchema,
   weightGrams: z.number().positive().optional(),
   releaseDate: z.string().optional(),
+  isCollab: z.boolean().optional(),
   providesSlots: z.array(HardwareSlotSchema).min(1),
   requiresSlots: z.array(HardwareSlotSchema),
   pairwiseExclusions: z.array(z.string().min(1)).default([]),

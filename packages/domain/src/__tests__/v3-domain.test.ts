@@ -40,10 +40,10 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-describe('v3 Parts Catalog (140-155 parts), Mold Grouping, Fuzzy/Hyphen-Free/zhTW Search, Boxed SKUs & Curated Meta Combos', () => {
-  it('contains 140-155 verified 2023-2026 parts with all required flagship blades, ratchets, bits & zhTW aliases', () => {
-    expect(OFFICIAL_PARTS_CATALOG.length).toBeGreaterThanOrEqual(140);
-    expect(OFFICIAL_PARTS_CATALOG.length).toBeLessThanOrEqual(155);
+describe('v3+ Parts Catalog (240+ parts incl. photographed atlas & collabs), Mold Grouping, Multi-Region Search, Boxed SKUs & Curated Meta Combos', () => {
+  it('contains 240+ verified 2023-2026 parts with all required flagship, CX-14..19, collab, ratchet, bit & 6-locale aliases', () => {
+    expect(OFFICIAL_PARTS_CATALOG.length).toBeGreaterThanOrEqual(240);
+    expect(OFFICIAL_PARTS_CATALOG.length).toBeLessThanOrEqual(320);
     expect(DEFAULT_PART_CATALOG.size).toBe(OFFICIAL_PARTS_CATALOG.length);
 
     // Every catalog part carries a zhTW alias
@@ -164,9 +164,51 @@ describe('v3 Parts Catalog (140-155 parts), Mold Grouping, Fuzzy/Hyphen-Free/zhT
       'bit-s',
       'bit-tr',
       'bit-op',
+      // Photographed Atlas Expansion (BX/UX/X-Over, Collab, CX-14..19, Ratchets, Bits)
+      'ratchet-0-60',
+      'ratchet-7-55',
+      'bit-wb',
+      'bit-mn',
+      'bit-gb',
+      'cx14-metal-fortress',
+      'cx14-over-guard',
+      'cx-assist-vertical',
+      'cx-chip-eva01',
+      'cx-chip-tiga',
+      'collab-iron-man',
+      'collab-optimus-prime',
+      'collab-jurassic-trex',
+      'bx00-driger-slash',
     ];
     for (const id of mustExistIds) {
       expect(DEFAULT_PART_CATALOG.has(id), `Missing required part: ${id}`).toBe(true);
+    }
+
+    // Collab blades and chips are cleanly tagged with isCollab: true
+    expect(DEFAULT_PART_CATALOG.get('collab-iron-man')?.isCollab).toBe(true);
+    expect(DEFAULT_PART_CATALOG.get('cx-chip-eva01')?.isCollab).toBe(true);
+    expect(DEFAULT_PART_CATALOG.get('ux03-wizard-rod')?.isCollab).toBeUndefined();
+  });
+
+  it('supports Mainland atlas aliases, Collab multi-region names, and CX exploded ring search', () => {
+    const index = createPartSearchIndex();
+    const checks: Array<[string, string]> = [
+      ['1-60', 'ratchet:1-60'],
+      ['核轮 1-60', 'ratchet:1-60'],
+      ['时钟幽景', 'blade:clock-mirage'],
+      ['暴龙节拍', 'blade:tyranno-beat'],
+      ['钢铁侠', 'blade:iron-man'],
+      ['鐵甲奇俠', 'blade:iron-man'],
+      ['鋼鐵人', 'blade:iron-man'],
+      ['柯博文', 'blade:optimus-prime'],
+      ['初号机', 'cx-chip:eva01'],
+      ['超越刃G', 'cx-over:guard'],
+      ['副刃V', 'cx-assist:vertical'],
+    ];
+    for (const [query, expectedMold] of checks) {
+      const hits = index.search(query);
+      expect(hits.length, `Atlas query "${query}" returned 0 hits`).toBeGreaterThan(0);
+      expect(hits[0]!.part.canonicalMoldId).toBe(expectedMold);
     }
   });
 

@@ -3781,6 +3781,7 @@ export function TournamentView({
             deckRegistrations[deckEditorPlayerId]?.phase2DraftSlots ??
             deckRegistrations[deckEditorPlayerId]?.phase2Snapshot?.slots ??
             deckRegistrations[deckEditorPlayerId]?.phase1Snapshot?.slots ??
+            deckRegistrations[deckEditorPlayerId]?.draftSlots ??
             null
           }
           confirmLabel={

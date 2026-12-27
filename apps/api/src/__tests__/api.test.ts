@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { OFFICIAL_PARTS_CATALOG } from '@beyblade-x/domain';
 import WebSocket from 'ws';
 import { buildApp, type BuiltArenaApp } from '../app.js';
 
@@ -92,16 +93,16 @@ describe('Beyblade X Arena Backend API Integration', () => {
     expect(fs.existsSync(tempStorePath)).toBe(true);
   });
 
-  it('2. returns all 153 parts with procedural SVG markup and enforces 2-6 slot + 3on3 rules', async () => {
+  it('2. returns all catalog parts with procedural SVG markup and enforces 2-6 slot + 3on3 rules', async () => {
     const allRes = await apiJson<{
       parts: Array<{ id: string; svgMarkup: string; aliases: { zhHK: string } }>;
       total: number;
     }>('GET', '/api/parts');
 
     expect(allRes.status).toBe(200);
-    expect(allRes.data.total).toBeGreaterThanOrEqual(140);
-    expect(allRes.data.total).toBe(153);
-    expect(allRes.data.parts).toHaveLength(153);
+    expect(allRes.data.total).toBeGreaterThanOrEqual(240);
+    expect(allRes.data.total).toBe(OFFICIAL_PARTS_CATALOG.length);
+    expect(allRes.data.parts).toHaveLength(OFFICIAL_PARTS_CATALOG.length);
     expect(allRes.data.parts.every((p) => p.svgMarkup.startsWith('<svg '))).toBe(true);
 
     // Search in HK Traditional Chinese

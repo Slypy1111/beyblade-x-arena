@@ -28,6 +28,7 @@ import {
 } from '../../lib/partsHelpers.ts';
 import { useI18n, type AppLocale } from '../../lib/i18n.tsx';
 import { makeZhText } from '../../lib/zhText.ts';
+import { ComboThumbStrip } from '../PartThumbnail.tsx';
 
 interface PlayersDecksTabProps {
   tournamentStatus: TournamentStatus;
@@ -98,7 +99,7 @@ function getOperationalStatusBadge(
 }
 
 function renderPureTextSnapshotSlots(
-  snap: DeckSnapshot | null,
+  snapOrSlots: DeckSnapshot | readonly { partIds: readonly string[] }[] | null,
   locale: AppLocale,
   redacted?: boolean,
 ) {
@@ -111,7 +112,12 @@ function renderPureTextSnapshotSlots(
       </div>
     );
   }
-  if (!snap) {
+  const slots: readonly { readonly partIds: readonly string[] }[] | null = !snapOrSlots
+    ? null
+    : 'slots' in snapOrSlots
+      ? snapOrSlots.slots
+      : snapOrSlots;
+  if (!slots || slots.length === 0) {
     return (
       <div className="rounded-xl border border-white/6 bg-[#05070B]/60 px-3 py-2 text-xs text-[#6E7E94]">
         {zh('尚未填寫 3on3 配置', '3on3 deck not submitted')}
@@ -120,7 +126,7 @@ function renderPureTextSnapshotSlots(
   }
   return (
     <div className="space-y-1.5">
-      {snap.slots.map((slot, idx) => {
+      {slots.map((slot, idx) => {
         const leadPart = slot.partIds
           .map((id) => PART_BY_ID.get(id))
           .find(
@@ -135,10 +141,11 @@ function renderPureTextSnapshotSlots(
         return (
           <div
             key={idx}
-            className="flex items-center justify-between gap-2 rounded-xl border border-white/6 bg-[#05070B] px-2.5 py-1.5 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/6 bg-[#05070B] px-2.5 py-1.5 text-xs"
           >
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="font-mono-num text-[10px] font-bold text-[#00D4FF]">#{idx + 1}</span>
+              <ComboThumbStrip partIds={slot.partIds} size="xs" maxItems={5} />
               {typeInfo && (
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
@@ -512,10 +519,19 @@ export function PlayersDecksTab({
 
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <div className="mb-1.5 text-[11px] font-mono-num text-[#8B97A8]">
-                    {zh('Phase 1 · 預賽配置快照', 'Phase 1 · Prelim Deck')}
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-mono-num text-[#8B97A8]">
+                    <span>{zh('Phase 1 · 預賽配置快照', 'Phase 1 · Prelim Deck')}</span>
+                    {!p1 && reg?.draftSlots && (
+                      <span className="rounded-full bg-[#10B981]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#10B981]">
+                        {zh('已預填 · 開賽鎖定', 'Submitted · Locks on Start')}
+                      </span>
+                    )}
                   </div>
-                  {renderPureTextSnapshotSlots(p1, locale, reg?.phase1Redacted)}
+                  {renderPureTextSnapshotSlots(
+                    p1 ?? reg?.draftSlots ?? null,
+                    locale,
+                    Boolean(reg?.phase1Redacted || reg?.draftRedacted),
+                  )}
                 </div>
                 <div>
                   <div className="mb-1.5 text-[11px] font-mono-num text-[#00D4FF]">

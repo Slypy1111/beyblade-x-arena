@@ -2853,6 +2853,12 @@ export class ArenaService {
 
       const hasPhase1Deck = reg.phase1Snapshot !== null;
       const hasPhase2Deck = reg.phase2Snapshot !== null;
+      const hasDraftDeck = Boolean(reg.draftSlots && reg.draftSlots.length === 3);
+      const draftCanView =
+        isOwner ||
+        mappedRole === 'TO' ||
+        mappedRole === 'JUDGE' ||
+        reg.visibilityPolicy === 'OPEN_ALL_PHASES';
       const phase2ClonedFromPhase1 = Boolean(reg.phase2Snapshot?.clonedFromSnapshotId);
       const phase2Changed = Boolean(
         reg.phase1Snapshot &&
@@ -2869,6 +2875,10 @@ export class ArenaService {
         visibilityPolicy: reg.visibilityPolicy,
         phase1Snapshot: p1CanView ? reg.phase1Snapshot : null,
         phase2Snapshot: p2CanView ? reg.phase2Snapshot : null,
+        draftSlots:
+          draftCanView && reg.status === 'DRAFT' && hasDraftDeck
+            ? reg.draftSlots
+            : null,
         phase2DraftSlots:
           (isOwner || mappedRole === 'TO' || mappedRole === 'JUDGE') &&
           reg.status === 'PHASE_2_UNLOCK_WINDOW'
@@ -2878,6 +2888,8 @@ export class ArenaService {
         phase2Visible: p2CanView && hasPhase2Deck,
         phase1Redacted: !p1CanView && hasPhase1Deck,
         phase2Redacted: !p2CanView && hasPhase2Deck,
+        draftRedacted: !draftCanView && hasDraftDeck && !hasPhase1Deck,
+        hasDraftDeck,
         hasPhase1Deck,
         hasPhase2Deck,
         phase2Changed,
