@@ -49,6 +49,9 @@ jobs:
       - name: Build Web PWA bundle for Capacitor (production API)
         env:
           VITE_API_BASE_URL: https://bxarena.com
+          VITE_APP_VERSION: '1.1.0'
+          VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_WEB_BUILD_ID: ${{ github.sha }}
         run: npm run build --workspace=@beyblade-x-arena/web
 
       - name: Sync Capacitor Android project
@@ -81,6 +84,8 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: '1.1.0'
         run: |
           cat > /tmp/maven-mirror.gradle <<'EOF'
           def mirrorUri = java.net.URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
@@ -144,16 +149,18 @@ jobs:
       - name: Publish or update GitHub Release (v8-latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_NUM: ${{ github.run_number }}
         run: |
           SHA256="$(awk '{print $1}' BeybladeXArena-release.apk.sha256)"
           SIZE_HUMAN="$(ls -lh BeybladeXArena-release.apk | awk '{print $5}')"
-          RELEASE_NOTES=$(printf '## BX Arena v10 — Signed Android APK\n\n- **Direct Download**: `https://github.com/%s/releases/latest/download/BeybladeXArena-release.apk`\n- **API Endpoint**: `https://bxarena.com`\n- **Commit**: `%s`\n- **APK Size**: `%s`\n- **SHA-256**: `%s`\n- **Signature**: Verified with Android `apksigner verify --verbose` using release keystore.\n' "${{ github.repository }}" "${{ github.sha }}" "$SIZE_HUMAN" "$SHA256")
+          VER_CODE=$(( BUILD_NUM > 16 ? BUILD_NUM : 16 ))
+          RELEASE_NOTES=$(printf '## BX Arena v1.1.0 (Build #%s) — Signed Android APK\n\n- **Direct Download**: `https://github.com/%s/releases/latest/download/BeybladeXArena-release.apk`\n- **Version**: `1.1.0` (`versionCode %s`, supports in-place upgrade over previous release APKs)\n- **API Endpoint**: `https://bxarena.com`\n- **Commit**: `%s`\n- **APK Size**: `%s`\n- **SHA-256**: `%s`\n- **Signature**: Verified with Android `apksigner verify --verbose` using release keystore.\n' "$VER_CODE" "${{ github.repository }}" "$VER_CODE" "${{ github.sha }}" "$SIZE_HUMAN" "$SHA256")
           if gh release view v8-latest >/dev/null 2>&1; then
             gh release upload v8-latest BeybladeXArena-release.apk BeybladeXArena-release.apk.sha256 --clobber
-            gh release edit v8-latest --latest --title "Beyblade X Arena v8 (Android APK)" --notes "$RELEASE_NOTES"
+            gh release edit v8-latest --latest --title "BX Arena v1.1.0 Build #${VER_CODE} (Android APK)" --notes "$RELEASE_NOTES"
           else
             gh release create v8-latest BeybladeXArena-release.apk BeybladeXArena-release.apk.sha256 \
               --latest \
-              --title "Beyblade X Arena v8 (Android APK)" \
+              --title "BX Arena v1.1.0 Build #${VER_CODE} (Android APK)" \
               --notes "$RELEASE_NOTES"
           fi

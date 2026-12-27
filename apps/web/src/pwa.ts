@@ -135,9 +135,58 @@ export function dismissPwaInstall(): void {
 }
 
 export function applyPwaUpdate(): void {
-  if (!waitingWorker) return;
   userRequestedUpdate = true;
-  waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  if (waitingWorker) {
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    window.location.reload();
+  }
+}
+
+const WEB_VERSION_RELOAD_GUARD_KEY = 'bxa_web_version_reloaded_for';
+
+export async function checkWebBundleFreshness(): Promise<{
+  stale: boolean;
+  latestBuildId?: string;
+  latestVersion?: string;
+}> {
+  if (typeof window === 'undefined' || import.meta.env.DEV || isNativeCapacitor()) {
+    return { stale: false };
+  }
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return { stale: false };
+    const data = (await res.json()) as { buildId?: string; version?: string };
+    const latestBuildId = typeof data.buildId === 'string' ? data.buildId.trim() : '';
+    const currentBuildId = typeof __WEB_BUILD_ID__ === 'string' ? __WEB_BUILD_ID__.trim() : '';
+    if (latestBuildId && currentBuildId && latestBuildId !== currentBuildId) {
+      emitState({ updateAvailable: true });
+      return {
+        stale: true,
+        latestBuildId,
+        latestVersion: typeof data.version === 'string' ? data.version : undefined,
+      };
+    }
+  } catch {
+    // Ignore offline/network check failures
+  }
+  return { stale: false };
+}
+
+export function canAutoReloadForBuild(buildId: string): boolean {
+  if (typeof window === 'undefined' || !buildId) return false;
+  try {
+    const prev = window.sessionStorage.getItem(WEB_VERSION_RELOAD_GUARD_KEY);
+    if (prev === buildId) return false;
+    window.sessionStorage.setItem(WEB_VERSION_RELOAD_GUARD_KEY, buildId);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function wireRegistrationUpdates(
@@ -207,9 +256,23 @@ export function registerServiceWorker(): void {
   const doRegister = () => {
     const hadControllerBeforeRegister = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
         wireRegistrationUpdates(reg, hadControllerBeforeRegister);
+        let lastCheckMs = Date.now();
+        const revalidate = () => {
+          const now = Date.now();
+          if (now - lastCheckMs < 45_000) return;
+          lastCheckMs = now;
+          void reg.update().catch(() => {});
+          void checkWebBundleFreshness();
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            revalidate();
+          }
+        });
+        window.addEventListener('online', revalidate);
       })
       .catch(() => {
         // Non-fatal in sandboxed WebViews

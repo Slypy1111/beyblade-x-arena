@@ -1168,3 +1168,9 @@ html.cap-native select {
     content: none !important;
   }
 }
+
+/* Hide browser-injected Edge/Chromium reveal icon when custom Eye toggle is rendered */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}

@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   advanceBracketMatch,
   adviseTournamentFormat,
@@ -184,6 +187,7 @@ import {
   HANDLE_PATTERN,
   hasCloudflareEmailConfig,
   hasResendEmailConfig,
+  hashPassword,
   hashSessionToken,
   isAppleReviewAccount,
   isWechatSyntheticEmail,
@@ -191,9 +195,13 @@ import {
   normalizeHandleInput,
   OTP_TTL_SECONDS,
   resolveContributorBadge,
+  SESSION_SLIDE_INTERVAL_MS,
+  SESSION_TTL_MS,
   toAuthUserDto,
+  validatePasswordStrength,
   validateReturnTo,
   verifyAppleReviewOtp,
+  verifyPassword,
   type OtpRuntimeOptions,
 } from './auth.js';
 import type { RealtimeHub } from './realtime.js';
@@ -228,6 +236,7 @@ import type {
   AccountLinkCodeRecord,
   ArenaRepository,
   ArenaStoreSnapshot,
+  ClientReleasesInfo,
   AuthUserDto,
   ClubAnnouncementRecord,
   ClubDetailResponse,
@@ -759,6 +768,25 @@ export class ArenaService {
     } else {
       this.resetToSeed();
     }
+    this.applyCleanSlateCutoverIfNeeded();
+  }
+
+  private getConfiguredCleanSlateCutoverId(): string | null {
+    const raw = process.env.CLEAN_SLATE_CUTOVER_ID?.trim();
+    return raw ? raw : null;
+  }
+
+  private applyCleanSlateCutoverIfNeeded(): void {
+    const targetId = this.getConfiguredCleanSlateCutoverId();
+    if (!targetId || !this.isProductionSeedMode()) {
+      return;
+    }
+    if (this.store.cleanSlateCutoverId === targetId) {
+      return;
+    }
+    this.resetToSeed();
+    this.store.cleanSlateCutoverId = targetId;
+    this.persist();
   }
 
   private rehydrateProcessorFromStore(): void {
@@ -833,6 +861,10 @@ export class ArenaService {
       markResetTimestamp?: (iso?: string) => void;
     };
     resetRepo.markResetTimestamp?.(new Date().toISOString());
+    const cutoverId = this.isProductionSeedMode() ? this.getConfiguredCleanSlateCutoverId() : null;
+    if (cutoverId) {
+      this.store.cleanSlateCutoverId = cutoverId;
+    }
     this.persist();
     return {
       ok: true,
@@ -840,6 +872,99 @@ export class ArenaService {
       globePins: Object.keys(this.store.globePins).length,
       discussions: this.store.discussions.length,
       eventSeq: this.processor.getLatestSeq(),
+    };
+  }
+
+  executeAdminCleanSlate(confirmPhrase: string): {
+    ok: true;
+    tournaments: number;
+    users: number;
+    clubs: number;
+    stores: number;
+    cleanSlateCutoverId: string | null;
+  } {
+    if (confirmPhrase.trim() !== 'CLEAN_SLATE_KEEP_STORES') {
+      throw new HttpServiceError(
+        400,
+        'CLEAN_SLATE_CONFIRM_REQUIRED',
+        'Confirmation phrase CLEAN_SLATE_KEEP_STORES is required.',
+      );
+    }
+    this.authRuntime.clear();
+    this.store = createProductionInitialSnapshot(Date.now());
+    this.rehydrateProcessorFromStore();
+    this.store.syncEvents = [];
+    const cutoverId = this.getConfiguredCleanSlateCutoverId() ?? `manual-${new Date().toISOString()}`;
+    this.store.cleanSlateCutoverId = cutoverId;
+    const resetRepo = this.repository as ArenaRepository & {
+      markResetTimestamp?: (iso?: string) => void;
+    };
+    resetRepo.markResetTimestamp?.(new Date().toISOString());
+    this.persist();
+    return {
+      ok: true,
+      tournaments: Object.keys(this.store.tournaments).length,
+      users: Object.keys(this.store.users ?? {}).length,
+      clubs: (this.store.clubs ?? []).length,
+      stores: (this.store.stores ?? []).length,
+      cleanSlateCutoverId: cutoverId,
+    };
+  }
+
+  private resolveClientReleases(): ClientReleasesInfo {
+    const parsePositiveInt = (envVal: string | undefined, fallback: number): number => {
+      const n = Number.parseInt((envVal ?? '').trim(), 10);
+      return Number.isFinite(n) && n > 0 ? n : fallback;
+    };
+
+    let webVersion = (process.env.WEB_APP_VERSION ?? '').trim() || '1.1.0';
+    let webBuildId = (process.env.WEB_BUILD_ID ?? '').trim();
+    if (!webBuildId) {
+      try {
+        const hereDir = path.dirname(fileURLToPath(import.meta.url));
+        const versionJsonPath = path.resolve(hereDir, '../../web/dist/version.json');
+        if (fs.existsSync(versionJsonPath)) {
+          const parsed = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8')) as {
+            buildId?: string;
+            version?: string;
+          };
+          if (parsed.buildId) webBuildId = String(parsed.buildId);
+          if (parsed.version && !process.env.WEB_APP_VERSION) webVersion = String(parsed.version);
+        }
+      } catch {
+        // Non-fatal in unit tests or split-origin dev runs
+      }
+    }
+
+    const minAndroidVersion = (process.env.MIN_ANDROID_VERSION ?? '').trim() || '1.0.0';
+    const latestAndroidVersion =
+      (process.env.LATEST_ANDROID_VERSION ?? '').trim() || '1.1.0';
+    const minIosVersion = (process.env.MIN_IOS_VERSION ?? '').trim() || '1.0.0';
+    const latestIosVersion = (process.env.LATEST_IOS_VERSION ?? '').trim() || '1.1.0';
+
+    return {
+      android: {
+        minVersion: minAndroidVersion,
+        minBuild: parsePositiveInt(process.env.MIN_ANDROID_BUILD, 1),
+        latestVersion: latestAndroidVersion,
+        latestBuild: parsePositiveInt(process.env.LATEST_ANDROID_BUILD, 16),
+        downloadUrl:
+          (process.env.ANDROID_APK_DOWNLOAD_URL ?? '').trim() ||
+          'https://github.com/Slypy1111/beyblade-x-arena/releases/latest/download/BeybladeXArena-release.apk',
+      },
+      ios: {
+        minVersion: minIosVersion,
+        minBuild: parsePositiveInt(process.env.MIN_IOS_BUILD, 1),
+        latestVersion: latestIosVersion,
+        latestBuild: parsePositiveInt(process.env.LATEST_IOS_BUILD, 17),
+        downloadUrl:
+          (process.env.IOS_UPDATE_URL ?? '').trim() ||
+          'https://apps.apple.com/app/testflight/id899247664',
+      },
+      web: {
+        version: webVersion,
+        buildId: webBuildId || 'dev',
+      },
     };
   }
 
@@ -852,7 +977,9 @@ export class ArenaService {
     eventSeq: number;
     seedMode: 'production' | 'demo';
     demoLoginEnabled: boolean;
+    cleanSlateCutoverId: string | null;
     minClientVersions: { ios: string; android: string; miniprogram: string };
+    clientReleases: ClientReleasesInfo;
     storageEngine: StorageEngineKind;
     sqliteJournalMode: string | null;
     dbSizeBytes: number | null;
@@ -864,6 +991,7 @@ export class ArenaService {
       dbSizeBytes: null,
       tableCounts: null,
     };
+    const clientReleases = this.resolveClientReleases();
     return {
       ok: true,
       version: '0.1.0',
@@ -871,11 +999,13 @@ export class ArenaService {
       eventSeq: this.processor.getLatestSeq(),
       seedMode: this.isProductionSeedMode() ? 'production' : 'demo',
       demoLoginEnabled: this.isDemoLoginEnabled(),
+      cleanSlateCutoverId: this.store.cleanSlateCutoverId ?? null,
       minClientVersions: {
-        ios: '1.0.0',
-        android: '1.0.0',
+        ios: clientReleases.ios.minVersion,
+        android: clientReleases.android.minVersion,
         miniprogram: '1.0.0',
       },
+      clientReleases,
       storageEngine: storageStats.storageEngine,
       sqliteJournalMode: storageStats.sqliteJournalMode,
       dbSizeBytes: storageStats.dbSizeBytes,
@@ -5182,14 +5312,280 @@ export class ArenaService {
     };
   }
 
-  getUserFromSessionToken(token: string | null): UserAccount | null {
+  async loginWithPassword(input: {
+    email: string;
+    password: string;
+    returnTo?: string;
+    clientIp?: string;
+    existingSessionToken?: string | null;
+  }): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    safeReturnTo: string;
+    sessionToken: string;
+  }> {
+    if (input.returnTo !== undefined) {
+      const check = validateReturnTo(input.returnTo);
+      if (!check.valid) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_RETURN_TO',
+          check.reason ?? 'Unsafe returnTo path rejected by CWE-601 allowlist.',
+          { safeReturnTo: '/' },
+        );
+      }
+    }
+
+    const email = normalizeEmail(input.email);
+    const lockCheck = this.authRuntime.checkPasswordLoginAllowed(email, input.clientIp);
+    if (!lockCheck.allowed) {
+      throw new HttpServiceError(429, 'PASSWORD_RATE_LIMITED', lockCheck.reason, {
+        retryAfterSeconds: lockCheck.retryAfterSeconds,
+      });
+    }
+
+    const users = this.getUsersMap();
+    const user = Object.values(users).find((u) => u.email === email) ?? null;
+    const valid = await verifyPassword(input.password, user?.passwordHash ?? null);
+
+    if (!user || !valid) {
+      const failure = this.authRuntime.recordPasswordLoginFailure(email, input.clientIp);
+      if (failure.locked) {
+        throw new HttpServiceError(
+          429,
+          'PASSWORD_RATE_LIMITED',
+          `Too many failed password attempts. Please wait ${failure.retryAfterSeconds}s or use email verification code.`,
+          { retryAfterSeconds: failure.retryAfterSeconds, remainingAttempts: 0 },
+        );
+      }
+      throw new HttpServiceError(
+        401,
+        'INVALID_CREDENTIALS',
+        'Invalid email or password. If you have not set a password yet, sign in with an email verification code.',
+        { remainingAttempts: failure.remainingAttempts },
+      );
+    }
+
+    this.authRuntime.clearPasswordLoginFailures(email, input.clientIp);
+    const finalReturnToCheck = validateReturnTo(input.returnTo ?? '/');
+    const safeReturnTo = finalReturnToCheck.valid ? finalReturnToCheck.safeReturnTo : '/';
+
+    const sessions = this.getSessionsMap();
+    if (input.existingSessionToken) {
+      delete sessions[hashSessionToken(input.existingSessionToken)];
+    }
+
+    const { token, session } = createSessionRecord(user.bladerId);
+    sessions[session.tokenHash] = session;
+    this.persist();
+
+    return {
+      ok: true,
+      user: toAuthUserDto(user),
+      safeReturnTo,
+      sessionToken: token,
+    };
+  }
+
+  async setAccountPassword(
+    user: UserAccount,
+    input: {
+      newPassword: string;
+      currentPassword?: string;
+      currentSessionToken?: string | null;
+    },
+  ): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    revokedOtherSessions: number;
+  }> {
+    const strength = validatePasswordStrength(input.newPassword);
+    if (!strength.valid) {
+      throw new HttpServiceError(400, 'WEAK_PASSWORD', strength.reason);
+    }
+
+    if (user.passwordHash) {
+      if (!input.currentPassword) {
+        throw new HttpServiceError(
+          400,
+          'CURRENT_PASSWORD_REQUIRED',
+          'Current password is required to change your password. Use email code reset if forgotten.',
+        );
+      }
+      const matchesCurrent = await verifyPassword(input.currentPassword, user.passwordHash);
+      if (!matchesCurrent) {
+        throw new HttpServiceError(
+          401,
+          'INVALID_CURRENT_PASSWORD',
+          'Current password is incorrect.',
+        );
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    user.passwordHash = await hashPassword(input.newPassword);
+    user.passwordUpdatedAt = nowIso;
+    user.updatedAt = nowIso;
+
+    // Revoke all other sessions on password enrollment/change while keeping active session alive
+    const sessions = this.getSessionsMap();
+    const keepHash = input.currentSessionToken ? hashSessionToken(input.currentSessionToken) : null;
+    let revokedOtherSessions = 0;
+    for (const [tokenHash, session] of Object.entries(sessions)) {
+      if (session.bladerId === user.bladerId && tokenHash !== keepHash) {
+        delete sessions[tokenHash];
+        revokedOtherSessions += 1;
+      }
+    }
+
+    this.authRuntime.clearPasswordLoginFailures(user.email);
+    this.persist();
+
+    return {
+      ok: true,
+      user: toAuthUserDto(user),
+      revokedOtherSessions,
+    };
+  }
+
+  async resetPasswordWithOtp(input: {
+    email: string;
+    code: string;
+    newPassword: string;
+    displayName?: string;
+    returnTo?: string;
+    clientIp?: string;
+    existingSessionToken?: string | null;
+  }): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    safeReturnTo: string;
+    sessionToken: string;
+    isNewAccount: boolean;
+    revokedSessions: number;
+  }> {
+    const strength = validatePasswordStrength(input.newPassword);
+    if (!strength.valid) {
+      throw new HttpServiceError(400, 'WEAK_PASSWORD', strength.reason);
+    }
+
+    if (input.returnTo !== undefined) {
+      const check = validateReturnTo(input.returnTo);
+      if (!check.valid) {
+        throw new HttpServiceError(
+          400,
+          'INVALID_RETURN_TO',
+          check.reason ?? 'Unsafe returnTo path rejected by CWE-601 allowlist.',
+          { safeReturnTo: '/' },
+        );
+      }
+    }
+
+    const sanitizedDisplayName =
+      input.displayName !== undefined
+        ? this.requireSanitizedDisplayName(
+            input.displayName,
+            { minLength: 1, maxLength: 60 },
+            'displayName',
+          )
+        : undefined;
+
+    const email = normalizeEmail(input.email);
+    const isReviewerMatch = verifyAppleReviewOtp(email, input.code);
+    let storedReturnTo: string | null = null;
+    if (!isReviewerMatch) {
+      const verified = this.authRuntime.verifyOtpChallenge(email, input.code);
+      if (!verified.ok) {
+        throw new HttpServiceError(401, verified.errorCode, verified.message, {
+          remainingAttempts: verified.remainingAttempts,
+        });
+      }
+      storedReturnTo = verified.storedReturnTo;
+    }
+
+    const finalReturnToCheck = validateReturnTo(input.returnTo ?? storedReturnTo ?? '/');
+    const safeReturnTo = finalReturnToCheck.valid ? finalReturnToCheck.safeReturnTo : '/';
+
+    const users = this.getUsersMap();
+    const nowIso = new Date().toISOString();
+    const passwordHash = await hashPassword(input.newPassword);
+    let user = Object.values(users).find((u) => u.email === email) ?? null;
+    let isNewAccount = false;
+
+    if (!user) {
+      isNewAccount = true;
+      const existingHandles = new Set(Object.values(users).map((u) => u.handle.toLowerCase()));
+      const handle = deriveHandleFromEmail(email, existingHandles);
+      const bladerId = generateBladerId();
+      user = {
+        bladerId,
+        email,
+        emailVerifiedAt: nowIso,
+        passwordHash,
+        passwordUpdatedAt: nowIso,
+        handle,
+        previousHandles: [],
+        displayName: sanitizedDisplayName ?? handle,
+        homeDistrict: 'Hong Kong',
+        bio: '',
+        trustTier: 'TIER_0_LINK_ONLY',
+        passkeyCredentials: [],
+        linkedPlayerIds: [],
+        glickoRatingHistory: [],
+        garage: [],
+        catalogContributorCount: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      users[bladerId] = user;
+    } else {
+      user.emailVerifiedAt = user.emailVerifiedAt || nowIso;
+      user.passwordHash = passwordHash;
+      user.passwordUpdatedAt = nowIso;
+      if (sanitizedDisplayName !== undefined) {
+        user.displayName = sanitizedDisplayName;
+      }
+      user.updatedAt = nowIso;
+    }
+
+    // Revoke ALL prior sessions on OTP password reset before issuing a fresh session
+    const sessions = this.getSessionsMap();
+    let revokedSessions = 0;
+    for (const [tokenHash, session] of Object.entries(sessions)) {
+      if (session.bladerId === user.bladerId) {
+        delete sessions[tokenHash];
+        revokedSessions += 1;
+      }
+    }
+    if (input.existingSessionToken) {
+      delete sessions[hashSessionToken(input.existingSessionToken)];
+    }
+
+    const { token, session } = createSessionRecord(user.bladerId);
+    sessions[session.tokenHash] = session;
+    this.authRuntime.clearPasswordLoginFailures(email, input.clientIp);
+    this.persist();
+
+    return {
+      ok: true,
+      user: toAuthUserDto(user),
+      safeReturnTo,
+      sessionToken: token,
+      isNewAccount,
+      revokedSessions,
+    };
+  }
+
+  getSessionAuthResult(
+    token: string | null,
+    nowMs: number = Date.now(),
+  ): { user: UserAccount; refreshed: boolean; expiresAtMs: number } | null {
     if (!token) return null;
     const sessions = this.getSessionsMap();
     const tokenHash = hashSessionToken(token);
     const session = sessions[tokenHash];
     if (!session) return null;
 
-    const nowMs = Date.now();
     if (nowMs > session.expiresAtMs) {
       delete sessions[tokenHash];
       this.persist();
@@ -5199,13 +5595,29 @@ export class ArenaService {
     const user = this.getUsersMap()[session.bladerId];
     if (!user) {
       delete sessions[tokenHash];
+      this.persist();
       return null;
     }
 
-    if (nowMs - session.lastSeenAtMs >= 60_000) {
+    let refreshed = false;
+    const shouldSlideWindow =
+      nowMs - session.lastSeenAtMs >= SESSION_SLIDE_INTERVAL_MS ||
+      session.expiresAtMs - nowMs <= SESSION_TTL_MS - SESSION_SLIDE_INTERVAL_MS;
+
+    if (shouldSlideWindow) {
+      session.lastSeenAtMs = nowMs;
+      session.expiresAtMs = nowMs + SESSION_TTL_MS;
+      refreshed = true;
+      this.persist();
+    } else if (nowMs - session.lastSeenAtMs >= 60_000) {
       session.lastSeenAtMs = nowMs;
     }
-    return user;
+
+    return { user, refreshed, expiresAtMs: session.expiresAtMs };
+  }
+
+  getUserFromSessionToken(token: string | null): UserAccount | null {
+    return this.getSessionAuthResult(token)?.user ?? null;
   }
 
   requireAuthUser(token: string | null): UserAccount {

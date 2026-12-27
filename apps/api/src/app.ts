@@ -43,6 +43,7 @@ import {
   readSessionCookie,
   setSessionCookie,
   toAuthUserDto,
+  verifyAdminMaintenanceSignature,
   type OtpRuntimeOptions,
 } from './auth.js';
 import {
@@ -318,6 +319,29 @@ const OtpVerifyBodySchema = z.object({
   displayName: z.string().min(1).max(60).optional(),
   handle: z.string().min(1).max(32).optional(),
   returnTo: z.string().max(240).optional(),
+});
+
+const PasswordLoginBodySchema = z.object({
+  email: z.string().trim().email().max(160),
+  password: z.string().min(1).max(128),
+  returnTo: z.string().max(240).optional(),
+});
+
+const PasswordSetBodySchema = z.object({
+  newPassword: z.string().min(8).max(128),
+  currentPassword: z.string().min(1).max(128).optional(),
+});
+
+const PasswordResetBodySchema = z.object({
+  email: z.string().trim().email().max(160),
+  code: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+  newPassword: z.string().min(8).max(128),
+  displayName: z.string().min(1).max(60).optional(),
+  returnTo: z.string().max(240).optional(),
+});
+
+const AdminCleanSlateBodySchema = z.object({
+  confirm: z.string().min(1).max(64),
 });
 
 const UpdateProfileBodySchema = z.object({
@@ -803,6 +827,28 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     return service.resetToSeed();
   });
 
+  app.post('/api/admin/clean-slate', async (req) => {
+    const body = AdminCleanSlateBodySchema.parse(req.body ?? {});
+    const secret = process.env.AUTH_OTP_SECRET?.trim();
+    const tsHeader =
+      typeof req.headers['x-admin-timestamp'] === 'string'
+        ? req.headers['x-admin-timestamp']
+        : undefined;
+    const sigHeader =
+      typeof req.headers['x-admin-signature'] === 'string'
+        ? req.headers['x-admin-signature']
+        : undefined;
+    const rawBody = JSON.stringify(body);
+    if (!verifyAdminMaintenanceSignature(secret, tsHeader, sigHeader, rawBody)) {
+      throw new HttpServiceError(
+        403,
+        'ADMIN_AUTH_REQUIRED',
+        'Valid HMAC maintenance signature is required.',
+      );
+    }
+    return service.executeAdminCleanSlate(body.confirm);
+  });
+
   // --- 2. 6-Digit Email OTP Auth, Sessions & Progressive Passkey ---
 
   app.post(
@@ -895,13 +941,92 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     },
   );
 
-  app.get('/api/auth/me', async (req) => {
-    const user = service.getUserFromSessionToken(readSessionCookie(req));
+  app.post(
+    '/api/auth/password/login',
+    {
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '15 minutes',
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = PasswordLoginBodySchema.parse(req.body);
+      const existingToken = readSessionCookie(req);
+      const result = await service.loginWithPassword({
+        ...body,
+        clientIp: req.ip,
+        existingSessionToken: existingToken,
+      });
+      setSessionCookie(req, reply, result.sessionToken);
+      const includeBearerToken = isNativeOrMiniProgramSurface(req);
+      return {
+        ok: true,
+        user: result.user,
+        safeReturnTo: result.safeReturnTo,
+        ...(includeBearerToken ? { sessionToken: result.sessionToken } : {}),
+      };
+    },
+  );
+
+  app.post('/api/auth/password/set', async (req) => {
+    const token = readSessionCookie(req);
+    const user = service.requireAuthUser(token);
+    const body = PasswordSetBodySchema.parse(req.body);
+    return service.setAccountPassword(user, {
+      ...body,
+      currentSessionToken: token,
+    });
+  });
+
+  app.post(
+    '/api/auth/password/reset',
+    {
+      config: {
+        rateLimit: {
+          max: 60,
+          timeWindow: '15 minutes',
+        },
+      },
+    },
+    async (req, reply) => {
+      const body = PasswordResetBodySchema.parse(req.body);
+      const existingToken = readSessionCookie(req);
+      const result = await service.resetPasswordWithOtp({
+        ...body,
+        clientIp: req.ip,
+        existingSessionToken: existingToken,
+      });
+      setSessionCookie(req, reply, result.sessionToken);
+      const includeBearerToken = isNativeOrMiniProgramSurface(req);
+      return {
+        ok: true,
+        user: result.user,
+        safeReturnTo: result.safeReturnTo,
+        isNewAccount: result.isNewAccount,
+        revokedSessions: result.revokedSessions,
+        ...(includeBearerToken ? { sessionToken: result.sessionToken } : {}),
+      };
+    },
+  );
+
+  app.get('/api/auth/me', async (req, reply) => {
+    const token = readSessionCookie(req);
+    const sessionAuth = service.getSessionAuthResult(token);
     const demoLoginEnabled = service.isDemoLoginEnabled();
-    if (!user) {
+    if (!sessionAuth) {
       return { authenticated: false, user: null, demoLoginEnabled };
     }
-    return { authenticated: true, user: toAuthUserDto(user), demoLoginEnabled };
+    if (sessionAuth.refreshed && token) {
+      setSessionCookie(req, reply, token);
+    }
+    return {
+      authenticated: true,
+      user: toAuthUserDto(sessionAuth.user),
+      demoLoginEnabled,
+      sessionExpiresAt: new Date(sessionAuth.expiresAtMs).toISOString(),
+    };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {

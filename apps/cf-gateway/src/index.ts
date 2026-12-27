@@ -5,6 +5,15 @@ export interface Env {
   ARENA_BACKEND: DurableObjectNamespace<ArenaBackend>;
   PUBLIC_APP_ORIGIN: string;
   SEED_MODE: string;
+  CLEAN_SLATE_CUTOVER_ID?: string;
+  MIN_ANDROID_VERSION?: string;
+  MIN_ANDROID_BUILD?: string;
+  LATEST_ANDROID_VERSION?: string;
+  LATEST_ANDROID_BUILD?: string;
+  MIN_IOS_VERSION?: string;
+  MIN_IOS_BUILD?: string;
+  LATEST_IOS_VERSION?: string;
+  LATEST_IOS_BUILD?: string;
   CF_ACCOUNT_ID: string;
   OTP_FROM_EMAIL: string;
   LITESTREAM_BUCKET: string;
@@ -75,6 +84,15 @@ export class ArenaBackend extends DurableObject<Env> {
     };
 
     const optionalSecrets: Array<[string, string | undefined]> = [
+      ['CLEAN_SLATE_CUTOVER_ID', this.env.CLEAN_SLATE_CUTOVER_ID],
+      ['MIN_ANDROID_VERSION', this.env.MIN_ANDROID_VERSION],
+      ['MIN_ANDROID_BUILD', this.env.MIN_ANDROID_BUILD],
+      ['LATEST_ANDROID_VERSION', this.env.LATEST_ANDROID_VERSION],
+      ['LATEST_ANDROID_BUILD', this.env.LATEST_ANDROID_BUILD],
+      ['MIN_IOS_VERSION', this.env.MIN_IOS_VERSION],
+      ['MIN_IOS_BUILD', this.env.MIN_IOS_BUILD],
+      ['LATEST_IOS_VERSION', this.env.LATEST_IOS_VERSION],
+      ['LATEST_IOS_BUILD', this.env.LATEST_IOS_BUILD],
       ['AUTH_OTP_SECRET', this.env.AUTH_OTP_SECRET],
       ['CF_EMAIL_API_TOKEN', this.env.CF_EMAIL_API_TOKEN],
       ['LITESTREAM_ACCESS_KEY_ID', this.env.LITESTREAM_ACCESS_KEY_ID],

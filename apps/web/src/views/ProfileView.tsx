@@ -7,6 +7,7 @@ import {
   Copy,
   Fingerprint,
   LinkSimple,
+  Lock,
   PencilSimple,
   Plus,
   QrCode,
@@ -43,6 +44,147 @@ import { ComboThumbStrip } from '../components/PartThumbnail.tsx';
 import { getDefaultLoadoutId, setDefaultLoadoutId } from '../lib/partAssets.ts';
 
 const WEBAUTHN_PASSKEY_ENABLED = import.meta.env.VITE_ENABLE_WEBAUTHN === 'true';
+
+const PASSWORD_SECURITY_COPY: Record<
+  AppLocale,
+  {
+    title: string;
+    subtitle: string;
+    statusSet: string;
+    statusUnset: string;
+    autoLoginBadge: string;
+    currentLabel: string;
+    newLabel: string;
+    confirmLabel: string;
+    placeholderMin: string;
+    submitSet: string;
+    submitChange: string;
+    saving: string;
+    errMin: string;
+    errMismatch: string;
+    errCurrentRequired: string;
+    successSet: string;
+    successChanged: string;
+  }
+> = {
+  'zh-HK': {
+    title: '登入密碼與同機免密續登',
+    subtitle: '完成電郵驗證後可設定密碼，方便在其他手機或網頁快速登入；目前手機會自動保持 90 天活躍免密登入。',
+    statusSet: '已設定密碼',
+    statusUnset: '尚未設定密碼',
+    autoLoginBadge: '同機免密續登已啟用（90 天滑動）',
+    currentLabel: '目前密碼',
+    newLabel: '新密碼（至少 8 位）',
+    confirmLabel: '確認新密碼',
+    placeholderMin: '至少 8 個字元',
+    submitSet: '設定登入密碼',
+    submitChange: '更新登入密碼',
+    saving: '儲存中…',
+    errMin: '新密碼至少需要 8 個字元。',
+    errMismatch: '兩次輸入的新密碼不一致。',
+    errCurrentRequired: '修改密碼時需輸入目前密碼（如忘記可在登入頁用電郵驗證碼重設）。',
+    successSet: '密碼已設定！日後可用「電郵＋密碼」直接登入。',
+    successChanged: '密碼已更新，並已自動登出其他裝置的舊登入階段。',
+  },
+  'zh-TW': {
+    title: '登入密碼與同機免密續登',
+    subtitle: '完成 Email 驗證後可設定密碼，方便更換手機或用網頁登入；同一支手機會自動維持 90 天活躍免密登入。',
+    statusSet: '已設定密碼',
+    statusUnset: '尚未設定密碼',
+    autoLoginBadge: '同機免密續登已啟用（90 天自動續期）',
+    currentLabel: '目前密碼',
+    newLabel: '新密碼（至少 8 碼）',
+    confirmLabel: '確認新密碼',
+    placeholderMin: '至少 8 個字元',
+    submitSet: '設定登入密碼',
+    submitChange: '更新登入密碼',
+    saving: '儲存中…',
+    errMin: '新密碼至少需要 8 個字元。',
+    errMismatch: '兩次輸入的新密碼不相符。',
+    errCurrentRequired: '變更密碼需輸入目前密碼（若忘記可於登入頁透過 Email 驗證碼重設）。',
+    successSet: '密碼設定完成！之後可直接用「Email＋密碼」登入。',
+    successChanged: '密碼已更新，並自動登出其他裝置上的舊登入。',
+  },
+  'zh-CN': {
+    title: '登录密码与同机免密登录',
+    subtitle: '完成邮箱验证后可设置密码，方便换机或网页端快速登录；同一部手机将自动保持 90 天活跃免密登录。',
+    statusSet: '已设置密码',
+    statusUnset: '尚未设置密码',
+    autoLoginBadge: '同机免密登录已开启（90 天自动续期）',
+    currentLabel: '当前密码',
+    newLabel: '新密码（至少 8 位）',
+    confirmLabel: '确认新密码',
+    placeholderMin: '至少 8 位字符',
+    submitSet: '设置登录密码',
+    submitChange: '更新登录密码',
+    saving: '保存中…',
+    errMin: '新密码至少需要 8 位字符。',
+    errMismatch: '两次输入的新密码不一致。',
+    errCurrentRequired: '修改密码需输入当前密码（忘记可在登录页用邮箱验证码重置）。',
+    successSet: '密码已设置！之后可直接用「邮箱 + 密码」登录。',
+    successChanged: '密码已更新，并已自动退出其他设备的旧会话。',
+  },
+  en: {
+    title: 'Password & Same-Device Auto-Login',
+    subtitle:
+      'Set a password after verifying your email to sign in across devices; this phone stays signed in automatically with a 90-day sliding session.',
+    statusSet: 'Password Set',
+    statusUnset: 'No Password Yet',
+    autoLoginBadge: 'Same-device auto-login active (90d sliding)',
+    currentLabel: 'Current password',
+    newLabel: 'New password (8+ chars)',
+    confirmLabel: 'Confirm new password',
+    placeholderMin: 'At least 8 characters',
+    submitSet: 'Set Password',
+    submitChange: 'Update Password',
+    saving: 'Saving…',
+    errMin: 'New password must be at least 8 characters.',
+    errMismatch: 'New passwords do not match.',
+    errCurrentRequired: 'Enter your current password (or reset via Email Code on the login modal).',
+    successSet: 'Password saved! You can now sign in with Email + Password.',
+    successChanged: 'Password updated and other device sessions were revoked.',
+  },
+  ja: {
+    title: 'パスワード設定・同一端末自動ログイン',
+    subtitle:
+      'メール認証後にパスワードを設定すると別端末でもすぐログインできます。現在の端末は90日スライディングで自動ログインを維持します。',
+    statusSet: 'パスワード設定済',
+    statusUnset: '未設定',
+    autoLoginBadge: '同一端末自動ログイン有効（90日）',
+    currentLabel: '現在のパスワード',
+    newLabel: '新しいパスワード（8文字以上）',
+    confirmLabel: '新しいパスワード（確認）',
+    placeholderMin: '8文字以上',
+    submitSet: 'パスワードを設定',
+    submitChange: 'パスワードを変更',
+    saving: '保存中…',
+    errMin: 'パスワードは8文字以上にしてください。',
+    errMismatch: '確認用パスワードが一致しません。',
+    errCurrentRequired: '現在のパスワードを入力してください。',
+    successSet: 'パスワードを設定しました。次回からパスワードログインが可能です。',
+    successChanged: 'パスワードを更新し、他端末のセッションを解除しました。',
+  },
+  th: {
+    title: 'รหัสผ่านและล็อกอินอัตโนมัติบนเครื่องเดิม',
+    subtitle:
+      'ตั้งรหัสผ่านหลังยืนยันอีเมลเพื่อล็อกอินข้ามอุปกรณ์ได้สะดวก โดยเครื่องนี้จะล็อกอินอัตโนมัติต่อเนื่อง 90 วัน',
+    statusSet: 'ตั้งรหัสผ่านแล้ว',
+    statusUnset: 'ยังไม่ได้ตั้งรหัสผ่าน',
+    autoLoginBadge: 'ล็อกอินอัตโนมัติบนเครื่องเดิมทำงานอยู่ (90 วัน)',
+    currentLabel: 'รหัสผ่านปัจจุบัน',
+    newLabel: 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)',
+    confirmLabel: 'ยืนยันรหัสผ่านใหม่',
+    placeholderMin: 'อย่างน้อย 8 ตัวอักษร',
+    submitSet: 'ตั้งรหัสผ่าน',
+    submitChange: 'อัปเดตรหัสผ่าน',
+    saving: 'กำลังบันทึก…',
+    errMin: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร',
+    errMismatch: 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน',
+    errCurrentRequired: 'กรุณากรอกรหัสผ่านปัจจุบัน',
+    successSet: 'ตั้งรหัสผ่านเรียบร้อยแล้ว สามารถใช้อีเมลและรหัสผ่านเข้าสู่ระบบได้ทันที',
+    successChanged: 'อัปเดตรหัสผ่านแล้ว และออกจากระบบบนอุปกรณ์อื่นอัตโนมัติ',
+  },
+};
 
 const PROFILE_SAFETY_COPY: Record<
   AppLocale,
@@ -348,6 +490,58 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  // v12 Password Enrollment / Change state
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const pwCopy = PASSWORD_SECURITY_COPY[locale] ?? PASSWORD_SECURITY_COPY['zh-HK'];
+
+  const handleSaveAccountPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (user.hasPassword && !pwCurrent) {
+      setPwFeedback({ kind: 'error', message: pwCopy.errCurrentRequired });
+      return;
+    }
+    if (pwNew.length < 8) {
+      setPwFeedback({ kind: 'error', message: pwCopy.errMin });
+      return;
+    }
+    if (pwNew !== pwConfirm) {
+      setPwFeedback({ kind: 'error', message: pwCopy.errMismatch });
+      return;
+    }
+    setPwBusy(true);
+    setPwFeedback(null);
+    try {
+      const hadPassword = Boolean(user.hasPassword);
+      await api.setAccountPassword({
+        newPassword: pwNew,
+        currentPassword: hadPassword ? pwCurrent : undefined,
+      });
+      setPwCurrent('');
+      setPwNew('');
+      setPwConfirm('');
+      await refreshUser();
+      setPwFeedback({
+        kind: 'success',
+        message: hadPassword ? pwCopy.successChanged : pwCopy.successSet,
+      });
+    } catch (err) {
+      setPwFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : pwCopy.errMin,
+      });
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   const isSelf =
     mode === 'me' || (Boolean(user) && user?.handle.toLowerCase() === handle?.toLowerCase());
@@ -731,6 +925,114 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
           )}
         </div>
       </div>
+
+      {/* v12 Password Login & Same-Device Persistence Card (Self-only) */}
+      {isSelf && user && (
+        <div
+          className="bezel-card rounded-3xl p-6 space-y-4"
+          data-testid="account-password-security-card"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Lock size={18} weight="bold" className="text-[#00D4FF]" />
+                <h2 className="text-base font-bold text-[#F4F7FA]">{pwCopy.title}</h2>
+                <span
+                  data-testid="password-status-badge"
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    user.hasPassword
+                      ? 'border border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]'
+                      : 'border border-[#FFB020]/40 bg-[#FFB020]/12 text-[#FFB020]'
+                  }`}
+                >
+                  {user.hasPassword ? pwCopy.statusSet : pwCopy.statusUnset}
+                </span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#A6B4C8]">{pwCopy.subtitle}</p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00D4FF]/30 bg-[#00D4FF]/10 px-3 py-1 text-[11px] font-semibold text-[#00D4FF]">
+              <CheckCircle size={13} weight="fill" />
+              <span>{pwCopy.autoLoginBadge}</span>
+            </span>
+          </div>
+
+          {pwFeedback && (
+            <div
+              className={`rounded-2xl px-4 py-2.5 text-xs ${
+                pwFeedback.kind === 'success'
+                  ? 'border border-[#10B981]/40 bg-[#10B981]/12 text-[#10B981]'
+                  : 'border border-[#FF3B5C]/45 bg-[#FF3B5C]/12 text-[#FF8CA0]'
+              }`}
+            >
+              {pwFeedback.message}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSaveAccountPassword}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
+            {user.hasPassword && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#F4F7FA]">
+                  {pwCopy.currentLabel}
+                </label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={pwCurrent}
+                  onChange={(e) => setPwCurrent(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white focus:border-[#00D4FF] focus:outline-none"
+                />
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#F4F7FA]">{pwCopy.newLabel}</label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={pwNew}
+                onChange={(e) => setPwNew(e.target.value)}
+                placeholder={pwCopy.placeholderMin}
+                className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white focus:border-[#00D4FF] focus:outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#F4F7FA]">{pwCopy.confirmLabel}</label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={pwConfirm}
+                onChange={(e) => setPwConfirm(e.target.value)}
+                placeholder={pwCopy.placeholderMin}
+                className="w-full rounded-xl border border-white/14 bg-[#05070B] px-3.5 py-2 text-sm text-white focus:border-[#00D4FF] focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-3 flex items-center justify-end">
+              <button
+                type="submit"
+                data-testid="profile-save-password-btn"
+                disabled={pwBusy || pwNew.length < 8 || pwConfirm.length < 8}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#00D4FF] px-5 py-2 text-xs font-bold text-[#05070B] transition hover:bg-[#3CE0FF] disabled:opacity-50"
+              >
+                <Lock size={14} weight="bold" />
+                <span>
+                  {pwBusy
+                    ? pwCopy.saving
+                    : user.hasPassword
+                      ? pwCopy.submitChange
+                      : pwCopy.submitSet}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* v9 Cross-Platform Account Linking Card (Self-only) */}
       {isSelf && user && (

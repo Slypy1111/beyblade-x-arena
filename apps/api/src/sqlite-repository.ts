@@ -566,6 +566,10 @@ export class SqliteArenaRepository implements ArenaRepository {
     this.lastResetAt = lastResetAtRow
       ? (JSON.parse(lastResetAtRow.valueJson) as string | null)
       : null;
+    const cleanSlateCutoverRow = metaMap.get('cleanSlateCutoverId');
+    const cleanSlateCutoverId = cleanSlateCutoverRow
+      ? (JSON.parse(cleanSlateCutoverRow.valueJson) as string | null)
+      : null;
 
     const eventSeqMeta = metaMap.get('eventSeq');
     const updatedAt =
@@ -774,6 +778,7 @@ export class SqliteArenaRepository implements ArenaRepository {
     return {
       schemaVersion: 1,
       updatedAt,
+      cleanSlateCutoverId,
       tournaments,
       organizers,
       globePins,
@@ -868,6 +873,11 @@ export class SqliteArenaRepository implements ArenaRepository {
         pk: 'lastResetAt',
         cacheValue: JSON.stringify(this.lastResetAt),
         params: ['lastResetAt', JSON.stringify(this.lastResetAt), nowIso],
+      },
+      {
+        pk: 'cleanSlateCutoverId',
+        cacheValue: JSON.stringify(snapshot.cleanSlateCutoverId ?? null),
+        params: ['cleanSlateCutoverId', JSON.stringify(snapshot.cleanSlateCutoverId ?? null), nowIso],
       },
       {
         pk: 'eventSeq',

@@ -1,4 +1,5 @@
-const CACHE_NAME = 'bxa-pitwall-v7';
+const RAW_CACHE_VERSION = '__BXA_SW_CACHE_VERSION__';
+const CACHE_NAME = RAW_CACHE_VERSION.startsWith('__') ? 'bxa-pitwall-v12' : RAW_CACHE_VERSION;
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -43,12 +44,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // API, WebSocket, and OG image/meta endpoints stay strictly network-only.
+  // API, WebSocket, version manifest, and OG endpoints stay strictly network-only.
   // Offline judge commands remain queued in the IndexedDB LocalFirstCommandOutbox.
   if (
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/ws') ||
-    url.pathname.startsWith('/og')
+    url.pathname.startsWith('/og') ||
+    url.pathname === '/version.json'
   ) {
     event.respondWith(
       fetch(req).catch(

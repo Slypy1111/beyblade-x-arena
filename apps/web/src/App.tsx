@@ -71,6 +71,7 @@ import { IosPwaBanner } from './components/IosPwaBanner.tsx';
 import { MobileHubView } from './components/MobileHubView.tsx';
 import { LegalSupportView } from './views/LegalSupportView.tsx';
 import { QrCameraScannerModal, extractRouteFromQrPayload } from './components/QrCameraScannerModal.tsx';
+import { ClientVersionGate } from './components/ClientVersionGate.tsx';
 
 const CENTER_NAV: Array<{
   key: 'home' | 'events' | 'clubs' | 'stores' | 'leaderboard' | 'referees';
@@ -676,6 +677,8 @@ function ArenaShell() {
         onClose={() => setQrScannerOpen(false)}
         onDetectedPath={(path) => navigate(path)}
       />
+
+      <ClientVersionGate pwaUpdateAvailable={pwaState.updateAvailable} />
 
       {/* Clean Minimal Footer */}
       <footer className="border-t border-white/6 bg-[#05070B]/90">

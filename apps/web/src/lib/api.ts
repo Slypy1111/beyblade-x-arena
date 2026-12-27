@@ -84,6 +84,7 @@ import type {
 } from './types.ts';
 import {
   buildAuthHeaders,
+  hydrateNativeAuthStorage,
   isNativeCapacitor,
   resolveApiUrl,
   setNativeBearerToken,
@@ -267,6 +268,76 @@ export const api = {
     return res;
   },
 
+  async loginWithPassword(body: {
+    email: string;
+    password: string;
+    returnTo?: string;
+  }): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    safeReturnTo: string;
+    sessionToken?: string;
+  }> {
+    const res = await requestJson<{
+      ok: true;
+      user: AuthUserDto;
+      safeReturnTo: string;
+      sessionToken?: string;
+    }>('/api/auth/password/login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (isNativeCapacitor() && res.sessionToken) {
+      setNativeBearerToken(res.sessionToken);
+    }
+    return res;
+  },
+
+  async setAccountPassword(body: {
+    newPassword: string;
+    currentPassword?: string;
+  }): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    revokedOtherSessions: number;
+  }> {
+    return requestJson('/api/auth/password/set', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  async resetPasswordWithOtp(body: {
+    email: string;
+    code: string;
+    newPassword: string;
+    displayName?: string;
+    returnTo?: string;
+  }): Promise<{
+    ok: true;
+    user: AuthUserDto;
+    safeReturnTo: string;
+    isNewAccount: boolean;
+    revokedSessions: number;
+    sessionToken?: string;
+  }> {
+    const res = await requestJson<{
+      ok: true;
+      user: AuthUserDto;
+      safeReturnTo: string;
+      isNewAccount: boolean;
+      revokedSessions: number;
+      sessionToken?: string;
+    }>('/api/auth/password/reset', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (isNativeCapacitor() && res.sessionToken) {
+      setNativeBearerToken(res.sessionToken);
+    }
+    return res;
+  },
+
   async demoLogin(handle?: string): Promise<{
     ok: true;
     user: AuthUserDto;
@@ -292,11 +363,16 @@ export const api = {
     authenticated: boolean;
     user: AuthUserDto | null;
     demoLoginEnabled?: boolean;
+    sessionExpiresAt?: string;
   }> {
+    if (isNativeCapacitor()) {
+      await hydrateNativeAuthStorage();
+    }
     const res = await requestJson<{
       authenticated: boolean;
       user: AuthUserDto | null;
       demoLoginEnabled?: boolean;
+      sessionExpiresAt?: string;
     }>('/api/auth/me');
     if (isNativeCapacitor() && !res.authenticated) {
       setNativeBearerToken(null);

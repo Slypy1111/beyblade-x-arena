@@ -1,3 +1,5 @@
+import { Preferences } from '@capacitor/preferences';
+
 export type ClientSurface = 'WEB_PWA' | 'CAPACITOR_IOS' | 'CAPACITOR_ANDROID';
 
 interface CapacitorWindowBridge {
@@ -6,6 +8,9 @@ interface CapacitorWindowBridge {
 }
 
 const NATIVE_BEARER_STORAGE_KEY = 'bxa_native_bearer_token';
+let cachedNativeBearerToken: string | null = null;
+let nativeTokenHydrated = false;
+let hydratePromise: Promise<string | null> | null = null;
 
 function readCapacitorBridge(): CapacitorWindowBridge | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -84,6 +89,74 @@ export function isNativeCapacitor(): boolean {
   return getClientSurface() !== 'WEB_PWA';
 }
 
+export function getBundledClientVersion(): {
+  version: string;
+  buildNumber: number;
+  webBuildId: string;
+} {
+  return {
+    version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.1.0',
+    buildNumber: typeof __APP_BUILD_NUMBER__ === 'number' ? __APP_BUILD_NUMBER__ : 16,
+    webBuildId: typeof __WEB_BUILD_ID__ === 'string' ? __WEB_BUILD_ID__ : 'dev',
+  };
+}
+
+/**
+ * Hydrates the native Bearer session token from durable OS storage
+ * (`@capacitor/preferences`: iOS NSUserDefaults / Android SharedPreferences),
+ * automatically migrating any legacy WebView localStorage token on first boot.
+ * Safe no-op on Web PWA (which stays strictly HttpOnly cookie-only).
+ */
+export function hydrateNativeAuthStorage(): Promise<string | null> {
+  if (!isNativeCapacitor() || typeof window === 'undefined') {
+    nativeTokenHydrated = true;
+    return Promise.resolve(null);
+  }
+  if (nativeTokenHydrated) {
+    return Promise.resolve(cachedNativeBearerToken);
+  }
+  if (hydratePromise) {
+    return hydratePromise;
+  }
+
+  hydratePromise = (async () => {
+    let resolved: string | null = null;
+    try {
+      const { value } = await Preferences.get({ key: NATIVE_BEARER_STORAGE_KEY });
+      const trimmed = value?.trim();
+      if (trimmed) {
+        resolved = trimmed;
+      }
+    } catch {
+      // Fall back to legacy localStorage below
+    }
+
+    if (!resolved) {
+      try {
+        const legacy = window.localStorage.getItem(NATIVE_BEARER_STORAGE_KEY)?.trim();
+        if (legacy) {
+          resolved = legacy;
+          void Preferences.set({ key: NATIVE_BEARER_STORAGE_KEY, value: legacy }).catch(() => {});
+        }
+      } catch {
+        // Ignore WebView localStorage read errors
+      }
+    } else {
+      try {
+        window.localStorage.setItem(NATIVE_BEARER_STORAGE_KEY, resolved);
+      } catch {
+        // Mirror is best-effort only
+      }
+    }
+
+    cachedNativeBearerToken = resolved;
+    nativeTokenHydrated = true;
+    return resolved;
+  })();
+
+  return hydratePromise;
+}
+
 /**
  * Native-only session bearer token reader.
  * Browser Web PWA remains strictly HttpOnly cookie-only and always returns `null`.
@@ -92,25 +165,36 @@ export function getNativeBearerToken(): string | null {
   if (!isNativeCapacitor() || typeof window === 'undefined') {
     return null;
   }
+  if (cachedNativeBearerToken) {
+    return cachedNativeBearerToken;
+  }
   try {
     const raw = window.localStorage.getItem(NATIVE_BEARER_STORAGE_KEY);
     const trimmed = raw?.trim();
-    return trimmed ? trimmed : null;
+    if (trimmed) {
+      cachedNativeBearerToken = trimmed;
+      return trimmed;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 /**
- * Persists or clears the session bearer token ONLY inside Capacitor native runtimes.
+ * Persists or clears the session bearer token ONLY inside Capacitor native runtimes
+ * using durable `@capacitor/preferences` (mirrored to localStorage for sync startup fallback).
  * On browser Web PWA this is strictly a no-op so tokens never touch Web localStorage.
  */
 export function setNativeBearerToken(token: string | null): void {
   if (!isNativeCapacitor() || typeof window === 'undefined') {
     return;
   }
+  const cleaned = token?.trim() ?? '';
+  cachedNativeBearerToken = cleaned || null;
+  nativeTokenHydrated = true;
+
   try {
-    const cleaned = token?.trim() ?? '';
     if (cleaned) {
       window.localStorage.setItem(NATIVE_BEARER_STORAGE_KEY, cleaned);
     } else {
@@ -118,6 +202,12 @@ export function setNativeBearerToken(token: string | null): void {
     }
   } catch {
     // Ignore storage quota or WebView sandbox errors
+  }
+
+  if (cleaned) {
+    void Preferences.set({ key: NATIVE_BEARER_STORAGE_KEY, value: cleaned }).catch(() => {});
+  } else {
+    void Preferences.remove({ key: NATIVE_BEARER_STORAGE_KEY }).catch(() => {});
   }
 }
 

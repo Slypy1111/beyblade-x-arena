@@ -507,6 +507,8 @@ export interface UserAccount {
   bladerId: string;
   email: string;
   emailVerifiedAt: string;
+  passwordHash?: string | null;
+  passwordUpdatedAt?: string | null;
   handle: string;
   previousHandles: string[];
   displayName: string;
@@ -537,6 +539,8 @@ export interface AuthUserDto {
   homeDistrict: string;
   bio: string;
   trustTier: OrganizerTrustTier;
+  hasPassword: boolean;
+  passwordUpdatedAt?: string | null;
   hasPasskey: boolean;
   garageCount: number;
   catalogContributorCount: number;
@@ -1045,9 +1049,28 @@ export interface WitnessBookingRecord {
   updatedAt: string;
 }
 
+export interface PlatformReleasePolicy {
+  minVersion: string;
+  minBuild: number;
+  latestVersion: string;
+  latestBuild: number;
+  downloadUrl: string;
+  releaseNotes?: string;
+}
+
+export interface ClientReleasesInfo {
+  android: PlatformReleasePolicy;
+  ios: PlatformReleasePolicy;
+  web: {
+    version: string;
+    buildId: string;
+  };
+}
+
 export interface ArenaStoreSnapshot {
   schemaVersion: 1;
   updatedAt: string;
+  cleanSlateCutoverId?: string | null;
   tournaments: Record<string, TournamentRecord>;
   organizers: Record<string, OrganizerRecord>;
   globePins: Record<string, GlobalTournamentPin>;

@@ -6,9 +6,152 @@ export const SESSION_COOKIE_HTTPS = '__Host-bxa_sid';
 export const SESSION_COOKIE_HTTP = 'bxa_sid';
 export const OTP_TTL_SECONDS = 600;
 export const OTP_MAX_ATTEMPTS = 5;
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+export const SESSION_SLIDE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const ACCOUNT_LINK_CODE_TTL_MS = 10 * 60 * 1000;
 export const WECHAT_SYNTHETIC_EMAIL_SUFFIX = '@wechat.miniprogram.local';
+
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_LOCKOUT_THRESHOLD = 5;
+export const PASSWORD_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
+const DUMMY_PASSWORD_SALT = '00112233445566778899aabbccddeeff';
+const DUMMY_PASSWORD_KEY = '00'.repeat(SCRYPT_KEYLEN);
+
+export function validatePasswordStrength(
+  raw: string,
+): { valid: true } | { valid: false; reason: string } {
+  if (typeof raw !== 'string') {
+    return { valid: false, reason: 'Password must be a string.' };
+  }
+  if (raw.length < PASSWORD_MIN_LENGTH) {
+    return {
+      valid: false,
+      reason: `Password must be at least ${PASSWORD_MIN_LENGTH} characters long.`,
+    };
+  }
+  if (raw.length > PASSWORD_MAX_LENGTH) {
+    return {
+      valid: false,
+      reason: `Password must be at most ${PASSWORD_MAX_LENGTH} characters long.`,
+    };
+  }
+  if (raw.trim().length === 0) {
+    return {
+      valid: false,
+      reason: 'Password cannot consist solely of whitespace.',
+    };
+  }
+  return { valid: true };
+}
+
+function deriveScryptHex(
+  password: string,
+  saltHex: string,
+  N: number,
+  r: number,
+  p: number,
+  keylen: number,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(
+      password,
+      Buffer.from(saltHex, 'hex'),
+      keylen,
+      { N, r, p, maxmem: SCRYPT_MAXMEM },
+      (err, derived) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        resolve(derived.toString('hex'));
+      },
+    );
+  });
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const saltHex = crypto.randomBytes(16).toString('hex');
+  const keyHex = await deriveScryptHex(
+    password,
+    saltHex,
+    SCRYPT_N,
+    SCRYPT_R,
+    SCRYPT_P,
+    SCRYPT_KEYLEN,
+  );
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${saltHex}$${keyHex}`;
+}
+
+export async function verifyPassword(
+  password: string,
+  storedHash: string | null | undefined,
+): Promise<boolean> {
+  if (!storedHash || typeof storedHash !== 'string') {
+    // Constant-work dummy derivation prevents timing-based account enumeration.
+    const dummy = await deriveScryptHex(
+      password,
+      DUMMY_PASSWORD_SALT,
+      SCRYPT_N,
+      SCRYPT_R,
+      SCRYPT_P,
+      SCRYPT_KEYLEN,
+    );
+    timingSafeHexEquals(dummy, DUMMY_PASSWORD_KEY);
+    return false;
+  }
+
+  const parts = storedHash.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') {
+    return false;
+  }
+  const N = Number.parseInt(parts[1] ?? '', 10);
+  const r = Number.parseInt(parts[2] ?? '', 10);
+  const p = Number.parseInt(parts[3] ?? '', 10);
+  const saltHex = parts[4] ?? '';
+  const expectedKeyHex = parts[5] ?? '';
+  if (
+    !Number.isFinite(N) ||
+    !Number.isFinite(r) ||
+    !Number.isFinite(p) ||
+    N < 1024 ||
+    r < 1 ||
+    p < 1 ||
+    saltHex.length < 16 ||
+    expectedKeyHex.length < 32
+  ) {
+    return false;
+  }
+
+  const keylen = Math.floor(expectedKeyHex.length / 2);
+  const derivedHex = await deriveScryptHex(password, saltHex, N, r, p, keylen);
+  return timingSafeHexEquals(derivedHex, expectedKeyHex);
+}
+
+export function verifyAdminMaintenanceSignature(
+  secret: string | undefined,
+  timestampHeader: string | undefined,
+  signatureHeader: string | undefined,
+  rawBody: string,
+  nowMs: number = Date.now(),
+): boolean {
+  const trimmedSecret = secret?.trim();
+  if (!trimmedSecret || !timestampHeader || !signatureHeader) return false;
+  const ts = Number.parseInt(timestampHeader.trim(), 10);
+  if (!Number.isFinite(ts) || Math.abs(nowMs - ts) > 5 * 60 * 1000) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac('sha256', trimmedSecret)
+    .update(`${ts}.${rawBody}`)
+    .digest('hex');
+  return timingSafeHexEquals(signatureHeader.trim().toLowerCase(), expected);
+}
 
 export function isWechatSyntheticEmail(email: string): boolean {
   return email.trim().toLowerCase().endsWith(WECHAT_SYNTHETIC_EMAIL_SUFFIX);
@@ -272,6 +415,8 @@ export function toAuthUserDto(user: UserAccount): AuthUserDto {
     homeDistrict: user.homeDistrict,
     bio: user.bio,
     trustTier: user.trustTier,
+    hasPassword: Boolean(user.passwordHash),
+    passwordUpdatedAt: user.passwordUpdatedAt ?? null,
     hasPasskey: user.passkeyCredentials.length > 0,
     garageCount: user.garage.length,
     catalogContributorCount,
@@ -430,6 +575,14 @@ export interface OtpRuntimeOptions {
   perEmailCooldownMs?: number;
   perEmailHourlyMax?: number;
   externalMailerConfigured?: boolean;
+  passwordLockoutThreshold?: number;
+  passwordLockoutWindowMs?: number;
+}
+
+interface PasswordFailureBucket {
+  count: number;
+  firstFailureAtMs: number;
+  lockedUntilMs: number;
 }
 
 export class AuthRuntimeStore {
@@ -437,9 +590,12 @@ export class AuthRuntimeStore {
   private readonly perEmailCooldownMs: number;
   private readonly perEmailHourlyMax: number;
   private readonly externalMailerConfigured?: boolean;
+  private readonly passwordLockoutThreshold: number;
+  private readonly passwordLockoutWindowMs: number;
   private readonly challenges = new Map<string, OtpChallengeRecord>();
   private readonly emailRequestLog = new Map<string, number[]>();
   private readonly passkeyChallenges = new Map<string, PasskeyChallengeRecord>();
+  private readonly passwordFailures = new Map<string, PasswordFailureBucket>();
 
   constructor(options: OtpRuntimeOptions = {}) {
     this.otpSecret =
@@ -452,6 +608,10 @@ export class AuthRuntimeStore {
     this.perEmailHourlyMax =
       options.perEmailHourlyMax ?? (isProd ? 10 : 500);
     this.externalMailerConfigured = options.externalMailerConfigured;
+    this.passwordLockoutThreshold =
+      options.passwordLockoutThreshold ?? PASSWORD_LOCKOUT_THRESHOLD;
+    this.passwordLockoutWindowMs =
+      options.passwordLockoutWindowMs ?? PASSWORD_LOCKOUT_WINDOW_MS;
   }
 
   hasExternalMailer(): boolean {
@@ -498,7 +658,86 @@ export class AuthRuntimeStore {
       }
     }
 
+    for (const [key, bucket] of this.passwordFailures.entries()) {
+      const windowExpired = nowMs - bucket.firstFailureAtMs >= this.passwordLockoutWindowMs;
+      const lockExpired = bucket.lockedUntilMs === 0 || nowMs >= bucket.lockedUntilMs;
+      if (windowExpired && lockExpired) {
+        this.passwordFailures.delete(key);
+      }
+    }
+
     return { removedChallenges, removedRateLogs, removedPasskeyChallenges };
+  }
+
+  private passwordFailureKeys(email: string, ip?: string): string[] {
+    const keys = [`email:${email}`];
+    const cleanIp = ip?.trim();
+    if (cleanIp) {
+      keys.push(`ip_email:${cleanIp}:${email}`);
+    }
+    return keys;
+  }
+
+  checkPasswordLoginAllowed(
+    email: string,
+    ip?: string,
+    nowMs: number = Date.now(),
+  ): { allowed: true } | { allowed: false; retryAfterSeconds: number; reason: string } {
+    this.pruneExpired(nowMs);
+    for (const key of this.passwordFailureKeys(email, ip)) {
+      const bucket = this.passwordFailures.get(key);
+      if (bucket && bucket.lockedUntilMs > nowMs) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((bucket.lockedUntilMs - nowMs) / 1000));
+        return {
+          allowed: false,
+          retryAfterSeconds,
+          reason: `Too many failed password attempts. Please wait ${retryAfterSeconds}s or sign in with an email verification code.`,
+        };
+      }
+    }
+    return { allowed: true };
+  }
+
+  recordPasswordLoginFailure(
+    email: string,
+    ip?: string,
+    nowMs: number = Date.now(),
+  ): { locked: boolean; remainingAttempts: number; retryAfterSeconds: number } {
+    let locked = false;
+    let minRemaining = this.passwordLockoutThreshold;
+    let maxRetryAfterSeconds = 0;
+
+    for (const key of this.passwordFailureKeys(email, ip)) {
+      const prev = this.passwordFailures.get(key);
+      const bucket: PasswordFailureBucket =
+        !prev || nowMs - prev.firstFailureAtMs >= this.passwordLockoutWindowMs
+          ? { count: 0, firstFailureAtMs: nowMs, lockedUntilMs: 0 }
+          : prev;
+
+      bucket.count += 1;
+      if (bucket.count >= this.passwordLockoutThreshold) {
+        bucket.lockedUntilMs = nowMs + this.passwordLockoutWindowMs;
+        locked = true;
+        maxRetryAfterSeconds = Math.max(
+          maxRetryAfterSeconds,
+          Math.ceil(this.passwordLockoutWindowMs / 1000),
+        );
+      }
+      this.passwordFailures.set(key, bucket);
+      minRemaining = Math.min(minRemaining, Math.max(0, this.passwordLockoutThreshold - bucket.count));
+    }
+
+    return {
+      locked,
+      remainingAttempts: minRemaining,
+      retryAfterSeconds: maxRetryAfterSeconds,
+    };
+  }
+
+  clearPasswordLoginFailures(email: string, ip?: string): void {
+    for (const key of this.passwordFailureKeys(email, ip)) {
+      this.passwordFailures.delete(key);
+    }
   }
 
   getRuntimeStats(): {
@@ -659,6 +898,7 @@ export class AuthRuntimeStore {
     this.challenges.clear();
     this.emailRequestLog.clear();
     this.passkeyChallenges.clear();
+    this.passwordFailures.clear();
   }
 }
 

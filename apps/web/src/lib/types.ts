@@ -58,11 +58,37 @@ import type {
 
 export type ViewerRole = 'ORGANIZER' | 'PLAYER' | 'SPECTATOR';
 
+export interface PlatformReleasePolicy {
+  minVersion: string;
+  minBuild: number;
+  latestVersion: string;
+  latestBuild: number;
+  downloadUrl: string;
+  releaseNotes?: string;
+}
+
+export interface ClientReleasesInfo {
+  android: PlatformReleasePolicy;
+  ios: PlatformReleasePolicy;
+  web: {
+    version: string;
+    buildId: string;
+  };
+}
+
 export interface HealthResponse {
   ok: boolean;
   version?: string;
   uptimeMs?: number;
   eventSeq?: number;
+  seedMode?: 'production' | 'demo';
+  cleanSlateCutoverId?: string | null;
+  minClientVersions?: {
+    ios: string;
+    android: string;
+    miniprogram: string;
+  };
+  clientReleases?: ClientReleasesInfo;
 }
 
 export interface GlobeEventPin extends TournamentPin {
@@ -452,6 +478,8 @@ export interface AuthUserDto {
   homeDistrict: string;
   bio: string;
   trustTier: OrganizerTrustTier;
+  hasPassword?: boolean;
+  passwordUpdatedAt?: string | null;
   hasPasskey: boolean;
   garageCount: number;
   catalogContributorCount?: number;
