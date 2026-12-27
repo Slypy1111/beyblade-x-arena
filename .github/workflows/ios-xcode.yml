@@ -22,16 +22,14 @@ jobs:
       - name: Select stable GA Xcode 27+ & Print toolchain versions
         run: |
           ls -ld /Applications/Xcode*.app || true
-          LATEST_XCODE="$(
-            for app in /Applications/Xcode_2[7-9]*.app; do
-              [ -e "$app" ] || continue
-              resolved="$(readlink -f "$app" 2>/dev/null || echo "$app")"
-              case "$resolved" in
-                *Beta*|*beta*|*Release_Candidate*|*RC*) continue ;;
-              esac
-              echo "$app"
-            done | sort -V | tail -n 1
-          )"
+          LATEST_XCODE=""
+          for app in $(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | sort -V); do
+            [ -d "$app" ] && [ ! -L "$app" ] || continue
+            if echo "$app" | grep -qiE 'beta|release_candidate|_rc'; then
+              continue
+            fi
+            LATEST_XCODE="$app"
+          done
           if [ -z "$LATEST_XCODE" ]; then
             LATEST_XCODE="/Applications/Xcode.app"
           fi
