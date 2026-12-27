@@ -73,6 +73,75 @@ jobs:
             echo "No Podfile present (SPM Capacitor iOS layout)."
           fi
 
+      - name: Verify iOS 27 Simulator Boot & Zero Launch Crash Smoke Gate
+        working-directory: apps/web/ios/App
+        run: |
+          set -o pipefail
+          SIM_DERIVED="$RUNNER_TEMP/sim-derived"
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$SIM_DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+          APP_BUNDLE="$(find "$SIM_DERIVED/Build/Products" -maxdepth 3 -name 'App.app' -type d | head -n 1)"
+          if [ -z "$APP_BUNDLE" ] || [ ! -d "$APP_BUNDLE" ]; then
+            echo "::error::Built simulator App.app not found in $SIM_DERIVED"
+            exit 1
+          fi
+          echo "Built simulator app: $APP_BUNDLE"
+
+          SIM_UDID="$(xcrun simctl list devices available -j | node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8"));
+            const runtimes = Object.keys(data.devices).filter((k) => k.includes("iOS")).sort().reverse();
+            for (const rt of runtimes) {
+              const dev = (data.devices[rt] || []).find((d) => d.isAvailable && /iPhone/i.test(d.name));
+              if (dev) { console.log(dev.udid); process.exit(0); }
+            }
+          ')"
+          if [ -z "$SIM_UDID" ]; then
+            echo "::error::No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Booting iPhone Simulator: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          BEFORE_MARKER="$RUNNER_TEMP/before-launch.marker"
+          touch "$BEFORE_MARKER"
+
+          xcrun simctl install "$SIM_UDID" "$APP_BUNDLE"
+          LAUNCH_OUT="$(xcrun simctl launch "$SIM_UDID" com.bxarena.app)"
+          echo "Launch output: $LAUNCH_OUT"
+          APP_PID="$(echo "$LAUNCH_OUT" | awk -F': ' '{print $2}' | tr -d '[:space:]')"
+          if [ -z "$APP_PID" ]; then
+            echo "::error::Failed to parse launched app PID from: $LAUNCH_OUT"
+            exit 1
+          fi
+
+          sleep 6
+          if ! kill -0 "$APP_PID" 2>/dev/null; then
+            echo "::error::App process PID=$APP_PID crashed within 6 seconds of launch on iOS 27 Simulator!"
+            find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name '*App*.ips' -print -exec head -n 80 {} \; || true
+            xcrun simctl shutdown "$SIM_UDID" || true
+            exit 1
+          fi
+          NEW_CRASHES="$(find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name '*App*.ips' 2>/dev/null || true)"
+          if [ -n "$NEW_CRASHES" ]; then
+            echo "::error::Crash report detected after iOS 27 Simulator launch: $NEW_CRASHES"
+            head -n 80 $NEW_CRASHES || true
+            xcrun simctl shutdown "$SIM_UDID" || true
+            exit 1
+          fi
+          echo "PASS: com.bxarena.app (PID=$APP_PID) stayed alive >= 6s on iOS 27 Simulator with 0 crash reports."
+          xcrun simctl terminate "$SIM_UDID" com.bxarena.app || true
+          xcrun simctl shutdown "$SIM_UDID" || true
+
       - name: Check TestFlight Cloud Signing configuration
         id: apple-gate
         env:
