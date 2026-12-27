@@ -12,17 +12,20 @@ concurrency:
 
 jobs:
   ios-build-and-testflight:
-    name: Build iOS (Xcode 26) & Upload Cloud-Signed IPA to TestFlight
-    runs-on: macos-26-intel
+    name: Build iOS (Xcode 27) & Upload Cloud-Signed IPA to TestFlight
+    runs-on: xcode-27
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26+ & Print toolchain versions
+      - name: Select Xcode 27+ & Print toolchain versions
         run: |
           ls -d /Applications/Xcode*.app || true
-          LATEST_XCODE="$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)"
+          LATEST_XCODE="$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$LATEST_XCODE" ]; then
+            LATEST_XCODE="$(ls -d /Applications/Xcode.app /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -n 1)"
+          fi
           if [ -n "$LATEST_XCODE" ]; then
             echo "Selecting $LATEST_XCODE"
             sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
