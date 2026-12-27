@@ -32,6 +32,8 @@ const CONTAINER_PORT = 4000;
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const READY_TIMEOUT_MS = 45_000;
 const READY_POLL_MS = 350;
+const DRAIN_TIMEOUT_MS = 15_000;
+const SIGTERM = 15;
 
 const SOCIAL_CRAWLER_UA_RE =
   /WhatsApp|facebookexternalhit|Facebot|MicroMessenger|Twitterbot|TelegramBot|Slackbot|Discordbot|Line\/|LinkedInBot/i;
@@ -39,6 +41,10 @@ const SOCIAL_CRAWLER_UA_RE =
 interface DurableObjectContainerLike {
   running: boolean;
   images: { base: unknown };
+  inspect?(): Promise<{ image?: string } | null>;
+  signal?(sig: number): void;
+  monitor?(): Promise<void>;
+  destroy?(): Promise<void>;
   start(options: {
     image: unknown;
     instance: string;
@@ -51,6 +57,7 @@ interface DurableObjectContainerLike {
 
 export class ArenaBackend extends DurableObject<Env> {
   private starting?: Promise<void>;
+  private imageVerified = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -112,9 +119,45 @@ export class ArenaBackend extends DurableObject<Env> {
 
   private async startAndWaitForPort(): Promise<void> {
     const container = (this.ctx as unknown as { container: DurableObjectContainerLike }).container;
+    const targetImage = container.images.base;
+
+    // Under schedulingPolicy: 'durable-object', deploying a new Worker version updates
+    // `container.images.base` without restarting an already-running Container. On the
+    // first request handled by a freshly deployed Worker instance, compare the running
+    // image digest against `targetImage` and perform a graceful SIGTERM drain (so Litestream
+    // flushes final SQLite WAL segments to R2) before booting the updated image.
+    if (container.running && !this.imageVerified && typeof container.inspect === 'function') {
+      try {
+        const info = await container.inspect();
+        if (info && info.image && info.image !== '' && info.image !== targetImage) {
+          if (typeof container.signal === 'function' && typeof container.monitor === 'function') {
+            let drainTimer: ReturnType<typeof setTimeout> | undefined;
+            container.signal(SIGTERM);
+            try {
+              await Promise.race([
+                container.monitor().catch(() => undefined),
+                new Promise<void>((resolve) => {
+                  drainTimer = setTimeout(resolve, DRAIN_TIMEOUT_MS);
+                }),
+              ]);
+            } finally {
+              if (drainTimer !== undefined) {
+                clearTimeout(drainTimer);
+              }
+            }
+          }
+          if (container.running && typeof container.destroy === 'function') {
+            await container.destroy();
+          }
+        }
+      } catch {
+        // Non-fatal: fall through to readiness check or normal start
+      }
+    }
+
     if (!container.running) {
       container.start({
-        image: container.images.base,
+        image: targetImage,
         instance: 'basic',
         enableInternet: true,
         env: this.buildContainerEnv(),
@@ -127,7 +170,10 @@ export class ArenaBackend extends DurableObject<Env> {
     while (Date.now() < deadline) {
       try {
         const res = await port.fetch(new Request('http://container/api/health'));
-        if (res.ok) return;
+        if (res.ok) {
+          this.imageVerified = true;
+          return;
+        }
       } catch {
         // Container still restoring SQLite from R2 or starting Fastify
       }
@@ -137,12 +183,13 @@ export class ArenaBackend extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    this.starting ??= this.startAndWaitForPort().finally(() => {
-      this.starting = undefined;
-    });
-    await this.starting;
-
     const container = (this.ctx as unknown as { container: DurableObjectContainerLike }).container;
+    if (!this.imageVerified || !container.running) {
+      this.starting ??= this.startAndWaitForPort().finally(() => {
+        this.starting = undefined;
+      });
+      await this.starting;
+    }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
 
     const url = new URL(request.url);
