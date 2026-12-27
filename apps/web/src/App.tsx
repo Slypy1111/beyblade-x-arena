@@ -14,6 +14,7 @@ import {
   DotsThreeOutline,
   DownloadSimple,
   Globe,
+  Lightning,
   Monitor,
   Moon,
   PlusCircle,
@@ -30,6 +31,7 @@ import {
 import { isNativeCapacitor } from './lib/runtimeConfig.ts';
 import { AuthProvider, useAuth } from './lib/auth.tsx';
 import { ThemeProvider, useTheme, type ThemeMode } from './lib/theme.tsx';
+import { WorkspaceModeProvider, useWorkspaceMode } from './lib/workspaceMode.tsx';
 import {
   applyPwaUpdate,
   dismissPwaInstall,
@@ -53,6 +55,7 @@ import {
   type RouteMatch,
 } from './lib/router.ts';
 import { HomeView } from './views/HomeView.tsx';
+import { LiteHomeView } from './views/LiteHomeView.tsx';
 import { MyEventsView } from './views/MyEventsView.tsx';
 import { ClubsView } from './views/ClubsView.tsx';
 import { StoresView } from './views/StoresView.tsx';
@@ -92,6 +95,12 @@ const SHELL_EXTRA_COPY: Record<
     support: string;
     hostFooter: string;
     metaFooter: string;
+    liteHomeNav: string;
+    switchToFullPill: string;
+    switchToLitePill: string;
+    switchToFullFull: string;
+    switchToLiteFull: string;
+    switchModeAria: string;
   }
 > = {
   'zh-HK': {
@@ -102,6 +111,12 @@ const SHELL_EXTRA_COPY: Record<
     support: '技術支援',
     hostFooter: '60 秒防踩坑開賽',
     metaFooter: '環境分析與排位',
+    liteHomeNav: '快開台',
+    switchToFullPill: '完整版',
+    switchToLitePill: '極簡版',
+    switchToFullFull: '切換至完整版（3D 地球 / 門店 / 俱樂部）',
+    switchToLiteFull: '切回極簡開賽版（純淨開賽與記分）',
+    switchModeAria: '切換極簡開賽版與完整競技版',
   },
   'zh-CN': {
     scanQr: '扫码报名赛事',
@@ -111,6 +126,12 @@ const SHELL_EXTRA_COPY: Record<
     support: '技术支持',
     hostFooter: '60 秒防踩坑开赛',
     metaFooter: '环境分析与排位',
+    liteHomeNav: '快开台',
+    switchToFullPill: '完整版',
+    switchToLitePill: '极简版',
+    switchToFullFull: '切换至完整版（3D 地球 / 门店 / 俱乐部）',
+    switchToLiteFull: '切回极简开赛版（纯净开赛与记分）',
+    switchModeAria: '切换极简开赛版与完整竞技版',
   },
   en: {
     scanQr: 'Scan Tournament QR',
@@ -120,6 +141,12 @@ const SHELL_EXTRA_COPY: Record<
     support: 'Support',
     hostFooter: 'Host Tournament',
     metaFooter: 'Meta Analytics',
+    liteHomeNav: 'Quick Hub',
+    switchToFullPill: 'Full',
+    switchToLitePill: 'Lite',
+    switchToFullFull: 'Switch to Full Edition (Globe / Shops / Clubs)',
+    switchToLiteFull: 'Switch to Lite Match Mode (Pure Hosting)',
+    switchModeAria: 'Toggle between Lite and Full mode',
   },
   ja: {
     scanQr: '大会QRをスキャン',
@@ -129,6 +156,12 @@ const SHELL_EXTRA_COPY: Record<
     support: 'サポート',
     hostFooter: '大会を開催',
     metaFooter: '環境分析・ティア表',
+    liteHomeNav: 'クイック',
+    switchToFullPill: 'フル版',
+    switchToLitePill: '簡易版',
+    switchToFullFull: 'フル版へ切替（3D 地球儀・店舗・クラブ）',
+    switchToLiteFull: 'シンプル開催版へ切替（開催・進行専用）',
+    switchModeAria: '簡易版とフル版を切替',
   },
   th: {
     scanQr: 'สแกน QR สมัครแข่ง',
@@ -138,6 +171,12 @@ const SHELL_EXTRA_COPY: Record<
     support: 'ช่วยเหลือ',
     hostFooter: 'สร้างการแข่งขัน',
     metaFooter: 'วิเคราะห์เมต้า',
+    liteHomeNav: 'เปิดไว',
+    switchToFullPill: 'เต็ม',
+    switchToLitePill: 'ย่อ',
+    switchToFullFull: 'สลับเป็นเวอร์ชันเต็ม (โลก 3D / ร้านค้า / คลับ)',
+    switchToLiteFull: 'กลับโหมดย่อ (เน้นจัดแข่งและเช็กอิน)',
+    switchModeAria: 'สลับโหมดย่อและเวอร์ชันเต็ม',
   },
 };
 
@@ -173,6 +212,7 @@ function getInitialRoute(): RouteMatch {
 function ArenaShell() {
   const { user, openAuthModal } = useAuth();
   const { mode, resolvedTheme, cycleMode } = useTheme();
+  const { isLiteMode, toggleWorkspaceMode } = useWorkspaceMode();
   const { locale, meta: localeMeta, setLocale, t } = useI18n();
   const [route, setRoute] = useState<RouteMatch>(getInitialRoute);
   const [activeTournamentId, setActiveTournamentId] = useState<string>('hk-mk-gp-35');
@@ -281,6 +321,7 @@ function ArenaShell() {
   }, [localeMenuOpen]);
 
   const isHome = route.name === 'home';
+  const isFullHomeHero = isHome && !isLiteMode;
   const moreActive =
     moreDrawerOpen ||
     route.name === 'stores' ||
@@ -328,9 +369,9 @@ function ArenaShell() {
               className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-left sm:gap-2"
             >
               <img
-                src="/icon.svg"
+                src="/icons/icon-192.png"
                 alt="BX Arena"
-                className="h-6 w-6 shrink-0 rounded-full sm:h-7 sm:w-7"
+                className="h-6 w-6 shrink-0 rounded-full ring-1 ring-[#F5B942]/45 sm:h-7 sm:w-7"
               />
               <span className="font-display text-xs font-extrabold tracking-wide text-[#F4F7FA] sm:text-sm">
                 BX <span className="text-[#00D4FF]">ARENA</span>
@@ -338,38 +379,86 @@ function ArenaShell() {
             </button>
           </div>
 
-          {/* Center: 6 Core Destinations (Icons hidden at lg -> visible at xl for guaranteed 0px overflow at 1024px) */}
+          {/* Center: 3 Focused Destinations in Lite Mode, or Full 6 Destinations in Full Mode */}
           <nav
             className="hidden items-center gap-0.5 lg:flex xl:gap-1"
             aria-label={t('nav.mainNavAria')}
           >
-            {CENTER_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = route.name === item.key;
-              return (
+            {isLiteMode ? (
+              <>
                 <button
-                  key={item.key}
                   type="button"
-                  onClick={() => navigate(item.path)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-bold transition-all duration-300 ease-kinetic xl:px-3 ${
-                    active
+                  onClick={() => navigate('/')}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-300 ease-kinetic ${
+                    route.name === 'home'
                       ? 'bg-white/14 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
                       : 'text-[#A6B4C8] hover:bg-white/[0.06] hover:text-[#F4F7FA]'
                   }`}
                 >
-                  <Icon
-                    size={15}
-                    weight={active ? 'fill' : 'regular'}
-                    className="shrink-0 lg:hidden xl:inline"
-                  />
-                  <span>{t(item.labelKey)}</span>
+                  <Lightning size={15} weight={route.name === 'home' ? 'fill' : 'regular'} />
+                  <span>{shellCopy.liteHomeNav}</span>
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => navigate('/events')}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-300 ease-kinetic ${
+                    route.name === 'events'
+                      ? 'bg-white/14 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
+                      : 'text-[#A6B4C8] hover:bg-white/[0.06] hover:text-[#F4F7FA]'
+                  }`}
+                >
+                  <CalendarCheck size={15} weight={route.name === 'events' ? 'fill' : 'regular'} />
+                  <span>{t('nav.events')}</span>
+                </button>
+              </>
+            ) : (
+              CENTER_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = route.name === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => navigate(item.path)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-bold transition-all duration-300 ease-kinetic xl:px-3 ${
+                      active
+                        ? 'bg-white/14 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
+                        : 'text-[#A6B4C8] hover:bg-white/[0.06] hover:text-[#F4F7FA]'
+                    }`}
+                  >
+                    <Icon
+                      size={15}
+                      weight={active ? 'fill' : 'regular'}
+                      className="shrink-0 lg:hidden xl:inline"
+                    />
+                    <span>{t(item.labelKey)}</span>
+                  </button>
+                );
+              })
+            )}
           </nav>
 
-          {/* Far Right: 5-Locale Switcher Pill + Theme Toggle + Auth / Profile Pill */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* Far Right: 1-Tap Lite/Full Toggle + 5-Locale Switcher + Theme + Auth */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              data-testid="workspace-mode-toggle"
+              aria-label={shellCopy.switchModeAria}
+              title={isLiteMode ? shellCopy.switchToFullFull : shellCopy.switchToLiteFull}
+              onClick={toggleWorkspaceMode}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+                isLiteMode
+                  ? 'border-[#F5B942]/50 bg-[#F5B942]/14 text-[#F5B942] hover:bg-[#F5B942] hover:text-[#05070B]'
+                  : 'border-[#00D4FF]/45 bg-[#00D4FF]/14 text-[#00D4FF] hover:bg-[#00D4FF] hover:text-[#05070B]'
+              }`}
+            >
+              {isLiteMode ? (
+                <Compass size={13} weight="fill" className="shrink-0" />
+              ) : (
+                <Lightning size={13} weight="fill" className="shrink-0" />
+              )}
+              <span>{isLiteMode ? shellCopy.switchToFullPill : shellCopy.switchToLitePill}</span>
+            </button>
             <div ref={localeMenuRef} className="relative">
               <button
                 type="button"
@@ -467,7 +556,7 @@ function ArenaShell() {
                 }`}
               >
                 <UserCircle size={16} weight="fill" className="shrink-0 text-[#00D4FF]" />
-                <span className="font-mono-num max-w-[78px] truncate xl:max-w-[116px]">
+                <span className="font-mono-num hidden max-w-[60px] truncate min-[390px]:inline sm:max-w-[84px] xl:max-w-[116px]">
                   @{user.handle}
                 </span>
               </button>
@@ -486,8 +575,16 @@ function ArenaShell() {
       </header>
 
       {/* Main Content */}
-      <main className={isHome ? 'w-full' : 'safe-main-offset pb-10'}>
-        {route.name === 'home' && <HomeView onNavigate={navigate} />}
+      <main className={isFullHomeHero ? 'w-full' : 'safe-main-offset pb-10'}>
+        {route.name === 'home' &&
+          (isLiteMode ? (
+            <LiteHomeView
+              onNavigate={navigate}
+              onOpenScanner={() => setQrScannerOpen(true)}
+            />
+          ) : (
+            <HomeView onNavigate={navigate} />
+          ))}
 
         {route.name === 'events' && <MyEventsView onNavigate={navigate} />}
 
@@ -566,70 +663,81 @@ function ArenaShell() {
 
       {/* Clean Minimal Footer */}
       <footer className="border-t border-white/6 bg-[#05070B]/90">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-10 text-xs text-[#6E7E94] sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-8 text-xs text-[#6E7E94] sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="Beyblade X Arena" className="h-5 w-5 rounded-full" />
-            <span className="font-display font-bold text-[#A6B4C8]">BEYBLADE X ARENA</span>
+            <img src="/icons/icon-192.png" alt="BX Arena" className="h-5 w-5 rounded-full ring-1 ring-[#F5B942]/40" />
+            <span className="font-display font-bold text-[#A6B4C8]">BX ARENA</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
             <button
               type="button"
-              onClick={() => navigate('/events')}
-              className="hover:text-[#00D4FF] transition"
+              onClick={toggleWorkspaceMode}
+              className="font-bold text-[#F5B942] hover:text-[#FFD166] transition"
             >
-              {t('nav.footerEvents')}
+              {isLiteMode ? shellCopy.switchToFullPill : shellCopy.switchToLitePill}
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/clubs')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {t('nav.footerClubs')}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/host')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {shellCopy.hostFooter}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/meta')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {shellCopy.metaFooter}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/leaderboard')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {t('nav.footerRanks')}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/referees')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {t('nav.footerRefs')}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/stores')}
-              className="hover:text-[#00D4FF] transition"
-            >
-              {t('nav.footerStores')}
-            </button>
-            <button
-              type="button"
-              data-testid="footer-mobile-app-link"
-              onClick={() => navigate('/mobile')}
-              className="inline-flex items-center gap-1 hover:text-[#00D4FF] transition"
-            >
-              <DeviceMobile size={13} weight="bold" className="shrink-0" />
-              <span>{t('nav.footerMobileApp')}</span>
-            </button>
+            {!isLiteMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate('/events')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {t('nav.footerEvents')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/clubs')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {t('nav.footerClubs')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/host')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {shellCopy.hostFooter}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/meta')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {shellCopy.metaFooter}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/leaderboard')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {t('nav.footerRanks')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/referees')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {t('nav.footerRefs')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/stores')}
+                  className="hover:text-[#00D4FF] transition"
+                >
+                  {t('nav.footerStores')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="footer-mobile-app-link"
+                  onClick={() => navigate('/mobile')}
+                  className="inline-flex items-center gap-1 hover:text-[#00D4FF] transition"
+                >
+                  <DeviceMobile size={13} weight="bold" className="shrink-0" />
+                  <span>{t('nav.footerMobileApp')}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               data-testid="footer-privacy-link"
@@ -935,70 +1043,113 @@ function ArenaShell() {
       {/* Subtle Dismissible iOS Safari Add-to-Home-Screen Banner */}
       <IosPwaBanner onOpenMobileHub={() => navigate('/mobile')} />
 
-      {/* Mobile Bottom Navigation Bar — 5 compact items (0px overflow at 375px across all 5 locales) */}
+      {/* Mobile Bottom Navigation Bar — 3 clean thumb tabs in Lite Mode, 5 tabs in Full Mode */}
       <nav
         data-testid="mobile-bottom-nav"
-        className="safe-pb nav-island-glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 rounded-none border-x-0 border-b-0 px-1 pt-1.5 lg:hidden"
+        className={`safe-pb nav-island-glass fixed inset-x-0 bottom-0 z-40 grid rounded-none border-x-0 border-b-0 px-1.5 pt-1.5 lg:hidden ${
+          isLiteMode ? 'grid-cols-3 gap-1.5' : 'grid-cols-5'
+        }`}
         aria-label={t('nav.mobileNavAria')}
       >
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
-            route.name === 'home' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
-          }`}
-        >
-          <Compass size={19} weight={route.name === 'home' ? 'fill' : 'regular'} />
-          <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileExplore')}</span>
-        </button>
+        {isLiteMode ? (
+          <>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
+                route.name === 'home' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <Lightning size={20} weight={route.name === 'home' ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{shellCopy.liteHomeNav}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => navigate('/events')}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
-            route.name === 'events' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
-          }`}
-        >
-          <CalendarCheck size={19} weight={route.name === 'events' ? 'fill' : 'regular'} />
-          <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileEvents')}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => navigate('/host')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-extrabold transition ${
+                route.name === 'host'
+                  ? 'bg-[#00D4FF] text-[#05070B] shadow-[0_4px_14px_rgba(0,212,255,0.35)]'
+                  : 'bg-[#00D4FF]/18 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
+              }`}
+            >
+              <PlusCircle size={20} weight="fill" />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileHost')}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => navigate('/host')}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-extrabold transition ${
-            route.name === 'host'
-              ? 'bg-[#00D4FF] text-[#05070B] shadow-[0_4px_14px_rgba(0,212,255,0.35)]'
-              : 'bg-[#00D4FF]/18 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
-          }`}
-        >
-          <PlusCircle size={19} weight="fill" />
-          <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileHost')}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => navigate('/events')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
+                route.name === 'events' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <CalendarCheck size={20} weight={route.name === 'events' ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileEvents')}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
+                route.name === 'home' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <Compass size={19} weight={route.name === 'home' ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileExplore')}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => navigate('/clubs')}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
-            route.name === 'clubs' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
-          }`}
-        >
-          <UsersThree size={19} weight={route.name === 'clubs' ? 'fill' : 'regular'} />
-          <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileClubs')}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => navigate('/events')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
+                route.name === 'events' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <CalendarCheck size={19} weight={route.name === 'events' ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileEvents')}</span>
+            </button>
 
-        <button
-          type="button"
-          data-testid="mobile-more-btn"
-          aria-expanded={moreDrawerOpen}
-          onClick={() => setMoreDrawerOpen((prev) => !prev)}
-          className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
-            moreActive ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
-          }`}
-        >
-          <DotsThreeOutline size={19} weight={moreActive ? 'fill' : 'regular'} />
-          <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileMore')}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => navigate('/host')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-extrabold transition ${
+                route.name === 'host'
+                  ? 'bg-[#00D4FF] text-[#05070B] shadow-[0_4px_14px_rgba(0,212,255,0.35)]'
+                  : 'bg-[#00D4FF]/18 text-[#00D4FF] ring-1 ring-[#00D4FF]/45'
+              }`}
+            >
+              <PlusCircle size={19} weight="fill" />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileHost')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/clubs')}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
+                route.name === 'clubs' ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <UsersThree size={19} weight={route.name === 'clubs' ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileClubs')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="mobile-more-btn"
+              aria-expanded={moreDrawerOpen}
+              onClick={() => setMoreDrawerOpen((prev) => !prev)}
+              className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold transition ${
+                moreActive ? 'text-[#00D4FF]' : 'text-[#8B97A8]'
+              }`}
+            >
+              <DotsThreeOutline size={19} weight={moreActive ? 'fill' : 'regular'} />
+              <span className="max-w-full truncate whitespace-nowrap">{t('nav.mobileMore')}</span>
+            </button>
+          </>
+        )}
       </nav>
     </div>
   );
@@ -1009,9 +1160,11 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <I18nProvider>
         <ThemeProvider>
-          <AuthProvider>
-            <ArenaShell />
-          </AuthProvider>
+          <WorkspaceModeProvider>
+            <AuthProvider>
+              <ArenaShell />
+            </AuthProvider>
+          </WorkspaceModeProvider>
         </ThemeProvider>
       </I18nProvider>
     </MotionConfig>

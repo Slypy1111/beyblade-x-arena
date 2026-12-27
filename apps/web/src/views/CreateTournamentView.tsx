@@ -50,6 +50,7 @@ import {
 import { api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n, type AppLocale } from '../lib/i18n.tsx';
+import { saveLastHostConfig } from '../lib/workspaceMode.tsx';
 import {
   HOST_UI_COPY,
   formatAdjustment,
@@ -545,6 +546,27 @@ export function CreateTournamentView({ initialMode, onNavigate }: CreateTourname
           });
 
           const created = res.tournament;
+          saveLastHostConfig({
+            savedAt: new Date().toISOString(),
+            name: cleanName,
+            city: cleanCity,
+            countryCode: countryCode.trim() || 'HK',
+            timezone: timezone.trim() || 'Asia/Hong_Kong',
+            entryStage: finalAnswers.entryStage,
+            matchFormat: finalAnswers.matchFormat,
+            playerCount: finalAnswers.playerCount,
+            seatCap: finalAnswers.seatCap,
+            swissRounds: isRoundRobin ? 0 : finalAnswers.swissRounds,
+            stadiumCount: finalAnswers.stadiumCount,
+            topCutFormat: finalTopCut.format,
+            topCutUpperCount: finalTopCut.upperCount,
+            topCutLowerCount: finalTopCut.lowerCount,
+            grandFinalsPolicy: finalTopCut.grandFinalsPolicy,
+            includeThirdPlace:
+              finalTopCut.format === 'SINGLE_ELIM' ? finalAnswers.includeThirdPlace : undefined,
+            deckVisibility: finalAnswers.deckVisibility,
+            registrationMode,
+          });
           const joinCode = created.joinCode ?? 'BX26-OPEN';
           const origin =
             typeof window !== 'undefined' ? window.location.origin : 'https://bxarena.com';
