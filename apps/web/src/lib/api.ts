@@ -58,6 +58,7 @@ import type {
   LeaderboardRegionCode,
   MetaApiResponse,
   MyTournamentsHubResponse,
+  PartSynergyResponse,
   PlayerMatchHistoryResponse,
   PublicBladerProfile,
   RollbackSwissRoundResponse,
@@ -1213,12 +1214,31 @@ export const api = {
   getMeta(params?: {
     tournamentId?: string;
     segment?: 'ALL' | 'SWISS' | 'TOPCUT';
+    region?: string;
+    format?: 'ALL' | '3ON3' | '1ON1';
+    windowDays?: number | null;
+    minPlayers?: number;
+    skillTier?: 'ALL' | 'HIGH_ELO';
+    includePrivate?: boolean;
   }): Promise<MetaApiResponse> {
     const sp = new URLSearchParams();
     if (params?.tournamentId) sp.set('tournamentId', params.tournamentId);
     if (params?.segment) sp.set('segment', params.segment);
+    if (params?.region && params.region !== 'ALL') sp.set('region', params.region);
+    if (params?.format && params.format !== 'ALL') sp.set('format', params.format);
+    if (params?.windowDays && params.windowDays > 0) sp.set('windowDays', String(params.windowDays));
+    if (params?.minPlayers && params.minPlayers > 0) sp.set('minPlayers', String(params.minPlayers));
+    if (params?.skillTier && params.skillTier !== 'ALL') sp.set('skillTier', params.skillTier);
+    if (params?.includePrivate) sp.set('includePrivate', 'true');
     const qs = sp.toString();
     return requestJson<MetaApiResponse>(`/api/meta${qs ? `?${qs}` : ''}`);
+  },
+
+  getPartSynergy(anchorPartId: string, region?: string): Promise<PartSynergyResponse> {
+    const sp = new URLSearchParams();
+    sp.set('anchorPartId', anchorPartId);
+    if (region && region !== 'ALL') sp.set('region', region);
+    return requestJson<PartSynergyResponse>(`/api/meta/synergy?${sp.toString()}`);
   },
 
   getDiscussions(params?: {

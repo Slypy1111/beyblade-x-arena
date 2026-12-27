@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ChartBar,
   ChatCircle,
   Check,
   Copy,
@@ -10,15 +11,20 @@ import {
   PaperPlaneTilt,
   QrCode,
   ShareNetwork,
+  Sparkle,
   Trophy,
   X,
 } from '@phosphor-icons/react';
+import { api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n } from '../lib/i18n.tsx';
+import { buildMetaReportPosterInput } from '../lib/metaPosterHelper.ts';
 import { makeZhText } from '../lib/zhText.ts';
 import {
   downloadDataUrlPng,
+  generateMetaReportPoster,
   generateTournamentResultPoster,
+  type MetaReportPosterInput,
   type PosterAspect,
   type TournamentResultPosterInput,
 } from '../lib/posterGenerator.ts';
@@ -37,7 +43,9 @@ import {
 
 export interface ResultPosterSheetProps {
   open: boolean;
-  posterInput: TournamentResultPosterInput | null;
+  posterInput?: TournamentResultPosterInput | null;
+  metaPosterInput?: MetaReportPosterInput | null;
+  initialStyle?: 'result' | 'meta';
   tournamentId?: string;
   locale?: ShareLocale;
   onClose: () => void;
@@ -45,14 +53,18 @@ export interface ResultPosterSheetProps {
 
 export function ResultPosterSheet({
   open,
-  posterInput,
+  posterInput = null,
+  metaPosterInput = null,
+  initialStyle,
   tournamentId,
   locale,
   onClose,
 }: ResultPosterSheetProps) {
   const { user } = useAuth();
   const { locale: i18nLocale } = useI18n();
-  const activeLocale: ShareLocale = resolveActiveLocale(locale ?? posterInput?.locale ?? i18nLocale);
+  const activeLocale: ShareLocale = resolveActiveLocale(
+    locale ?? posterInput?.locale ?? metaPosterInput?.locale ?? i18nLocale,
+  );
   const copy = LOCALE_SHARE_CONFIG[activeLocale];
   const zh = makeZhText(activeLocale);
   const tab45Label =
@@ -76,6 +88,12 @@ export function ResultPosterSheet({
             ? '9:16 สตอรี่'
             : '9:16 限時動態';
 
+  const [posterStyle, setPosterStyle] = useState<'result' | 'meta'>(
+    initialStyle ?? (posterInput ? 'result' : 'meta'),
+  );
+  const [lazyMetaInput, setLazyMetaInput] = useState<MetaReportPosterInput | null>(null);
+  const [loadingLazyMeta, setLoadingLazyMeta] = useState(false);
+
   const [previewMode, setPreviewMode] = useState<'4:5' | '9:16' | 'qr'>('4:5');
   const [posterDataUrl, setPosterDataUrl] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -84,38 +102,119 @@ export function ResultPosterSheet({
   const [copiedMode, setCopiedMode] = useState<'summary' | 'link' | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    if (initialStyle) {
+      setPosterStyle(initialStyle);
+    } else if (!posterInput && metaPosterInput) {
+      setPosterStyle('meta');
+    } else if (posterInput && !metaPosterInput) {
+      setPosterStyle('result');
+    }
+  }, [open, initialStyle, posterInput, metaPosterInput]);
+
+  // Lazily fetch /api/meta when opened from TournamentView so the 1-tap Meta Photo Poster works automatically
+  useEffect(() => {
+    if (!open || metaPosterInput || !tournamentId || !posterInput) {
+      setLazyMetaInput(null);
+      return;
+    }
+    let active = true;
+    setLoadingLazyMeta(true);
+    void api
+      .getMeta({ tournamentId, segment: 'ALL' })
+      .then((res) => {
+        if (!active) return;
+        const built = buildMetaReportPosterInput({
+          meta: res,
+          segment: 'ALL',
+          title: posterInput.tournamentName,
+          subtitle: `${posterInput.city}${posterInput.venueAddress ? ` · ${posterInput.venueAddress}` : ''} ｜ ${posterInput.formatLabel}`,
+          scopeBadge: zh('賽事環境實拍報告', 'EVENT META REPORT'),
+          shareUrl: posterInput.shareUrl,
+          joinCode: posterInput.joinCode,
+          locale: i18nLocale,
+        });
+        setLazyMetaInput(built);
+      })
+      .catch(() => {
+        if (active) setLazyMetaInput(null);
+      })
+      .finally(() => {
+        if (active) setLoadingLazyMeta(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, metaPosterInput, tournamentId, posterInput, i18nLocale]);
+
+  const effectiveMetaInput = metaPosterInput ?? lazyMetaInput;
+  const effectiveStyle: 'result' | 'meta' =
+    posterStyle === 'meta' && effectiveMetaInput
+      ? 'meta'
+      : posterInput
+        ? 'result'
+        : 'meta';
+  const canSwitchStyle = Boolean(posterInput && (effectiveMetaInput || loadingLazyMeta || tournamentId));
+
+  const activeTitle =
+    effectiveStyle === 'meta'
+      ? effectiveMetaInput?.title ?? posterInput?.tournamentName ?? 'BX Arena Meta'
+      : posterInput?.tournamentName ?? effectiveMetaInput?.title ?? 'BX Arena';
+  const activeShareUrl =
+    effectiveStyle === 'meta'
+      ? effectiveMetaInput?.shareUrl ?? posterInput?.shareUrl ?? 'https://bxarena.com/meta'
+      : posterInput?.shareUrl ?? effectiveMetaInput?.shareUrl ?? 'https://bxarena.com/meta';
+  const activeJoinCode =
+    effectiveStyle === 'meta'
+      ? effectiveMetaInput?.joinCode ?? posterInput?.joinCode
+      : posterInput?.joinCode ?? effectiveMetaInput?.joinCode;
+
   const aspect: PosterAspect = previewMode === '9:16' ? '9:16' : '4:5';
   const refHandle = user?.handle;
 
   const attributedPosterUrl = useMemo(() => {
-    if (!posterInput) return '';
-    return buildAttributedUrl(posterInput.shareUrl, {
+    if (!activeShareUrl) return '';
+    return buildAttributedUrl(activeShareUrl, {
       refHandle,
-      channel: 'result_poster',
+      channel: effectiveStyle === 'meta' ? 'meta_poster' : 'result_poster',
       locale: activeLocale,
     });
-  }, [posterInput, refHandle, activeLocale]);
+  }, [activeShareUrl, refHandle, activeLocale, effectiveStyle]);
 
   const safeSlug = useMemo(() => {
-    return (posterInput?.joinCode || tournamentId || 'report')
+    return (activeJoinCode || tournamentId || 'report')
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, '-');
-  }, [posterInput?.joinCode, tournamentId]);
+  }, [activeJoinCode, tournamentId]);
 
-  const filename = `beyblade-x-report-${safeSlug}-${aspect === '9:16' ? '9x16' : '4x5'}.png`;
+  const filename = `beyblade-x-${effectiveStyle === 'meta' ? 'meta' : 'report'}-${safeSlug}-${aspect === '9:16' ? '9x16' : '4x5'}.png`;
 
   useEffect(() => {
-    if (!open || !posterInput) return;
+    if (!open) return;
+    if (effectiveStyle === 'meta' && !effectiveMetaInput) return;
+    if (effectiveStyle === 'result' && !posterInput) return;
+
     let active = true;
     setGenerating(true);
     setPngFile(null);
 
-    void generateTournamentResultPoster({
-      ...posterInput,
-      shareUrl: attributedPosterUrl || posterInput.shareUrl,
-      aspect,
-      locale: activeLocale,
-    })
+    const promise =
+      effectiveStyle === 'meta' && effectiveMetaInput
+        ? generateMetaReportPoster({
+            ...effectiveMetaInput,
+            shareUrl: attributedPosterUrl || effectiveMetaInput.shareUrl,
+            aspect,
+            locale: activeLocale,
+          })
+        : generateTournamentResultPoster({
+            ...posterInput!,
+            shareUrl: attributedPosterUrl || posterInput!.shareUrl,
+            aspect,
+            locale: activeLocale,
+          });
+
+    void promise
       .then(async (res) => {
         if (!active) return;
         setPosterDataUrl(res.posterDataUrl);
@@ -134,7 +233,7 @@ export function ResultPosterSheet({
     return () => {
       active = false;
     };
-  }, [open, posterInput, attributedPosterUrl, aspect, activeLocale, filename]);
+  }, [open, effectiveStyle, effectiveMetaInput, posterInput, attributedPosterUrl, aspect, activeLocale, filename]);
 
   useEffect(() => {
     if (!open) return;
@@ -145,46 +244,73 @@ export function ResultPosterSheet({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open || !posterInput) return null;
+  if (!open || (!posterInput && !effectiveMetaInput)) return null;
 
-  const top8 = posterInput.rankings.slice(0, 8);
-  const podiumRows = [
-    {
-      medal: copy.posterPodiumLabels[0],
-      badge: '1ST',
-      name: posterInput.championName || copy.posterPendingLabel,
-      cardClass: 'border-[#FFB020]/50 bg-[#FFB020]/10',
-      labelClass: 'text-[#FFB020]',
-    },
-    {
-      medal: copy.posterPodiumLabels[1],
-      badge: '2ND',
-      name: posterInput.runnerUpName || copy.posterPendingLabel,
-      cardClass: 'border-[#00D4FF]/45 bg-[#00D4FF]/10',
-      labelClass: 'text-[#00D4FF]',
-    },
-    {
-      medal: copy.posterPodiumLabels[2],
-      badge: '3RD',
-      name: posterInput.thirdPlaceName || copy.posterPendingLabel,
-      cardClass: 'border-[#10B981]/45 bg-[#10B981]/10',
-      labelClass: 'text-[#10B981]',
-    },
-    {
-      medal: copy.posterPodiumLabels[3],
-      badge: '4TH',
-      name: posterInput.fourthPlaceName || copy.posterPendingLabel,
-      cardClass: 'border-[#D97706]/45 bg-[#D97706]/10',
-      labelClass: 'text-[#F59E0B]',
-    },
-  ];
+  const top8 = posterInput?.rankings.slice(0, 8) ?? [];
+  const podiumRows = posterInput
+    ? [
+        {
+          medal: copy.posterPodiumLabels[0],
+          badge: '1ST',
+          name: posterInput.championName || copy.posterPendingLabel,
+          cardClass: 'border-[#FFB020]/50 bg-[#FFB020]/10',
+          labelClass: 'text-[#FFB020]',
+        },
+        {
+          medal: copy.posterPodiumLabels[1],
+          badge: '2ND',
+          name: posterInput.runnerUpName || copy.posterPendingLabel,
+          cardClass: 'border-[#00D4FF]/45 bg-[#00D4FF]/10',
+          labelClass: 'text-[#00D4FF]',
+        },
+        {
+          medal: copy.posterPodiumLabels[2],
+          badge: '3RD',
+          name: posterInput.thirdPlaceName || copy.posterPendingLabel,
+          cardClass: 'border-[#10B981]/45 bg-[#10B981]/10',
+          labelClass: 'text-[#10B981]',
+        },
+        {
+          medal: copy.posterPodiumLabels[3],
+          badge: '4TH',
+          name: posterInput.fourthPlaceName || copy.posterPendingLabel,
+          cardClass: 'border-[#D97706]/45 bg-[#D97706]/10',
+          labelClass: 'text-[#F59E0B]',
+        },
+      ]
+    : [];
 
   const buildSummaryText = (channel: string) => {
-    const url = buildAttributedUrl(posterInput.shareUrl, {
+    const url = buildAttributedUrl(activeShareUrl, {
       refHandle,
       channel,
       locale: activeLocale,
     });
+
+    if (effectiveStyle === 'meta' && effectiveMetaInput) {
+      const m = effectiveMetaInput;
+      const lines = [
+        `【${m.title}｜${zh('冠軍 3on3 與環境數據戰報', 'Champion 3on3 & Meta Report')}】`,
+        `${m.subtitle}`,
+        `${m.totalSnapshots} ${zh('份配置快照', 'decks')} · ${m.totalMatches} ${zh('場對局', 'matches')} · ${m.totalBouts} ${zh('實盤小局', 'verified bouts')}`,
+      ];
+      if (m.championDeckSlots && m.championDeckSlots.length > 0) {
+        lines.push('', `👑 ${zh('冠軍', 'Champion')}: ${m.championName || 'TBD'}`);
+        m.championDeckSlots.forEach((s) => lines.push(`  #${s.slotIndex} ${s.displayName}`));
+      }
+      if (m.topParts.length > 0) {
+        lines.push('', `🔥 ${zh('出場率 Top 5 零件', 'Top 5 Picked Parts')}:`);
+        m.topParts.slice(0, 5).forEach((p, idx) =>
+          lines.push(
+            `  ${idx + 1}. ${p.displayName} (${(p.usageShare * 100).toFixed(1)}% · WR ${(p.matchWinRate * 100).toFixed(0)}%)`,
+          ),
+        );
+      }
+      lines.push('', `${zh('完整環境圖表', 'Full Meta Analytics')}: ${url}`);
+      return lines.join('\n');
+    }
+
+    if (!posterInput) return url;
     const venue = posterInput.venueAddress
       ? `${posterInput.city} · ${posterInput.venueAddress}`
       : posterInput.city;
@@ -274,7 +400,7 @@ export function ResultPosterSheet({
   };
 
   const shareSummaryText = buildSummaryText('group_copy');
-  const directCopyUrl = buildAttributedUrl(posterInput.shareUrl, {
+  const directCopyUrl = buildAttributedUrl(activeShareUrl, {
     refHandle,
     channel: 'copy_link',
     locale: activeLocale,
@@ -283,8 +409,11 @@ export function ResultPosterSheet({
   const lineText = buildSummaryText('line');
   const lineUrl = buildLineShareUrl(lineText);
   const xShareUrl = buildXShareUrl({
-    text: `${posterInput.tournamentName} · 1ST ${posterInput.championName || 'TBD'} / 2ND ${posterInput.runnerUpName || 'TBD'} / 3RD ${posterInput.thirdPlaceName || 'TBD'}`,
-    url: buildAttributedUrl(posterInput.shareUrl, {
+    text:
+      effectiveStyle === 'meta' && effectiveMetaInput
+        ? `${effectiveMetaInput.title} · Meta Report (${effectiveMetaInput.totalMatches} matches)`
+        : `${activeTitle} · 1ST ${posterInput?.championName || 'TBD'} / 2ND ${posterInput?.runnerUpName || 'TBD'} / 3RD ${posterInput?.thirdPlaceName || 'TBD'}`,
+    url: buildAttributedUrl(activeShareUrl, {
       refHandle,
       channel: 'x',
       locale: activeLocale,
@@ -312,9 +441,9 @@ export function ResultPosterSheet({
   const handleNativeShare = async () => {
     const result = await shareNativePosterFile({
       pngFile,
-      title: `${posterInput.tournamentName} · ${copy.posterResultHeader}`,
+      title: `${activeTitle} · ${effectiveStyle === 'meta' ? 'Meta Report' : copy.posterResultHeader}`,
       text: buildSummaryText('native_share'),
-      url: buildAttributedUrl(posterInput.shareUrl, {
+      url: buildAttributedUrl(activeShareUrl, {
         refHandle,
         channel: 'native_share',
         locale: activeLocale,
@@ -343,7 +472,7 @@ export function ResultPosterSheet({
       className="safe-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
-      aria-label={zh('賽事戰報與最終排名海報', 'Tournament Result & Rankings Poster')}
+      aria-label={zh('賽事戰報與環境海報', 'Tournament Result & Meta Poster')}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -352,15 +481,64 @@ export function ResultPosterSheet({
         <div className="bezel-inner p-5 sm:p-7">
           <div className="flex items-start justify-between gap-3 border-b border-white/8 pb-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020]">
-                <Trophy size={14} weight="fill" />
-                <span>{copy.resultBadge}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#FFB020]">
+                  {effectiveStyle === 'meta' ? (
+                    <Sparkle size={14} weight="fill" />
+                  ) : (
+                    <Trophy size={14} weight="fill" />
+                  )}
+                  <span>
+                    {effectiveStyle === 'meta'
+                      ? zh('冠軍 3on3 ＋ 環境實拍海報', 'Champion 3on3 + Meta Photo Poster')
+                      : copy.resultBadge}
+                  </span>
+                </div>
+
+                {canSwitchStyle && (
+                  <div className="inline-flex rounded-full border border-white/12 bg-[#05070B] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPosterStyle('result')}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                        effectiveStyle === 'result'
+                          ? 'bg-[#FFB020] text-[#05070B]'
+                          : 'text-[#A6B4C8] hover:text-white'
+                      }`}
+                    >
+                      <Trophy size={12} weight="bold" />
+                      <span>{zh('名次戰報', 'Podium')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!effectiveMetaInput && loadingLazyMeta}
+                      onClick={() => setPosterStyle('meta')}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                        effectiveStyle === 'meta'
+                          ? 'bg-[#00D4FF] text-[#05070B]'
+                          : 'text-[#A6B4C8] hover:text-white'
+                      }`}
+                    >
+                      <ChartBar size={12} weight="bold" />
+                      <span>
+                        {loadingLazyMeta
+                          ? zh('載入環境中…', 'Loading Meta…')
+                          : zh('冠軍 3on3 ＋ 環境實拍', '3on3 + Meta Photo')}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
               <h2 className="font-display mt-2 text-lg font-bold text-[#F4F7FA] sm:text-xl">
-                {posterInput.tournamentName}
+                {activeTitle}
               </h2>
               <p className="mt-0.5 text-xs text-[#A6B4C8]">
-                {copy.posterResultFooterTitle}
+                {effectiveStyle === 'meta'
+                  ? zh(
+                      '自動合成實拍零件圖與出場率統計，一鍵保存發社群／WhatsApp／IG 動態',
+                      'Auto-rendered with real photographed part images & pick-rate telemetry for group sharing',
+                    )
+                  : copy.posterResultFooterTitle}
               </p>
             </div>
             <button
@@ -427,7 +605,8 @@ export function ResultPosterSheet({
               ) : previewMode !== 'qr' && posterDataUrl ? (
                 <img
                   src={posterDataUrl}
-                  alt={`${posterInput.tournamentName} ${zh('戰報海報', 'Result Poster')}`}
+                  alt={`${activeTitle} ${effectiveStyle === 'meta' ? zh('環境實拍海報', 'Meta Photo Poster') : zh('戰報海報', 'Result Poster')}`}
+                  data-testid={effectiveStyle === 'meta' ? 'meta-poster-img' : 'result-poster-img'}
                   className={`rounded-2xl border border-white/12 shadow-[0_20px_50px_rgba(0,0,0,0.65)] ${
                     previewMode === '9:16' ? 'w-full max-w-[240px]' : 'w-full max-w-[310px]'
                   }`}
@@ -437,7 +616,7 @@ export function ResultPosterSheet({
                   {qrDataUrl && (
                     <img
                       src={qrDataUrl}
-                      alt={`${zh('賽事戰報二維碼', 'Result QR')} ${posterInput.tournamentName}`}
+                      alt={`${zh('賽事戰報二維碼', 'Result QR')} ${activeTitle}`}
                       className="h-52 w-52"
                     />
                   )}
@@ -445,9 +624,9 @@ export function ResultPosterSheet({
                     <QrCode size={15} weight="bold" />
                     <span>{copy.posterResultFooterTitle}</span>
                   </div>
-                  {posterInput.joinCode && (
+                  {activeJoinCode && (
                     <div className="mt-1 font-mono-num text-sm font-bold tracking-wider text-slate-700">
-                      {posterInput.joinCode}
+                      {activeJoinCode}
                     </div>
                   )}
                 </div>
@@ -460,98 +639,195 @@ export function ResultPosterSheet({
               )}
             </div>
 
-            {/* Right: Podium, Top 8 Rankings & Viral Export Controls */}
+            {/* Right: Podium OR Meta Photo Breakdown & Viral Export Controls */}
             <div className="flex flex-col justify-between space-y-4 md:col-span-7">
-              <div className="space-y-4">
-                {/* Podium 4-Card Grid */}
-                <div>
-                  <div className="mb-2 flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F7FA]">
-                      <Medal size={15} weight="fill" className="text-[#FFB020]" />
-                      <span>{zh('前四名榮譽榜 (TOP 4)', 'Top 4 Podium')}</span>
-                    </span>
-                    <span className="font-mono-num text-[11px] text-[#8B97A8]">
-                      {posterInput.playerCount} · {posterInput.totalMatches} matches
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {podiumRows.map((item) => (
-                      <div
-                        key={item.badge}
-                        className={`rounded-2xl border px-3.5 py-2.5 ${item.cardClass}`}
-                      >
-                        <div className={`flex items-center justify-between text-[11px] font-bold ${item.labelClass}`}>
-                          <span className="truncate">{item.medal}</span>
-                          <span className="font-mono-num">{item.badge}</span>
-                        </div>
-                        <div className="mt-1 truncate text-sm font-bold text-[#F4F7FA]">
-                          {item.name}
-                        </div>
+              {effectiveStyle === 'meta' && effectiveMetaInput ? (
+                <div className="space-y-4">
+                  {/* Champion 3on3 Photo Summary or Top 3 Combos */}
+                  {effectiveMetaInput.championDeckSlots &&
+                  effectiveMetaInput.championDeckSlots.length > 0 ? (
+                    <div className="rounded-2xl border border-[#FFB020]/35 bg-[#FFB020]/8 p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[#FFB020]">
+                          <Trophy size={15} weight="fill" />
+                          <span>
+                            {zh('冠軍 3on3 實拍配置', 'Champion 3on3')} ·{' '}
+                            {effectiveMetaInput.championName || 'TBD'}
+                          </span>
+                        </span>
+                        <span className="font-mono-num text-[10px] text-[#A6B4C8]">
+                          {effectiveMetaInput.totalSnapshots} {zh('份配置', 'decks')}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Top 8 Unified Rankings Preview */}
-                <div className="rounded-2xl border border-white/10 bg-[#05070B] p-3.5">
-                  <div className="mb-2 flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#F4F7FA]">TOP 8</span>
-                    <span className="rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
-                      {posterInput.statusLabel}
-                    </span>
-                  </div>
-                  {top8.length === 0 ? (
-                    <div className="py-4 text-center text-xs text-[#6E7E94]">—</div>
-                  ) : (
-                    <div className="divide-y divide-white/6">
-                      {top8.map((row, idx) => {
-                        const isTopCut = row.stageTag
-                          ? row.stageTag === 'TOPCUT'
-                          : row.stageLabel === '淘汰賽' || row.stageLabel === '淘汰赛';
-                        return (
+                      <div className="space-y-2">
+                        {effectiveMetaInput.championDeckSlots.map((slot) => (
                           <div
-                            key={`${row.rankLabel}-${row.playerName}-${idx}`}
-                            className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                            key={slot.slotIndex}
+                            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#05070B]/90 px-3 py-2"
                           >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span
-                                className={`min-w-[58px] shrink-0 whitespace-nowrap font-mono-num font-bold ${
-                                  idx === 0
-                                    ? 'text-[#FFB020]'
-                                    : idx <= 2
-                                      ? 'text-[#00D4FF]'
-                                      : idx === 3
-                                        ? 'text-[#F59E0B]'
-                                        : 'text-[#8B97A8]'
-                                }`}
-                              >
-                                {row.rankLabel}
-                              </span>
-                              <span className="truncate font-semibold text-[#F4F7FA]">
-                                {row.playerName}
-                              </span>
+                            <span className="rounded-lg bg-[#FFB020]/15 px-2 py-0.5 font-mono-num text-[11px] font-black text-[#FFB020]">
+                              #{slot.slotIndex}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {slot.imageUrls.slice(0, 4).map((u, i) => (
+                                <img
+                                  key={`${u}-${i}`}
+                                  src={u}
+                                  alt=""
+                                  className="h-8 w-8 rounded-lg border border-white/10 bg-[#0B0F17] object-contain p-0.5"
+                                />
+                              ))}
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  isTopCut
-                                    ? 'bg-[#00D4FF]/15 text-[#00D4FF]'
-                                    : 'bg-white/8 text-[#CBD5E1]'
-                                }`}
-                              >
-                                {row.stageLabel}
-                              </span>
-                              <span className="font-mono-num text-[11px] text-[#A6B4C8]">
-                                {row.recordLabel}
-                              </span>
+                            <span className="min-w-0 truncate text-xs font-bold text-[#F4F7FA]">
+                              {slot.displayName}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Top-5 Pick-Rate Parts Preview */}
+                  <div className="rounded-2xl border border-white/10 bg-[#05070B] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#00D4FF]">
+                        <ChartBar size={14} weight="bold" />
+                        <span>{zh('出場率 TOP 5 零件實拍榜', 'Top 5 Pick-Rate Parts')}</span>
+                      </span>
+                      <span className="font-mono-num text-[10px] text-[#8B97A8]">
+                        {effectiveMetaInput.totalMatches} matches · {effectiveMetaInput.totalBouts} bouts
+                      </span>
+                    </div>
+                    {effectiveMetaInput.topParts.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-[#6E7E94]">
+                        {zh('尚無足夠公開賽事數據', 'No public tournament part stats yet')}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {effectiveMetaInput.topParts.slice(0, 5).map((p, idx) => (
+                          <div
+                            key={p.canonicalMoldId}
+                            className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-[#0B0F17] px-2.5 py-2"
+                          >
+                            <span className="w-5 shrink-0 font-mono-num text-[11px] font-bold text-[#FFB020]">
+                              #{idx + 1}
+                            </span>
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.displayName}
+                                className="h-9 w-9 shrink-0 rounded-lg border border-white/10 bg-[#05070B] object-contain p-0.5"
+                              />
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-bold text-[#F4F7FA]">
+                                {p.displayName}
+                              </div>
+                              <div className="font-mono-num text-[10px] text-[#8B97A8]">
+                                <span className="font-bold text-[#00D4FF]">
+                                  {(p.usageShare * 100).toFixed(1)}%
+                                </span>{' '}
+                                · WR {(p.matchWinRate * 100).toFixed(0)}% · ×{p.usageCount}
+                              </div>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Podium 4-Card Grid */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#F4F7FA]">
+                        <Medal size={15} weight="fill" className="text-[#FFB020]" />
+                        <span>{zh('前四名榮譽榜 (TOP 4)', 'Top 4 Podium')}</span>
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#8B97A8]">
+                        {posterInput?.playerCount ?? 0} · {posterInput?.totalMatches ?? 0} matches
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {podiumRows.map((item) => (
+                        <div
+                          key={item.badge}
+                          className={`rounded-2xl border px-3.5 py-2.5 ${item.cardClass}`}
+                        >
+                          <div className={`flex items-center justify-between text-[11px] font-bold ${item.labelClass}`}>
+                            <span className="truncate">{item.medal}</span>
+                            <span className="font-mono-num">{item.badge}</span>
+                          </div>
+                          <div className="mt-1 truncate text-sm font-bold text-[#F4F7FA]">
+                            {item.name}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Top 8 Unified Rankings Preview */}
+                  <div className="rounded-2xl border border-white/10 bg-[#05070B] p-3.5">
+                    <div className="mb-2 flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#F4F7FA]">TOP 8</span>
+                      <span className="rounded-full border border-[#FFB020]/35 bg-[#FFB020]/10 px-2 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                        {posterInput?.statusLabel ?? ''}
+                      </span>
+                    </div>
+                    {top8.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-[#6E7E94]">—</div>
+                    ) : (
+                      <div className="divide-y divide-white/6">
+                        {top8.map((row, idx) => {
+                          const isTopCut = row.stageTag
+                            ? row.stageTag === 'TOPCUT'
+                            : row.stageLabel === '淘汰賽' || row.stageLabel === '淘汰赛';
+                          return (
+                            <div
+                              key={`${row.rankLabel}-${row.playerName}-${idx}`}
+                              className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={`min-w-[58px] shrink-0 whitespace-nowrap font-mono-num font-bold ${
+                                    idx === 0
+                                      ? 'text-[#FFB020]'
+                                      : idx <= 2
+                                        ? 'text-[#00D4FF]'
+                                        : idx === 3
+                                          ? 'text-[#F59E0B]'
+                                          : 'text-[#8B97A8]'
+                                  }`}
+                                >
+                                  {row.rankLabel}
+                                </span>
+                                <span className="truncate font-semibold text-[#F4F7FA]">
+                                  {row.playerName}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    isTopCut
+                                      ? 'bg-[#00D4FF]/15 text-[#00D4FF]'
+                                      : 'bg-white/8 text-[#CBD5E1]'
+                                  }`}
+                                >
+                                  {row.stageLabel}
+                                </span>
+                                <span className="font-mono-num text-[11px] text-[#A6B4C8]">
+                                  {row.recordLabel}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="space-y-2.5 border-t border-white/8 pt-4">

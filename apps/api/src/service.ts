@@ -81,6 +81,7 @@ import {
   type AdvantageType,
   type BeyComboInput,
   type BeyType,
+  type BoutProvenance,
   type BracketFormat,
   type BracketMatchNode,
   type BracketSlotRef,
@@ -115,6 +116,7 @@ import {
   type OpsAuditEntryType,
   type PartCategory,
   type PartLine,
+  type PartSynergyEntry,
   type PlayerDeckRegistration,
   type RatchetKind,
   type RefereeActivityStats,
@@ -236,6 +238,7 @@ import type {
   AccountLinkCodeRecord,
   ArenaRepository,
   ArenaStoreSnapshot,
+  ChampionDeckSnapshotDto,
   ClientReleasesInfo,
   AuthUserDto,
   ClubAnnouncementRecord,
@@ -265,7 +268,9 @@ import type {
   HonestEcosystemPulseResponse,
   JoinPreviewResponse,
   LeaderboardRegionCode,
+  LoadoutCombatStats,
   MatchLedgerRecord,
+  MetaAppliedFilters,
   MoldGroupWithSvg,
   MyManagedEventItem,
   MyRegisteredEventItem,
@@ -3031,20 +3036,125 @@ export class ArenaService {
     });
   }
 
-  private computeTournamentMetagame(tournaments: readonly TournamentRecord[]): MetagameTelemetryReport {
+  private inferLedgerBoutProvenance(ledger: MatchLedgerRecord): BoutProvenance {
+    if (ledger.boutProvenance === 'SCORE_ONLY' || ledger.boutProvenance === 'VERIFIED_BOUTS') {
+      return ledger.boutProvenance;
+    }
+    const hasSynthetic = ledger.events.some((ev) => ev.eventId.includes('-syn-'));
+    return hasSynthetic ? 'SCORE_ONLY' : 'VERIFIED_BOUTS';
+  }
+
+  private extractTournamentTopPlacements(t: TournamentRecord): {
+    championPlayerId: string | null;
+    topFourPlayerIds: Set<string>;
+  } {
+    const topFourPlayerIds = new Set<string>();
+    let championPlayerId: string | null = t.topCutBracket?.championId ?? null;
+    if (championPlayerId) {
+      topFourPlayerIds.add(championPlayerId);
+    }
+
+    if (t.topCutBracket) {
+      if (t.topCutBracket.championId) {
+        championPlayerId = t.topCutBracket.championId;
+        topFourPlayerIds.add(t.topCutBracket.championId);
+      }
+      if (t.topCutBracket.runnerUpId) topFourPlayerIds.add(t.topCutBracket.runnerUpId);
+      if (t.topCutBracket.thirdPlaceId) topFourPlayerIds.add(t.topCutBracket.thirdPlaceId);
+      if (t.topCutBracket.fourthPlaceId) topFourPlayerIds.add(t.topCutBracket.fourthPlaceId);
+      const nodes = Object.values(t.topCutBracket.matches);
+      const finalsNodes = nodes.filter((n) => n.lane === 'FINALS');
+      for (const fn of finalsNodes) {
+        if (fn.winnerId) {
+          if (!championPlayerId) championPlayerId = fn.winnerId;
+          topFourPlayerIds.add(fn.winnerId);
+        }
+        if (fn.loserId) topFourPlayerIds.add(fn.loserId);
+      }
+      const maxUpperRound = Math.max(
+        0,
+        ...nodes.filter((n) => n.lane === 'UPPER').map((n) => n.round),
+      );
+      for (const n of nodes) {
+        if (n.lane === 'UPPER' && n.round >= Math.max(1, maxUpperRound - 1)) {
+          if (n.p1Id) topFourPlayerIds.add(n.p1Id);
+          if (n.p2Id) topFourPlayerIds.add(n.p2Id);
+        }
+      }
+    } else if (t.status === 'COMPLETED') {
+      const standings = this.computeEnrichedStandings(t);
+      if (standings[0]) championPlayerId = standings[0].playerId;
+      for (const row of standings.slice(0, 4)) {
+        topFourPlayerIds.add(row.playerId);
+      }
+    }
+
+    return { championPlayerId, topFourPlayerIds };
+  }
+
+  private computeTournamentMetagame(
+    tournaments: readonly TournamentRecord[],
+    options: { enforceAntiLeakage?: boolean; skillTier?: 'ALL' | 'HIGH_ELO' } = {},
+  ): {
+    report: MetagameTelemetryReport;
+    excludedInProgressCount: number;
+  } {
     const snapshots = [];
     const matches: TelemetryMatchRecord[] = [];
+    const playerRatings: Record<string, number> = {};
+    const championPlayerIds = new Set<string>();
+    const topFourPlayerIds = new Set<string>();
+    let excludedInProgressCount = 0;
 
     for (const t of tournaments) {
+      const isFinished = t.status === 'COMPLETED';
+      const swissOpenPublic =
+        isFinished ||
+        t.deckVisibility === 'OPEN_ALL_PHASES' ||
+        (t.deckVisibility === 'CLOSED_SWISS_OPEN_TOPCUT' &&
+          (t.status === 'TOPCUT' || t.status === 'PHASE_2_UNLOCK_WINDOW'));
+
+      if (options.enforceAntiLeakage && !swissOpenPublic) {
+        excludedInProgressCount += 1;
+        continue;
+      }
+
+      const { championPlayerId, topFourPlayerIds: tTop4 } = this.extractTournamentTopPlacements(t);
+      if (championPlayerId) championPlayerIds.add(championPlayerId);
+      for (const pid of tTop4) topFourPlayerIds.add(pid);
+
+      const allowedPlayerIds = new Set<string>();
+      for (const p of t.players) {
+        const rating = this.store.glickoRatings[p.playerId]?.rating ?? 1500;
+        playerRatings[p.playerId] = rating;
+        if (options.skillTier !== 'HIGH_ELO' || rating >= 1525 || tTop4.has(p.playerId)) {
+          allowedPlayerIds.add(p.playerId);
+        }
+      }
+
+      const includedSnapshotIds = new Set<string>();
       for (const reg of t.deckRegistrations) {
-        if (reg.phase1Snapshot) snapshots.push(reg.phase1Snapshot);
-        if (reg.phase2Snapshot) snapshots.push(reg.phase2Snapshot);
+        if (!allowedPlayerIds.has(reg.playerId)) continue;
+        if (reg.phase1Snapshot) {
+          snapshots.push(reg.phase1Snapshot);
+          includedSnapshotIds.add(reg.phase1Snapshot.snapshotId);
+        }
+        if (reg.phase2Snapshot) {
+          snapshots.push(reg.phase2Snapshot);
+          includedSnapshotIds.add(reg.phase2Snapshot.snapshotId);
+        }
       }
 
       for (const rec of Object.values(t.matchLedgers)) {
         if (rec.events.length === 0) continue;
+        if (
+          !includedSnapshotIds.has(rec.config.p1DeckSnapshotId) ||
+          !includedSnapshotIds.has(rec.config.p2DeckSnapshotId)
+        ) {
+          continue;
+        }
         const reduced = reduceMatchEvents(rec.config, rec.events);
-        if (reduced.activeBouts.length === 0) continue;
+        if (reduced.activeBouts.length === 0 && !reduced.winnerId) continue;
         matches.push({
           matchId: rec.matchId,
           phase: rec.phase === 'TOPCUT' ? 'TOPCUT' : 'SWISS',
@@ -3054,15 +3164,22 @@ export class ArenaService {
           p2DeckSnapshotId: rec.config.p2DeckSnapshotId,
           winnerId: reduced.winnerId ?? rec.config.p1Id,
           bouts: reduced.activeBouts,
+          boutProvenance: this.inferLedgerBoutProvenance(rec),
         });
       }
     }
 
-    return computeMetagameReport({
-      snapshots,
-      matches,
-      catalog: DEFAULT_PART_CATALOG,
-    });
+    return {
+      report: computeMetagameReport({
+        snapshots,
+        matches,
+        catalog: DEFAULT_PART_CATALOG,
+        playerRatings,
+        championPlayerIds,
+        topFourPlayerIds,
+      }),
+      excludedInProgressCount,
+    };
   }
 
   private buildGlickoLeaderboard(
@@ -3516,7 +3633,7 @@ export class ArenaService {
       effectiveViewerPlayerId,
       effectiveViewerRole,
     );
-    const metagame = this.computeTournamentMetagame([t]);
+    const { report: metagame } = this.computeTournamentMetagame([t]);
     const glickoLeaderboard = this.buildGlickoLeaderboard([t]);
 
     const players = t.players.map((p) => {
@@ -4005,6 +4122,7 @@ export class ArenaService {
         confirmedByRole: 'JUDGE',
       });
       ledger.events = events;
+      ledger.boutProvenance = 'VERIFIED_BOUTS';
     } else {
       ledger.events = buildSyntheticBoutsForScore({
         config: ledger.config,
@@ -4014,6 +4132,7 @@ export class ArenaService {
         actorId,
         baseTimeMs: nowMs,
       });
+      ledger.boutProvenance = 'SCORE_ONLY';
     }
 
     const reduced = reduceMatchEvents(ledger.config, ledger.events);
@@ -4711,28 +4830,248 @@ export class ArenaService {
 
   // --- 6. Metagame Telemetry & Entity-Anchored Discussions ---
 
+  private resolveTournamentChampionDeck(t: TournamentRecord): ChampionDeckSnapshotDto | null {
+    const isVisible =
+      t.status === 'COMPLETED' ||
+      t.deckVisibility === 'OPEN_ALL_PHASES' ||
+      (t.deckVisibility === 'CLOSED_SWISS_OPEN_TOPCUT' && t.status === 'TOPCUT');
+    if (!isVisible) return null;
+
+    const { championPlayerId } = this.extractTournamentTopPlacements(t);
+    const standings = this.computeEnrichedStandings(t);
+    const targetPlayerId = championPlayerId ?? standings[0]?.playerId ?? null;
+    if (!targetPlayerId) return null;
+
+    const reg = t.deckRegistrations.find((r) => r.playerId === targetPlayerId);
+    const snap = reg?.phase2Snapshot ?? reg?.phase1Snapshot ?? null;
+    if (!snap) return null;
+
+    const player = t.players.find((p) => p.playerId === targetPlayerId);
+    const stRow = standings.find((r) => r.playerId === targetPlayerId);
+    const recordLabel = stRow ? `${stRow.wins}W - ${stRow.losses}L` : 'CHAMPION';
+    return {
+      playerId: targetPlayerId,
+      playerName: player?.name ?? targetPlayerId,
+      handle: player?.handle ?? targetPlayerId,
+      placementLabel: championPlayerId ? '#1 CHAMPION' : '#1 SEED',
+      recordLabel,
+      phase: snap.phase,
+      slots: snap.slots,
+      canonicalSignatures: snap.canonicalSignatures,
+    };
+  }
+
   getMetagame(params: {
     tournamentId?: string;
     segment?: 'ALL' | 'SWISS' | 'TOPCUT';
+    region?: string;
+    format?: 'ALL' | '3ON3' | '1ON1';
+    windowDays?: number;
+    minPlayers?: number;
+    skillTier?: 'ALL' | 'HIGH_ELO';
+    includePrivate?: boolean;
   }): MetagameTelemetryReport & {
     segment: 'ALL' | 'SWISS' | 'TOPCUT';
     activeSegment: SegmentTelemetryReport;
     glickoLeaderboard: GlickoLeaderboardEntry[];
+    filtersApplied: MetaAppliedFilters;
+    includedTournamentCount: number;
+    excludedInProgressCount: number;
+    championDeck: ChampionDeckSnapshotDto | null;
   } {
-    const tournaments = params.tournamentId
-      ? [this.getTournamentOrThrow(params.tournamentId)]
-      : Object.values(this.store.tournaments);
+    const regionFilter = (params.region ?? 'ALL').trim().toUpperCase() || 'ALL';
+    const formatFilter: 'ALL' | '3ON3' | '1ON1' =
+      params.format === '3ON3' || params.format === '1ON1' ? params.format : 'ALL';
+    const windowDays =
+      typeof params.windowDays === 'number' && Number.isFinite(params.windowDays) && params.windowDays > 0
+        ? Math.floor(params.windowDays)
+        : 0;
+    const minPlayers =
+      typeof params.minPlayers === 'number' && Number.isFinite(params.minPlayers) && params.minPlayers > 0
+        ? Math.floor(params.minPlayers)
+        : 0;
+    const skillTier: 'ALL' | 'HIGH_ELO' =
+      params.skillTier === 'HIGH_ELO' ? 'HIGH_ELO' : 'ALL';
+    const isSingleTournament = Boolean(params.tournamentId);
 
-    const report = this.computeTournamentMetagame(tournaments);
+    let candidates: TournamentRecord[];
+    if (params.tournamentId) {
+      candidates = [this.getTournamentOrThrow(params.tournamentId)];
+    } else {
+      const cutoffMs = windowDays > 0 ? Date.now() - windowDays * 24 * 60 * 60 * 1000 : 0;
+      candidates = Object.values(this.store.tournaments).filter((t) => {
+        if (!params.includePrivate && t.visibility === 'PRIVATE_INVITE_ONLY') {
+          return false;
+        }
+        if (minPlayers > 0 && t.players.length < minPlayers) {
+          return false;
+        }
+        if (cutoffMs > 0) {
+          const ts = Date.parse(t.updatedAt || t.createdAt);
+          if (Number.isFinite(ts) && ts < cutoffMs) return false;
+        }
+        if (regionFilter !== 'ALL' && regionFilter !== 'GLOBAL') {
+          const cc = (t.countryCode ?? '').trim().toUpperCase();
+          if (cc !== regionFilter) return false;
+        }
+        if (formatFilter === '1ON1' && t.matchFormat !== '1ON1_4') {
+          return false;
+        }
+        if (formatFilter === '3ON3' && t.matchFormat === '1ON1_4') {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    const antiLeakageActive = !isSingleTournament;
+    const { report, excludedInProgressCount } = this.computeTournamentMetagame(candidates, {
+      enforceAntiLeakage: antiLeakageActive,
+      skillTier,
+    });
     const segment = params.segment ?? 'ALL';
     const activeSegment =
       segment === 'SWISS' ? report.swiss : segment === 'TOPCUT' ? report.topCut : report.all;
+
+    const championDeck =
+      isSingleTournament && candidates[0]
+        ? this.resolveTournamentChampionDeck(candidates[0])
+        : null;
 
     return {
       ...report,
       segment,
       activeSegment,
-      glickoLeaderboard: this.buildGlickoLeaderboard(tournaments),
+      glickoLeaderboard: this.buildGlickoLeaderboard(candidates),
+      filtersApplied: {
+        tournamentId: params.tournamentId ?? null,
+        segment,
+        region: regionFilter,
+        format: formatFilter,
+        windowDays,
+        minPlayers,
+        skillTier,
+        antiLeakageActive,
+      },
+      includedTournamentCount: Math.max(0, candidates.length - excludedInProgressCount),
+      excludedInProgressCount,
+      championDeck,
+    };
+  }
+
+  getPartSynergyRecommendations(input: {
+    anchorPartId: string;
+    region?: string;
+  }): {
+    anchorPartId: string;
+    anchorMoldId: string;
+    recommendations: Array<PartSynergyEntry & { partnerPartId: string }>;
+    liveMatchSampleSize: number;
+  } {
+    const part = DEFAULT_PART_CATALOG.get(input.anchorPartId.trim());
+    const anchorMoldId = part?.canonicalMoldId ?? input.anchorPartId.trim();
+
+    const moldToPartId = new Map<string, string>();
+    for (const p of DEFAULT_PART_CATALOG.values()) {
+      if (!moldToPartId.has(p.canonicalMoldId)) {
+        moldToPartId.set(p.canonicalMoldId, p.id);
+      }
+    }
+
+    const meta = this.getMetagame({
+      region: input.region,
+      segment: 'ALL',
+      includePrivate: true,
+    });
+    const liveList: Array<PartSynergyEntry & { partnerPartId: string }> = (
+      meta.all.partSynergies[anchorMoldId] ?? []
+    )
+      .filter((entry) => entry.coUsageCount >= 1)
+      .map((entry) => ({
+        ...entry,
+        partnerPartId: DEFAULT_PART_CATALOG.has(entry.partnerMoldId)
+          ? entry.partnerMoldId
+          : (moldToPartId.get(entry.partnerMoldId) ?? entry.partnerMoldId),
+      }))
+      .filter((entry) => DEFAULT_PART_CATALOG.has(entry.partnerPartId));
+
+    const CURATED_BY_TYPE: Record<
+      string,
+      Array<{ partnerPartId: string; partnerCategory: string }>
+    > = {
+      ATTACK: [
+        { partnerPartId: 'ratchet-1-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'ratchet-3-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'bit-lr', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-r', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-f', partnerCategory: 'BIT' },
+        { partnerPartId: 'cx-assist-slash', partnerCategory: 'CX_ASSIST_BLADE' },
+      ],
+      STAMINA: [
+        { partnerPartId: 'ratchet-9-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'ratchet-3-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'bit-b', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-fb', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-lo', partnerCategory: 'BIT' },
+        { partnerPartId: 'cx-assist-wheel', partnerCategory: 'CX_ASSIST_BLADE' },
+      ],
+      DEFENSE: [
+        { partnerPartId: 'ratchet-9-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'ratchet-7-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'bit-h', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-w', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-b', partnerCategory: 'BIT' },
+        { partnerPartId: 'cx-assist-bumper', partnerCategory: 'CX_ASSIST_BLADE' },
+      ],
+      BALANCE: [
+        { partnerPartId: 'ratchet-5-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'ratchet-9-60', partnerCategory: 'RATCHET' },
+        { partnerPartId: 'bit-e', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-p', partnerCategory: 'BIT' },
+        { partnerPartId: 'bit-h', partnerCategory: 'BIT' },
+        { partnerPartId: 'cx-assist-wheel', partnerCategory: 'CX_ASSIST_BLADE' },
+      ],
+    };
+
+    const existingMolds = new Set(liveList.map((e) => e.partnerMoldId));
+    const isCxAnchor =
+      part?.line === 'CX' ||
+      part?.line === 'CX_EXPAND' ||
+      part?.category === 'CX_MAIN_BLADE' ||
+      part?.category === 'CX_METAL_BLADE';
+    const isIntegratedBlade = part?.category === 'UX_EXPAND_BLADE';
+
+    const curatedCandidates = CURATED_BY_TYPE[part?.beyType ?? 'BALANCE'] ?? CURATED_BY_TYPE.BALANCE!;
+    const merged: Array<PartSynergyEntry & { partnerPartId: string }> = [...liveList];
+
+    for (const c of curatedCandidates) {
+      if (merged.length >= 6) break;
+      const partnerDef = DEFAULT_PART_CATALOG.get(c.partnerPartId);
+      if (!partnerDef) continue;
+      if (existingMolds.has(partnerDef.canonicalMoldId)) continue;
+      if (c.partnerCategory === 'CX_ASSIST_BLADE' && !isCxAnchor) continue;
+      if (c.partnerCategory === 'RATCHET' && isIntegratedBlade) continue;
+      existingMolds.add(partnerDef.canonicalMoldId);
+      merged.push({
+        anchorMoldId,
+        partnerMoldId: partnerDef.canonicalMoldId,
+        partnerPartId: partnerDef.id,
+        partnerCategory: c.partnerCategory,
+        coUsageCount: 0,
+        coMatchWins: 0,
+        coMatchLosses: 0,
+        coMatchWinRate: 0,
+        synergyLift: 0,
+        wilsonLower95: 0,
+        source: 'COMMUNITY_BASELINE',
+      });
+    }
+
+    return {
+      anchorPartId: input.anchorPartId,
+      anchorMoldId,
+      recommendations: merged.slice(0, 6),
+      liveMatchSampleSize: meta.all.totalMatches,
     };
   }
 
@@ -5996,16 +6335,143 @@ export class ArenaService {
       finishRadar,
       tournamentsJoined,
       tournamentsOrganized,
-      publicLoadouts: user.garage.filter((l) => l.isPublic),
+      publicLoadouts: user.garage
+        .filter((l) => l.isPublic)
+        .map((l) => ({ ...l, combatStats: this.computeLoadoutCombatStats(user, l) })),
       catalogContributorCount: user.catalogContributorCount ?? 0,
       contributorBadge: resolveContributorBadge(user.catalogContributorCount ?? 0),
       createdAt: user.createdAt,
     };
   }
 
+  private computeLoadoutCombatStats(
+    user: UserAccount,
+    loadout: SavedLoadout,
+  ): LoadoutCombatStats {
+    const targetSigs = new Set<string>(loadout.canonicalSignatures);
+    const ownedPlayerIds = new Set<string>(user.linkedPlayerIds);
+    let tournamentsEntered = 0;
+    let matchWins = 0;
+    let matchLosses = 0;
+    let verifiedBoutWins = 0;
+    let verifiedBoutLosses = 0;
+    const finishWins: Record<'SPIN' | 'OVER' | 'BURST' | 'XTREME', number> = {
+      SPIN: 0,
+      OVER: 0,
+      BURST: 0,
+      XTREME: 0,
+    };
+    let bestPlacementRank = Number.POSITIVE_INFINITY;
+    let bestPlacement: string | null = null;
+    let sawExactDeck = false;
+    let sawOverlap = false;
+
+    for (const t of Object.values(this.store.tournaments)) {
+      const player = t.players.find(
+        (p) =>
+          p.bladerId === user.bladerId ||
+          p.userId === user.bladerId ||
+          ownedPlayerIds.has(p.playerId) ||
+          p.handle.toLowerCase() === user.handle.toLowerCase(),
+      );
+      if (!player) continue;
+
+      const reg = t.deckRegistrations.find((r) => r.playerId === player.playerId);
+      if (!reg) continue;
+
+      const matchedSnapshotIds = new Set<string>();
+      for (const snap of [reg.phase1Snapshot, reg.phase2Snapshot]) {
+        if (!snap) continue;
+        const overlapCount = snap.canonicalSignatures.filter((sig) => targetSigs.has(sig)).length;
+        if (overlapCount === 3) {
+          matchedSnapshotIds.add(snap.snapshotId);
+          sawExactDeck = true;
+        } else if (overlapCount >= 2) {
+          matchedSnapshotIds.add(snap.snapshotId);
+          sawOverlap = true;
+        }
+      }
+
+      if (matchedSnapshotIds.size === 0) continue;
+      tournamentsEntered += 1;
+
+      const { championPlayerId, topFourPlayerIds } = this.extractTournamentTopPlacements(t);
+      if (championPlayerId === player.playerId && bestPlacementRank > 1) {
+        bestPlacementRank = 1;
+        bestPlacement = '#1';
+      } else if (topFourPlayerIds.has(player.playerId) && bestPlacementRank > 4) {
+        bestPlacementRank = 4;
+        bestPlacement = 'Top 4';
+      } else {
+        const stIdx = this.computeEnrichedStandings(t).findIndex(
+          (r) => r.playerId === player.playerId,
+        );
+        if (stIdx >= 0 && stIdx + 1 < bestPlacementRank) {
+          bestPlacementRank = stIdx + 1;
+          bestPlacement = `#${stIdx + 1}`;
+        }
+      }
+
+      for (const ledger of Object.values(t.matchLedgers)) {
+        if (ledger.events.length === 0) continue;
+        const isP1 =
+          ledger.config.p1Id === player.playerId &&
+          matchedSnapshotIds.has(ledger.config.p1DeckSnapshotId);
+        const isP2 =
+          ledger.config.p2Id === player.playerId &&
+          matchedSnapshotIds.has(ledger.config.p2DeckSnapshotId);
+        if (!isP1 && !isP2) continue;
+
+        const reduced = reduceMatchEvents(ledger.config, ledger.events);
+        if (reduced.status !== 'COMPLETED' || !reduced.winnerId) continue;
+
+        if (reduced.winnerId === player.playerId) matchWins += 1;
+        else matchLosses += 1;
+
+        if (this.inferLedgerBoutProvenance(ledger) === 'VERIFIED_BOUTS') {
+          const mySide = isP1 ? 'P1' : 'P2';
+          for (const bout of reduced.activeBouts) {
+            if (bout.winnerSide === mySide) {
+              verifiedBoutWins += 1;
+              finishWins[bout.finishType] += 1;
+            } else {
+              verifiedBoutLosses += 1;
+            }
+          }
+        }
+      }
+    }
+
+    const matchesPlayed = matchWins + matchLosses;
+    let topFinishType: 'SPIN' | 'OVER' | 'BURST' | 'XTREME' | null = null;
+    let maxFinish = 0;
+    for (const k of ['XTREME', 'BURST', 'OVER', 'SPIN'] as const) {
+      if (finishWins[k] > maxFinish) {
+        maxFinish = finishWins[k];
+        topFinishType = k;
+      }
+    }
+
+    return {
+      tournamentsEntered,
+      matchesPlayed,
+      matchWins,
+      matchLosses,
+      matchWinRate: matchesPlayed > 0 ? matchWins / matchesPlayed : 0,
+      verifiedBoutWins,
+      verifiedBoutLosses,
+      topFinishType,
+      bestPlacement,
+      matchMode: sawExactDeck ? 'EXACT_DECK' : sawOverlap ? 'COMBO_OVERLAP' : 'UNPLAYED',
+    };
+  }
+
   listGarage(user: UserAccount): { loadouts: SavedLoadout[]; total: number } {
     return {
-      loadouts: [...user.garage],
+      loadouts: user.garage.map((l) => ({
+        ...l,
+        combatStats: this.computeLoadoutCombatStats(user, l),
+      })),
       total: user.garage.length,
     };
   }

@@ -1871,9 +1871,34 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltAren
     const segUpper = (query.segment ?? 'ALL').toUpperCase();
     const segment: 'ALL' | 'SWISS' | 'TOPCUT' =
       segUpper === 'SWISS' ? 'SWISS' : segUpper === 'TOPCUT' ? 'TOPCUT' : 'ALL';
+    const formatUpper = (query.format ?? 'ALL').toUpperCase();
+    const format: 'ALL' | '3ON3' | '1ON1' =
+      formatUpper === '3ON3' ? '3ON3' : formatUpper === '1ON1' ? '1ON1' : 'ALL';
+    const skillUpper = (query.skillTier ?? 'ALL').toUpperCase();
+    const skillTier: 'ALL' | 'HIGH_ELO' = skillUpper === 'HIGH_ELO' ? 'HIGH_ELO' : 'ALL';
+    const windowDays = query.windowDays ? Number.parseInt(query.windowDays, 10) : 0;
+    const minPlayers = query.minPlayers ? Number.parseInt(query.minPlayers, 10) : 0;
     return service.getMetagame({
       tournamentId: query.tournamentId?.trim() || undefined,
       segment,
+      region: query.region?.trim() || undefined,
+      format,
+      windowDays: Number.isFinite(windowDays) ? windowDays : 0,
+      minPlayers: Number.isFinite(minPlayers) ? minPlayers : 0,
+      skillTier,
+      includePrivate: query.includePrivate === 'true',
+    });
+  });
+
+  app.get('/api/meta/synergy', async (req) => {
+    const query = req.query as Record<string, string | undefined>;
+    const anchorPartId = query.anchorPartId?.trim();
+    if (!anchorPartId) {
+      throw new HttpServiceError(400, 'ANCHOR_PART_REQUIRED', 'anchorPartId query parameter is required.');
+    }
+    return service.getPartSynergyRecommendations({
+      anchorPartId,
+      region: query.region?.trim() || undefined,
     });
   });
 

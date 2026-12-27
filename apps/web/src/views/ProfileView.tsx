@@ -1372,6 +1372,75 @@ export function ProfileView({ mode, handle, onNavigate }: ProfileViewProps) {
                       );
                     })}
                   </div>
+
+                  {/* Personal Garage Combat Telemetry Badge Bar */}
+                  {(() => {
+                    const stats = item.combatStats;
+                    if (!stats || (stats.tournamentsEntered === 0 && stats.matchesPlayed === 0)) {
+                      return (
+                        <div
+                          data-testid={`garage-combat-stats-${itemIdx}`}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-white/10 bg-[#070B13] px-3 py-2 text-[11px] text-[#6E7E94]"
+                        >
+                          <span>
+                            {isEN
+                              ? 'Unplayed in tournaments · Equip when joining to auto-track win rate'
+                              : isCN
+                                ? '尚未上阵实战 · 报名参赛一键套用后自动记录出赛与胜率'
+                                : '尚未上陣實戰 · 報名參賽一鍵套用後自動記錄出賽與勝率'}
+                          </span>
+                        </div>
+                      );
+                    }
+                    const wrPct = (stats.matchWinRate * 100).toFixed(1);
+                    const wrColor =
+                      stats.matchWinRate >= 0.55
+                        ? 'text-[#10B981]'
+                        : stats.matchWinRate >= 0.45
+                          ? 'text-[#00D4FF]'
+                          : 'text-[#FF8CA0]';
+                    return (
+                      <div
+                        data-testid={`garage-combat-stats-${itemIdx}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00D4FF]/25 bg-gradient-to-r from-[#00D4FF]/8 via-[#070C16] to-[#FFB020]/6 px-3 py-2 text-[11px]"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-num">
+                          <span className="text-[#A6B4C8]">
+                            {isEN ? 'Events' : isCN ? '参战' : '參戰'}{' '}
+                            <strong className="text-[#F4F7FA]">{stats.tournamentsEntered}</strong>
+                          </span>
+                          {stats.matchesPlayed > 0 ? (
+                            <span className={`font-extrabold ${wrColor}`}>
+                              {stats.matchWins}W-{stats.matchLosses}L ({wrPct}%)
+                            </span>
+                          ) : (
+                            <span className="text-[#8B97A8]">
+                              {isEN ? 'Awaiting match results' : isCN ? '等待首场对局结算' : '等待首場對局結算'}
+                            </span>
+                          )}
+                          {stats.verifiedBoutWins > 0 && stats.topFinishType && (
+                            <span className="rounded bg-[#FFB020]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FFB020]">
+                              {stats.topFinishType} · {stats.verifiedBoutWins}
+                              {isEN ? ' bouts W' : isCN ? ' 小局胜' : ' 小局勝'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {stats.bestPlacement && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/45 bg-[#FFB020]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#FFB020]">
+                              <Trophy size={11} weight="fill" />
+                              <span>{stats.bestPlacement}</span>
+                            </span>
+                          )}
+                          {stats.matchMode === 'PARTIAL_COMBO' && (
+                            <span className="rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] text-[#8B97A8]">
+                              {isEN ? 'Core Match' : isCN ? '核心组合实绩' : '核心組合實績'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

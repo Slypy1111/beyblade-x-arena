@@ -113,6 +113,7 @@ export interface MatchLedgerRecord {
   roundLabel: string;
   tableNumber?: number;
   officiatedByBladerId?: string | null;
+  boutProvenance?: 'VERIFIED_BOUTS' | 'SCORE_ONLY';
   isForfeit?: boolean;
   forfeitSide?: ForfeitSide;
   forfeitReason?: string | null;
@@ -476,6 +477,41 @@ export interface GlickoHistoryPoint {
   placement?: string;
 }
 
+export interface LoadoutCombatStats {
+  tournamentsEntered: number;
+  matchesPlayed: number;
+  matchWins: number;
+  matchLosses: number;
+  matchWinRate: number;
+  verifiedBoutWins: number;
+  verifiedBoutLosses: number;
+  topFinishType: 'SPIN' | 'OVER' | 'BURST' | 'XTREME' | null;
+  bestPlacement: string | null;
+  matchMode: 'EXACT_DECK' | 'COMBO_OVERLAP' | 'UNPLAYED';
+}
+
+export interface MetaAppliedFilters {
+  tournamentId: string | null;
+  segment: 'ALL' | 'SWISS' | 'TOPCUT';
+  region: string;
+  format: 'ALL' | '3ON3' | '1ON1';
+  windowDays: number;
+  minPlayers: number;
+  skillTier: 'ALL' | 'HIGH_ELO';
+  antiLeakageActive: boolean;
+}
+
+export interface ChampionDeckSnapshotDto {
+  playerId: string;
+  playerName: string;
+  handle: string;
+  placementLabel: string;
+  recordLabel: string;
+  phase: 'PHASE_1_SWISS' | 'PHASE_2_TOPCUT';
+  slots: readonly [BeyComboInput, BeyComboInput, BeyComboInput];
+  canonicalSignatures: readonly [string, string, string];
+}
+
 export interface SavedLoadout {
   loadoutId: string;
   name: string;
@@ -483,6 +519,7 @@ export interface SavedLoadout {
   isPublic: boolean;
   slots: readonly [BeyComboInput, BeyComboInput, BeyComboInput];
   canonicalSignatures: readonly [string, string, string];
+  combatStats?: LoadoutCombatStats;
   createdAt: string;
   updatedAt: string;
 }

@@ -19,6 +19,7 @@ import type {
   MakespanEstimate,
   MetagameTelemetryReport,
   PartDefinition,
+  PartSynergyEntry,
   PlayerDeckRegistration,
   PlayerMatchHistoryCard,
   ReducedMatchState,
@@ -441,11 +442,51 @@ export interface CommandSubmitExtendedAck extends CommandSubmitAck {
   bracketUpdated?: boolean;
 }
 
+export interface MetaAppliedFilters {
+  tournamentId?: string;
+  segment: 'ALL' | 'SWISS' | 'TOPCUT';
+  region: string;
+  format: 'ALL' | '3ON3' | '1ON1';
+  windowDays: number | null;
+  minPlayers: number;
+  skillTier: 'ALL' | 'HIGH_ELO';
+  includePrivate: boolean;
+}
+
+export interface ChampionDeckSnapshotDto {
+  tournamentId: string;
+  tournamentName: string;
+  playerId: string;
+  playerName: string;
+  handle?: string;
+  phase: 'PHASE_1' | 'PHASE_2';
+  slots: Array<{
+    slotIndex: number;
+    partIds: string[];
+    canonicalSignature: string;
+  }>;
+}
+
 export interface MetaApiResponse {
   swiss: MetagameTelemetryReport['swiss'];
   topCut: MetagameTelemetryReport['topCut'];
   all: MetagameTelemetryReport['all'];
   glickoLeaderboard: GlickoLeaderboardEntry[];
+  appliedFilters?: MetaAppliedFilters;
+  includedTournamentCount?: number;
+  excludedInProgressCount?: number;
+  championDeck?: ChampionDeckSnapshotDto | null;
+}
+
+export interface PartSynergyRecommendation extends PartSynergyEntry {
+  partnerPartId: string;
+}
+
+export interface PartSynergyResponse {
+  anchorPartId: string;
+  anchorMoldId: string;
+  recommendations: PartSynergyRecommendation[];
+  liveMatchSampleSize: number;
 }
 
 export interface DiscussionPost {
@@ -508,6 +549,20 @@ export interface FinishRadar {
   xtreme: number;
 }
 
+export interface LoadoutCombatStats {
+  tournamentsEntered: number;
+  matchesPlayed: number;
+  matchWins: number;
+  matchLosses: number;
+  matchWinRate: number;
+  verifiedBoutWins: number;
+  verifiedBoutLosses: number;
+  topFinishType: 'SPIN' | 'OVER' | 'BURST' | 'XTREME' | null;
+  bestPlacement: string | null;
+  lastUsedAt: string | null;
+  matchMode: 'EXACT_DECK' | 'PARTIAL_COMBO' | 'UNPLAYED';
+}
+
 export interface SavedLoadout {
   loadoutId: string;
   name: string;
@@ -515,6 +570,7 @@ export interface SavedLoadout {
   isPublic: boolean;
   slots: readonly [BeyComboInput, BeyComboInput, BeyComboInput];
   canonicalSignatures: readonly [string, string, string];
+  combatStats?: LoadoutCombatStats;
   createdAt: string;
   updatedAt: string;
 }

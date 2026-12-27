@@ -19,7 +19,7 @@ import type {
 import { api } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { useI18n, type AppLocale } from '../lib/i18n.tsx';
-import type { SavedLoadout } from '../lib/types.ts';
+import type { PartSynergyRecommendation, SavedLoadout } from '../lib/types.ts';
 import {
   getDefaultLoadoutId,
   getPartAssetUrls,
@@ -774,6 +774,8 @@ function PartSearchField({
   );
 }
 
+const SYNERGY_CACHE = new Map<string, PartSynergyRecommendation[]>();
+
 const LINE_MODE_BUTTONS: Array<{ id: LineMode; label: string; hint: string }> = [
   { id: 'BX', label: 'BX', hint: '標準 3 格' },
   { id: 'UX', label: 'UX', hint: '獨特 3 格' },
@@ -822,6 +824,8 @@ export function TextDeckEditorModal({
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickToast, setQuickToast] = useState<string | null>(null);
   const [variantRev, setVariantRev] = useState(0);
+  const [synergyRecs, setSynergyRecs] = useState<PartSynergyRecommendation[]>([]);
+  const [synergyLoading, setSynergyLoading] = useState(false);
   const quickRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -935,6 +939,55 @@ export function TextDeckEditorModal({
       return m;
     });
   }, [slotParts]);
+
+  const activeAnchorBlade = useMemo(() => {
+    for (const id of slotParts[activeSlotIdx]) {
+      const p = PART_BY_ID.get(id);
+      if (
+        p &&
+        (p.category === 'BLADE' ||
+          p.category === 'UX_EXPAND_BLADE' ||
+          p.category === 'CX_MAIN_BLADE' ||
+          p.category === 'CX_METAL_BLADE')
+      ) {
+        return p;
+      }
+    }
+    return null;
+  }, [slotParts, activeSlotIdx]);
+
+  useEffect(() => {
+    if (!open || !activeAnchorBlade) {
+      setSynergyRecs([]);
+      setSynergyLoading(false);
+      return;
+    }
+    const anchorId = activeAnchorBlade.id;
+    const cached = SYNERGY_CACHE.get(anchorId);
+    if (cached) {
+      setSynergyRecs(cached);
+      setSynergyLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSynergyLoading(true);
+    void api
+      .getPartSynergy(anchorId)
+      .then((res) => {
+        if (cancelled) return;
+        SYNERGY_CACHE.set(anchorId, res.recommendations);
+        setSynergyRecs(res.recommendations);
+      })
+      .catch(() => {
+        if (!cancelled) setSynergyRecs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSynergyLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, activeAnchorBlade]);
 
   if (!open) return null;
 
@@ -1487,6 +1540,102 @@ export function TextDeckEditorModal({
                   </div>
                 )}
               </div>
+
+              {/* Inline Golden Partner Synergy Recommendations Strip */}
+              {activeAnchorBlade && (synergyLoading || synergyRecs.length > 0) && (
+                <div
+                  data-testid="deck-synergy-strip"
+                  className="rounded-2xl border border-[#FFB020]/30 bg-gradient-to-r from-[#FFB020]/8 via-[#070B12] to-[#00D4FF]/6 px-3.5 py-2.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#FFB020]">
+                      <Lightning size={13} weight="fill" />
+                      <span>
+                        {isEN
+                          ? `Golden Partners for ${formatPartName(activeAnchorBlade, locale)}`
+                          : isCN
+                            ? `赛场黄金搭档推荐 · ${formatPartName(activeAnchorBlade, locale)}`
+                            : `賽場黃金搭檔推薦 · ${formatPartName(activeAnchorBlade, locale)}`}
+                      </span>
+                    </div>
+                    <span className="font-mono-num text-[10px] text-[#8B97A8]">
+                      {synergyLoading
+                        ? isEN
+                          ? 'Loading synergy…'
+                          : isCN
+                            ? '分析协同中…'
+                            : '分析協同中…'
+                        : synergyRecs.some((r) => r.source === 'LIVE_TOURNAMENTS')
+                          ? isEN
+                            ? 'Live Tournament Co-Occurrence · 1-Tap Equip'
+                            : isCN
+                              ? '实盘赛事共现数据 · 点击一键装配'
+                              : '實盤賽事共現數據 · 點擊一鍵裝配'
+                          : isEN
+                            ? 'Competitive Baseline · 1-Tap Equip'
+                            : isCN
+                              ? '竞技基准推荐 · 点击一键装配'
+                              : '競技基準推薦 · 點擊一鍵裝配'}
+                    </span>
+                  </div>
+
+                  {!synergyLoading && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {synergyRecs.map((rec) => {
+                        const partnerDef = PART_BY_ID.get(rec.partnerPartId);
+                        if (!partnerDef) return null;
+                        const equippedHere = activePartIds.some(
+                          (id) => PART_BY_ID.get(id)?.canonicalMoldId === partnerDef.canonicalMoldId,
+                        );
+                        const usedElsewhere = usedMoldsBySlot[activeSlotIdx]!.get(
+                          partnerDef.canonicalMoldId,
+                        );
+                        const isLive = rec.source === 'LIVE_TOURNAMENTS';
+                        return (
+                          <button
+                            key={rec.partnerPartId}
+                            type="button"
+                            data-testid={`synergy-chip-${rec.partnerPartId}`}
+                            onClick={() => handleQuickAddPart(partnerDef)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 text-left text-[11px] transition ${
+                              equippedHere
+                                ? 'border-[#00D4FF]/65 bg-[#00D4FF]/15 text-[#00D4FF]'
+                                : usedElsewhere !== undefined
+                                  ? 'border-[#FFB020]/40 bg-[#05070B] text-[#A6B4C8] opacity-75 hover:opacity-100'
+                                  : 'border-white/12 bg-[#05070B] text-[#F4F7FA] hover:border-[#FFB020]/60 hover:bg-[#FFB020]/10'
+                            }`}
+                          >
+                            <PartThumbnail part={partnerDef} size="xs" variantRev={variantRev} />
+                            <span className="font-bold">{formatPartName(partnerDef, locale)}</span>
+                            {isLive ? (
+                              <span className="rounded bg-[#10B981]/18 px-1 py-0.5 font-mono-num text-[9px] font-bold text-[#10B981]">
+                                {(rec.coMatchWinRate * 100).toFixed(0)}%
+                                {rec.synergyLift > 0.01
+                                  ? ` +${(rec.synergyLift * 100).toFixed(0)}%`
+                                  : ''}
+                              </span>
+                            ) : (
+                              <span className="rounded bg-white/8 px-1 py-0.5 font-mono-num text-[9px] text-[#8B97A8]">
+                                {getCategorySlotTag(partnerDef.category, locale)}
+                              </span>
+                            )}
+                            {equippedHere && (
+                              <span className="font-mono-num text-[9px] font-black text-[#00D4FF]">
+                                ✓
+                              </span>
+                            )}
+                            {!equippedHere && usedElsewhere !== undefined && (
+                              <span className="font-mono-num text-[9px] font-bold text-[#FFB020]">
+                                #{usedElsewhere}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Polymorphic Hardware Slot Search Inputs */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
