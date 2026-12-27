@@ -19,14 +19,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode 27+ & Print toolchain versions
+      - name: Select stable GA Xcode 27+ & Print toolchain versions
         run: |
-          ls -d /Applications/Xcode*.app || true
-          LATEST_XCODE="$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | sort -V | tail -n 1)"
+          ls -ld /Applications/Xcode*.app || true
+          LATEST_XCODE="$(
+            for app in /Applications/Xcode_2[7-9]*.app; do
+              [ -e "$app" ] || continue
+              resolved="$(readlink -f "$app" 2>/dev/null || echo "$app")"
+              case "$resolved" in
+                *Beta*|*beta*|*Release_Candidate*|*RC*) continue ;;
+              esac
+              echo "$app"
+            done | sort -V | tail -n 1
+          )"
           if [ -z "$LATEST_XCODE" ]; then
-            LATEST_XCODE="$(ls -d /Applications/Xcode.app /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -n 1)"
+            LATEST_XCODE="/Applications/Xcode.app"
           fi
-          if [ -n "$LATEST_XCODE" ]; then
+          if [ -d "$LATEST_XCODE" ]; then
             echo "Selecting $LATEST_XCODE"
             sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
           fi
