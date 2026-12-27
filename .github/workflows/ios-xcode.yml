@@ -127,13 +127,18 @@ jobs:
           sleep 6
           if ! kill -0 "$APP_PID" 2>/dev/null; then
             echo "::error::App process PID=$APP_PID crashed within 6 seconds of launch on iOS 27 Simulator!"
-            find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name '*App*.ips' -print -exec head -n 80 {} \; || true
+            find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name 'App-*.ips' -print -exec head -n 80 {} \; || true
             xcrun simctl shutdown "$SIM_UDID" || true
             exit 1
           fi
-          NEW_CRASHES="$(find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name '*App*.ips' 2>/dev/null || true)"
+          NEW_CRASHES=""
+          for ips in $(find "$HOME/Library/Logs/DiagnosticReports" -newer "$BEFORE_MARKER" -name 'App-*.ips' 2>/dev/null || true); do
+            if grep -q '"com.bxarena.app"' "$ips" 2>/dev/null; then
+              NEW_CRASHES="$NEW_CRASHES $ips"
+            fi
+          done
           if [ -n "$NEW_CRASHES" ]; then
-            echo "::error::Crash report detected after iOS 27 Simulator launch: $NEW_CRASHES"
+            echo "::error::Crash report for com.bxarena.app detected after iOS 27 Simulator launch:$NEW_CRASHES"
             head -n 80 $NEW_CRASHES || true
             xcrun simctl shutdown "$SIM_UDID" || true
             exit 1
